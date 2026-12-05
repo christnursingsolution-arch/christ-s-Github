@@ -1,0 +1,80 @@
+import {
+  Award, BarChart3, BookOpen, Boxes, CalendarCheck, CalendarDays, ClipboardCheck, FileText,
+  GraduationCap, HeartPulse, LayoutDashboard, Settings, ShieldCheck, UserCheck, UserPlus, Users, Wallet,
+  type LucideIcon,
+} from "lucide-react";
+import type { AppRole } from "./types";
+
+export interface NavItem {
+  key: string;
+  label: string;
+  path: string;
+  icon: LucideIcon;
+  roles: AppRole[];
+  /** live = working now; otherwise the build phase it is planned for */
+  phase: "live" | 2 | 3 | 4 | 5 | 6;
+  summary: string;
+  planned: string[];
+}
+
+const ADMIN: AppRole[] = ["super_admin", "admin"];
+const STAFF: AppRole[] = ["super_admin", "admin", "facilitator"];
+
+// The 16 CNS-IMS modules, in menu order.
+export const NAV_ITEMS: NavItem[] = [
+  { key: "my-file", label: "My Learner File", path: "/my-file", icon: Award, roles: ["student"], phase: "live",
+    summary: "Your own learner record.", planned: [] },
+  { key: "dashboard", label: "Dashboard", path: "/", icon: LayoutDashboard, roles: STAFF, phase: "live",
+    summary: "Institutional overview.", planned: [] },
+  { key: "students", label: "Student Management", path: "/students", icon: Users, roles: STAFF, phase: "live",
+    summary: "Digital learner files with automatic student numbers.", planned: [] },
+  { key: "admissions", label: "Admissions & Registration", path: "/admissions", icon: UserPlus, roles: ADMIN, phase: 2,
+    summary: "Applications, acceptance and enrolment.",
+    planned: ["Online application form", "Application review and approval", "Acceptance letters", "Convert approved applicant to learner", "Registration fee capture", "Pending applications report"] },
+  { key: "academics", label: "Academic Management", path: "/academics", icon: BookOpen, roles: STAFF, phase: 3,
+    summary: "Qualifications, modules and learning outcomes.",
+    planned: ["Knowledge (KM), Practical (PM) and Work Experience (WM) modules", "Study units and learning outcomes", "Record topics covered with date and evidence", "Learner progress per module", "Academic progress reports"] },
+  { key: "qcto", label: "QCTO Compliance", path: "/qcto", icon: ShieldCheck, roles: ADMIN, phase: 4,
+    summary: "Evidence for QCTO monitoring and verification.",
+    planned: ["KM, PM and WEM progress per learner", "Portfolio of Evidence tracking", "Internal moderation records", "Learner feedback and evaluations", "Workplace exposure records", "Reports by qualification, cohort and learner"] },
+  { key: "attendance", label: "Attendance Management", path: "/attendance", icon: CalendarCheck, roles: STAFF, phase: 3,
+    summary: "Daily registers and notional hours.",
+    planned: ["Daily registers by class and group", "Arrival and departure times", "Automatic hour calculation", "Accumulated hours towards the 1,350 notional hours", "Facilitator attendance", "Monthly and absentee reports"] },
+  { key: "assessments", label: "Assessment Management", path: "/assessments", icon: ClipboardCheck, roles: STAFF, phase: 3,
+    summary: "Marks, competence and moderation.",
+    planned: ["Assessment schedules", "Facilitators capture marks directly", "Competent / Not Yet Competent results", "Assessment attempts and re-assessments", "Moderation status", "Management access to all records"] },
+  { key: "finance", label: "Financial Management", path: "/finance", icon: Wallet, roles: ADMIN, phase: 5,
+    summary: "Student accounts, payments and balances.",
+    planned: ["Student accounts opened automatically", "Registration and monthly tuition fees", "Invoices and automatic receipts", "Payment allocation and history", "Outstanding balances and overdue reminders", "Discounts, sponsorships and financial reports"] },
+  { key: "facilitators", label: "Facilitator & Staff", path: "/facilitators", icon: UserCheck, roles: ADMIN, phase: 3,
+    summary: "Staff profiles, contracts and allocations.",
+    planned: ["Staff profiles and qualifications", "Employment contracts", "Module and group allocations", "Assessment responsibilities", "Staff attendance and performance records"] },
+  { key: "timetables", label: "Timetable Management", path: "/timetables", icon: CalendarDays, roles: STAFF, phase: 3,
+    summary: "Programme, class and facilitator schedules.",
+    planned: ["Programme and module timetables", "Facilitator schedules", "Classroom and group allocation", "Assessment and practical training dates"] },
+  { key: "practical", label: "Practical Training", path: "/practical", icon: HeartPulse, roles: STAFF, phase: 4,
+    summary: "Workplace placement and practical evidence.",
+    planned: ["Workplace placements", "Supervisor details", "Logbooks and practical hours", "Practical assessment evidence"] },
+  { key: "documents", label: "Document Management", path: "/documents", icon: FileText, roles: ADMIN, phase: 2,
+    summary: "Institution-wide view of learner documents.",
+    planned: ["Upload documents to each learner file", "Outstanding documents across all learners", "Document reminders", "Document type configuration"] },
+  { key: "graduation", label: "Graduation Management", path: "/graduation", icon: GraduationCap, roles: ADMIN, phase: 6,
+    summary: "Eligibility, fees and certificates.",
+    planned: ["Graduation eligibility check", "Outstanding academic and financial requirements", "Graduation fees and attendance", "Certificate numbers, preparation and collection", "Replacement certificate requests"] },
+  { key: "inventory", label: "Inventory & Uniforms", path: "/inventory", icon: Boxes, roles: ADMIN, phase: 6,
+    summary: "Uniforms, textbooks and equipment.",
+    planned: ["Uniform orders, sizes, payments and collection", "Textbooks and learning materials", "Practical equipment and allocation", "Stock levels"] },
+  { key: "reports", label: "Reports & Analytics", path: "/reports", icon: BarChart3, roles: ADMIN, phase: 6,
+    summary: "Academic, financial and compliance reports.",
+    planned: ["Enrolment, revenue, attendance and performance graphs", "Export to Excel and PDF", "Management reports"] },
+  { key: "settings", label: "System Settings", path: "/settings", icon: Settings, roles: ADMIN, phase: "live",
+    summary: "Users, roles, qualifications and groups.", planned: [] },
+];
+
+export const PHASE_NAMES: Record<number, string> = {
+  2: "Phase 2 · Admissions & Documents",
+  3: "Phase 3 · Academics, Attendance & Facilitators",
+  4: "Phase 4 · QCTO Compliance & Practical Training",
+  5: "Phase 5 · Financial Management",
+  6: "Phase 6 · Graduation, Inventory, Reports & Communication",
+};

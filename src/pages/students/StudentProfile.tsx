@@ -1,0 +1,330 @@
+import { useRef, useState, type ReactNode } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Camera, Download, Pencil, Trash2, Upload, UserRound } from "lucide-react";
+import { Alert, Badge, Button, Card, CardHeader, PageHeader, Select, Spinner } from "@/components/ui";
+import { DocumentStatusBadge, StudentStatusBadge } from "@/components/StatusBadges";
+import { useAuth } from "@/hooks/useAuth";
+import { useFacilitators, useGroups, useQualifications } from "@/hooks/useReferenceData";
+import { STUDENT_FILES_BUCKET, supabase } from "@/lib/supabase";
+import type { DocumentStatus, Profile, Student, StudentDocument } from "@/lib/types";
+import { cn, DOC_STATUS_LABELS, formatDate, friendlyError, fullName, MODE_LABELS } from "@/lib/utils";
+
+const MAX_FILE_MB = 10;
+
+function Detail({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">{label}</dt>
+      <dd className="mt-0.5 text-sm text-slate-800">{value || "—"}</dd>
+    </div>
+  );
+}
+
+async function openFile(path: string) {
+  const { data, error } = await supabase.storage.from(STUDENT_FILES_BUCKET).createSignedUrl(path, 60);
+  if (error) return alert(friendlyError(error));
+  window.open(data.signedUrl, "_blank", "noopener");
+}
+
+export function useStudentFile(id: string | undefined) {
+  const student = useQuery({
+    queryKey: ["student", id],
+    enabled: Boolean(id),
+    queryFn: async () => {
+      const { data, error } = await supabase.from("students").select("*").eq("id", id!).single();
+      if (error) throw error;
+      return data as Student;
+    },
+  });
+  const documents = useQuery({
+    queryKey: ["student-documents", id],
+    enabled: Boolean(id),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("student_documents")
+        .select("*, document_types(name, sort_order)")
+        .eq("student_id", id!);
+      if (error) throw error;
+      return (data as StudentDocument[]).sort((a, b) => (a.document_types?.sort_order ?? 0) - (b.document_types?.sort_order ?? 0));
+    },
+  });
+  const photo = useQuery({
+    queryKey: ["student-photo", student.data?.photo_path],
+    enabled: Boolean(student.data?.photo_path),
+    queryFn: async () => {
+      const { data } = await supabase.storage.from(STUDENT_FILES_BUCKET).createSignedUrl(student.data!.photo_path!, 3600);
+      return data?.signedUrl ?? null;
+    },
+  });
+  return { student, documents, photo };
+}
+
+export function DocumentChecklist({ studentId, documents, editable }: { studentId: string; documents: StudentDocument[]; editable: boolean }) {
+  const queryClient = useQueryClient();
+  const [error, setError] = useState("");
+  const [uploadingId, setUploadingId] = useState<string | null>(null);
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ["student-documents", studentId] });
+    queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+  };
+
+  async function setStatus(doc: StudentDocument, status: DocumentStatus) {
+    setError("");
+    const { error } = await supabase
+      .from("student_documents")
+      .update({ status, received_at: status === "received" ? new Date().toISOString() : null })
+      .eq("id", doc.id);
+    if (error) setError(friendlyError(error));
+    refresh();
+  }
+
+  async function upload(doc: StudentDocument, file: File) {
+    setError("");
+    if (file.size > MAX_FILE_MB * 1024 * 1024) return setError(`Files must be smaller than ${MAX_FILE_MB} MB.`);
+    setUploadingId(doc.id);
+    try {
+      const ext = file.name.split(".").pop()?.toLowerCase() || "bin";
+      const path = `${studentId}/documents/${doc.document_type_id}-${Date.now()}.${ext}`;
+      const { error: upErr } = await supabase.storage.from(STUDENT_FILES_BUCKET).upload(path, file);
+      if (upErr) throw upErr;
+      const { error } = await supabase
+        .from("student_documents")
+        .update({ file_path: path, status: "received", received_at: new Date().toISOString() })
+        .eq("id", doc.id);
+      if (error) throw error;
+      refresh();
+    } catch (err) {
+      setError(friendlyError(err));
+    } finally {
+      setUploadingId(null);
+    }
+  }
+
+  const received = documents.filter((d) => d.status === "received").length;
+  const pct = documents.length ? Math.round((received / documents.length) * 100) : 0;
+
+  return (
+    <Card>
+      <CardHeader
+        title="Document checklist"
+        description={`${received} of ${documents.length} received`}
+        action={<Badge tone={pct === 100 ? "green" : "gold"}>{pct}% complete</Badge>}
+      />
+      <div className="px-5 pt-4">
+        <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+          <div className="h-full rounded-full bg-gradient-to-r from-brand-500 to-gold-400 transition-all" style={{ width: `${pct}%` }} />
+        </div>
+      </div>
+      {error && <div className="px-5 pt-4"><Alert>{error}</Alert></div>}
+      <ul className="divide-y divide-slate-100 p-2">
+        {documents.map((doc) => (
+          <li key={doc.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-3">
+            <div className="min-w-0">
+              <div className="text-sm font-medium text-slate-800">{doc.document_types?.name}</div>
+              {doc.received_at && <div className="text-xs text-slate-500">Received {formatDate(doc.received_at)}</div>}
+            </div>
+            <div className="flex items-center gap-2">
+              {doc.file_path && (
+                <Button size="sm" variant="ghost" onClick={() => openFile(doc.file_path!)} title="View file"><Download className="h-4 w-4" /></Button>
+              )}
+              {editable ? (
+                <>
+                  <label className={cn("inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-slate-300 px-2.5 text-xs font-medium text-slate-600 hover:bg-brand-50", uploadingId === doc.id && "opacity-60")}>
+                    <Upload className="h-3.5 w-3.5" /> {uploadingId === doc.id ? "Uploading…" : "Upload"}
+                    <input type="file" className="hidden" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" disabled={uploadingId !== null}
+                      onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(doc, f); e.target.value = ""; }} />
+                  </label>
+                  <Select className="h-8 w-36 text-xs" value={doc.status} onChange={(e) => setStatus(doc, e.target.value as DocumentStatus)}>
+                    {Object.entries(DOC_STATUS_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </Select>
+                </>
+              ) : (
+                <DocumentStatusBadge status={doc.status} />
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+function PortalAccess({ student }: { student: Student }) {
+  const queryClient = useQueryClient();
+  const [error, setError] = useState("");
+  const learners = useQuery({
+    queryKey: ["student-logins"],
+    queryFn: async () => {
+      const { data: roles } = await supabase.from("user_roles").select("user_id").eq("role", "student");
+      const ids = (roles ?? []).map((r) => r.user_id as string);
+      if (!ids.length) return [] as Profile[];
+      const { data } = await supabase.from("profiles").select("*").in("id", ids).order("full_name");
+      return (data ?? []) as Profile[];
+    },
+  });
+  const save = useMutation({
+    mutationFn: async (userId: string | null) => {
+      const { error } = await supabase.from("students").update({ user_id: userId }).eq("id", student.id);
+      if (error) throw error;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["student", student.id] }),
+    onError: (e) => setError(friendlyError(e)),
+  });
+  return (
+    <Card>
+      <CardHeader title="Learner portal access" description="Link this file to the learner's own login so they can view their record." />
+      <div className="space-y-3 p-5">
+        <Select value={student.user_id ?? ""} disabled={save.isPending} onChange={(e) => { setError(""); save.mutate(e.target.value || null); }}>
+          <option value="">No portal login linked</option>
+          {learners.data?.map((p) => <option key={p.id} value={p.id}>{p.full_name || p.email} ({p.email})</option>)}
+        </Select>
+        <p className="text-xs text-slate-500">The learner creates an account on the sign-in page. A Super Administrator then gives it the Student role under Settings → Users & roles, and it appears here.</p>
+        {error && <Alert>{error}</Alert>}
+      </div>
+    </Card>
+  );
+}
+
+const UPCOMING = [
+  { title: "Attendance & hours", phase: "Phase 3" },
+  { title: "Assessments & results", phase: "Phase 3" },
+  { title: "QCTO progress (KM · PM · WEM)", phase: "Phase 4" },
+  { title: "Financial account", phase: "Phase 5" },
+];
+
+export default function StudentProfile() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { isAdmin, hasRole } = useAuth();
+  const { student, documents, photo } = useStudentFile(id);
+  const quals = useQualifications();
+  const groups = useGroups();
+  const facilitators = useFacilitators();
+  const photoInput = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState("");
+
+  if (student.isLoading) return <Spinner label="Opening learner file…" />;
+  if (student.error || !student.data) return <Alert>{student.error ? friendlyError(student.error) : "Learner not found."}</Alert>;
+  const s = student.data;
+
+  async function uploadPhoto(file: File) {
+    setError("");
+    if (!file.type.startsWith("image/")) return setError("Please choose an image file.");
+    if (file.size > 5 * 1024 * 1024) return setError("Photographs must be smaller than 5 MB.");
+    const path = `${s.id}/photo-${Date.now()}.${file.name.split(".").pop()?.toLowerCase() || "jpg"}`;
+    const { error: upErr } = await supabase.storage.from(STUDENT_FILES_BUCKET).upload(path, file);
+    if (upErr) return setError(friendlyError(upErr));
+    const { error } = await supabase.from("students").update({ photo_path: path }).eq("id", s.id);
+    if (error) return setError(friendlyError(error));
+    queryClient.invalidateQueries({ queryKey: ["student", s.id] });
+  }
+
+  async function remove() {
+    if (!confirm(`Permanently delete ${fullName(s)} (${s.student_number}) and their document checklist? This cannot be undone.`)) return;
+    const { error } = await supabase.from("students").delete().eq("id", s.id);
+    if (error) return setError(friendlyError(error));
+    queryClient.invalidateQueries({ queryKey: ["students"] });
+    queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+    navigate("/students");
+  }
+
+  const qual = quals.data?.find((q) => q.id === s.qualification_id);
+  const group = groups.data?.find((g) => g.id === s.group_id);
+  const facilitator = facilitators.data?.find((f) => f.id === s.facilitator_id);
+  const address = [s.address_line1, s.address_line2, s.city, s.province, s.postal_code].filter(Boolean).join(", ");
+
+  return (
+    <div>
+      <PageHeader
+        title="Learner file"
+        actions={
+          <>
+            <Link to="/students"><Button variant="outline"><ArrowLeft className="h-4 w-4" /> All learners</Button></Link>
+            {isAdmin && <Link to={`/students/${s.id}/edit`}><Button variant="gold"><Pencil className="h-4 w-4" /> Edit</Button></Link>}
+            {hasRole("super_admin") && <Button variant="outline" onClick={remove} className="text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /></Button>}
+          </>
+        }
+      />
+      {error && <div className="mb-4"><Alert>{error}</Alert></div>}
+
+      <Card className="mb-6 overflow-hidden">
+        <div className="h-20 bg-gradient-to-r from-brand-800 via-brand-700 to-brand-500" />
+        <div className="flex flex-wrap items-end gap-5 px-6 pb-5">
+          <div className="relative -mt-12">
+            <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-xl border-4 border-white bg-brand-100 shadow">
+              {photo.data ? <img src={photo.data} alt="" className="h-full w-full object-cover" /> : <UserRound className="h-12 w-12 text-brand-400" />}
+            </div>
+            {isAdmin && (
+              <>
+                <button onClick={() => photoInput.current?.click()} className="absolute -bottom-1 -right-1 rounded-full bg-gold-400 p-1.5 text-brand-950 shadow hover:bg-gold-300" title="Upload photograph">
+                  <Camera className="h-4 w-4" />
+                </button>
+                <input ref={photoInput} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadPhoto(f); e.target.value = ""; }} />
+              </>
+            )}
+          </div>
+          <div className="flex-1 pt-3">
+            <h2 className="text-xl font-bold text-brand-900">{fullName(s)}</h2>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500">
+              <span className="font-mono font-semibold text-brand-700">{s.student_number}</span>
+              <span>·</span><span>{qual?.title ?? "No qualification allocated"}</span>
+            </div>
+          </div>
+          <StudentStatusBadge status={s.status} />
+        </div>
+      </Card>
+
+      <div className="grid gap-6 xl:grid-cols-3">
+        <div className="space-y-6 xl:col-span-2">
+          <Card>
+            <CardHeader title="Personal & contact details" />
+            <dl className="grid gap-5 p-5 sm:grid-cols-2 lg:grid-cols-3">
+              <Detail label="ID / passport number" value={s.id_number} />
+              <Detail label="Date of birth" value={s.date_of_birth ? formatDate(s.date_of_birth) : null} />
+              <Detail label="Gender" value={s.gender} />
+              <Detail label="Cellphone" value={s.phone} />
+              <Detail label="Alternative number" value={s.alternative_phone} />
+              <Detail label="Email" value={s.email} />
+              <div className="sm:col-span-2 lg:col-span-3"><Detail label="Residential address" value={address} /></div>
+            </dl>
+          </Card>
+          <Card>
+            <CardHeader title="Enrolment" />
+            <dl className="grid gap-5 p-5 sm:grid-cols-2 lg:grid-cols-3">
+              <Detail label="Qualification" value={qual?.title} />
+              <Detail label="Group / cohort" value={group?.name} />
+              <Detail label="Facilitator" value={facilitator?.full_name || facilitator?.email} />
+              <Detail label="Learning mode" value={MODE_LABELS[s.learning_mode]} />
+              <Detail label="Registration date" value={formatDate(s.registration_date)} />
+              <Detail label="Status" value={<StudentStatusBadge status={s.status} />} />
+              {s.notes && <div className="sm:col-span-2 lg:col-span-3"><Detail label="Notes" value={<span className="whitespace-pre-wrap">{s.notes}</span>} /></div>}
+            </dl>
+          </Card>
+          <Card>
+            <CardHeader title="Emergency contact" />
+            <dl className="grid gap-5 p-5 sm:grid-cols-3">
+              <Detail label="Name" value={s.emergency_contact_name} />
+              <Detail label="Relationship" value={s.emergency_contact_relationship} />
+              <Detail label="Phone" value={s.emergency_contact_phone} />
+            </dl>
+          </Card>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {UPCOMING.map((u) => (
+              <div key={u.title} className="rounded-xl border border-dashed border-brand-300 bg-brand-50/50 p-4">
+                <div className="text-sm font-semibold text-brand-800">{u.title}</div>
+                <div className="mt-1 text-xs text-slate-500">Will appear in this learner file in {u.phase}.</div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="space-y-6">
+          {documents.isLoading ? <Spinner /> : <DocumentChecklist studentId={s.id} documents={documents.data ?? []} editable={isAdmin} />}
+          {isAdmin && <PortalAccess student={s} />}
+          <p className="px-1 text-xs text-slate-400">Created {formatDate(s.created_at)} · Last updated {formatDate(s.updated_at)}</p>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,10 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* CNS-IMS brand: dark green #0B4D2C · light green #94D3A6 · gold yellow #F2C230 */
+@layer base {
+  html { -webkit-font-smoothing: antialiased; }
+  body { @apply bg-slate-50 text-slate-900; }
+  ::selection { @apply bg-gold-300 text-brand-950; }
+}

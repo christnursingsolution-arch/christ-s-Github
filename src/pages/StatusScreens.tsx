@@ -1,0 +1,46 @@
+import { Clock, Database, LogOut } from "lucide-react";
+import { Button, Card } from "@/components/ui";
+import { LogoMark } from "@/components/layout/Logo";
+import { useAuth } from "@/hooks/useAuth";
+
+function Screen({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-brand-50 p-6">
+      <Card className="w-full max-w-lg p-8 text-center">
+        <LogoMark className="mx-auto h-12 w-12" />
+        <div className="mx-auto mt-6 flex h-12 w-12 items-center justify-center rounded-full bg-gold-100 text-gold-700">{icon}</div>
+        <h1 className="mt-4 text-xl font-bold text-brand-900">{title}</h1>
+        <div className="mt-3 space-y-3 text-sm text-slate-600">{children}</div>
+      </Card>
+    </div>
+  );
+}
+
+export function SetupRequired() {
+  return (
+    <Screen icon={<Database className="h-6 w-6" />} title="Connect CNS-IMS to Supabase">
+      <p>The system needs your Supabase project details before it can start.</p>
+      <ol className="space-y-1 text-left">
+        <li>1. Copy <code className="rounded bg-slate-100 px-1">.env.example</code> to <code className="rounded bg-slate-100 px-1">.env</code></li>
+        <li>2. Fill in <code className="rounded bg-slate-100 px-1">VITE_SUPABASE_URL</code> and <code className="rounded bg-slate-100 px-1">VITE_SUPABASE_ANON_KEY</code></li>
+        <li>3. Run the database migration (see README)</li>
+        <li>4. Restart the app</li>
+      </ol>
+    </Screen>
+  );
+}
+
+export function AwaitingAccess() {
+  const { signOut, session } = useAuth();
+  return (
+    <Screen icon={<Clock className="h-6 w-6" />} title="Your account is awaiting access">
+      <p>
+        You are signed in as <strong>{session?.user.email}</strong>, but no role has been assigned to your account yet.
+      </p>
+      <p>Please ask a Christ Nursing Solution administrator to give you access.</p>
+      <Button variant="outline" onClick={signOut} className="mt-2">
+        <LogOut className="h-4 w-4" /> Sign out
+      </Button>
+    </Screen>
+  );
+}

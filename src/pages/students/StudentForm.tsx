@@ -1,0 +1,208 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Save } from "lucide-react";
+import { Alert, Button, Card, CardHeader, Field, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
+import { useFacilitators, useGroups, useQualifications } from "@/hooks/useReferenceData";
+import { supabase } from "@/lib/supabase";
+import type { Student } from "@/lib/types";
+import { friendlyError, MODE_LABELS, SA_PROVINCES, STATUS_LABELS } from "@/lib/utils";
+
+const EDITABLE_FIELDS = [
+  "first_names", "surname", "id_number", "date_of_birth", "gender", "email", "phone", "alternative_phone",
+  "address_line1", "address_line2", "city", "province", "postal_code",
+  "emergency_contact_name", "emergency_contact_relationship", "emergency_contact_phone",
+  "qualification_id", "group_id", "facilitator_id", "learning_mode", "registration_date", "status", "notes",
+] as const;
+type FormValues = Record<(typeof EDITABLE_FIELDS)[number], string>;
+
+const today = () => new Date().toISOString().slice(0, 10);
+const EMPTY: FormValues = Object.fromEntries(EDITABLE_FIELDS.map((f) => [f, ""])) as FormValues;
+
+/** Derive date of birth and gender from a 13-digit South African ID number. */
+function fromSaId(id: string): { dob?: string; gender?: string } {
+  if (!/^\d{13}$/.test(id)) return {};
+  const yy = Number(id.slice(0, 2)), mm = id.slice(2, 4), dd = id.slice(4, 6);
+  const century = yy > Number(String(new Date().getFullYear()).slice(2)) ? 1900 : 2000;
+  const dob = `${century + yy}-${mm}-${dd}`;
+  if (Number.isNaN(Date.parse(dob))) return {};
+  return { dob, gender: Number(id.slice(6, 10)) >= 5000 ? "Male" : "Female" };
+}
+
+export default function StudentForm() {
+  const { id } = useParams();
+  const isEdit = Boolean(id);
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const quals = useQualifications();
+  const groups = useGroups();
+  const facilitators = useFacilitators();
+  const [values, setValues] = useState<FormValues>({ ...EMPTY, learning_mode: "face_to_face", status: "pending", registration_date: today() });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const existing = useQuery({
+    queryKey: ["student", id],
+    enabled: isEdit,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("students").select("*").eq("id", id!).single();
+      if (error) throw error;
+      return data as Student;
+    },
+  });
+
+  useEffect(() => {
+    if (existing.data) {
+      const s = existing.data as unknown as Record<string, unknown>;
+      setValues(Object.fromEntries(EDITABLE_FIELDS.map((f) => [f, (s[f] as string | null) ?? ""])) as FormValues);
+    }
+  }, [existing.data]);
+
+  const set = (field: keyof FormValues) => (e: { target: { value: string } }) => setValues((v) => ({ ...v, [field]: e.target.value }));
+
+  function onIdNumberBlur() {
+    const { dob, gender } = fromSaId(values.id_number.trim());
+    setValues((v) => ({ ...v, date_of_birth: v.date_of_birth || dob || "", gender: v.gender || gender || "" }));
+  }
+
+  function onGroupChange(groupId: string) {
+    const g = groups.data?.find((x) => x.id === groupId);
+    setValues((v) => ({
+      ...v,
+      group_id: groupId,
+      qualification_id: g?.qualification_id ?? v.qualification_id,
+      facilitator_id: g?.facilitator_id ?? v.facilitator_id,
+      learning_mode: g?.learning_mode ?? v.learning_mode,
+    }));
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError("");
+    // Empty strings become NULL so optional fields stay blank in the database.
+    const payload = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim() === "" ? null : v.trim()]));
+    try {
+      const query = isEdit
+        ? supabase.from("students").update(payload as never).eq("id", id!).select("id").single()
+        : supabase.from("students").insert(payload as never).select("id").single();
+      const { data, error } = await query;
+      if (error) throw error;
+      await queryClient.invalidateQueries({ queryKey: ["students"] });
+      await queryClient.invalidateQueries({ queryKey: ["student", data.id] });
+      await queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+      navigate(`/students/${data.id}`);
+    } catch (err) {
+      setError(friendlyError(err));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (isEdit && existing.isLoading) return <Spinner />;
+
+  return (
+    <form onSubmit={submit}>
+      <PageHeader
+        title={isEdit ? "Edit learner" : "Register a new learner"}
+        description={isEdit ? existing.data?.student_number : "A student number and document checklist are created automatically."}
+        actions={
+          <>
+            <Link to={isEdit ? `/students/${id}` : "/students"}><Button type="button" variant="outline"><ArrowLeft className="h-4 w-4" /> Cancel</Button></Link>
+            <Button type="submit" variant="gold" loading={saving}><Save className="h-4 w-4" /> {isEdit ? "Save changes" : "Register learner"}</Button>
+          </>
+        }
+      />
+      {error && <div className="mb-4"><Alert>{error}</Alert></div>}
+
+      <div className="space-y-6">
+        <Card>
+          <CardHeader title="Personal details" />
+          <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label="First name(s)" required><Input value={values.first_names} onChange={set("first_names")} required /></Field>
+            <Field label="Surname" required><Input value={values.surname} onChange={set("surname")} required /></Field>
+            <Field label="ID / passport number" hint="A SA ID number fills in date of birth and gender.">
+              <Input value={values.id_number} onChange={set("id_number")} onBlur={onIdNumberBlur} />
+            </Field>
+            <Field label="Date of birth"><Input type="date" value={values.date_of_birth} onChange={set("date_of_birth")} /></Field>
+            <Field label="Gender">
+              <Select value={values.gender} onChange={set("gender")}>
+                <option value="">Select…</option>
+                <option>Female</option><option>Male</option><option>Other</option>
+              </Select>
+            </Field>
+          </div>
+        </Card>
+
+        <Card>
+          <CardHeader title="Contact details" />
+          <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label="Cellphone number"><Input type="tel" value={values.phone} onChange={set("phone")} /></Field>
+            <Field label="Alternative number"><Input type="tel" value={values.alternative_phone} onChange={set("alternative_phone")} /></Field>
+            <Field label="Email address"><Input type="email" value={values.email} onChange={set("email")} /></Field>
+            <Field label="Street address" className="sm:col-span-2"><Input value={values.address_line1} onChange={set("address_line1")} /></Field>
+            <Field label="Suburb"><Input value={values.address_line2} onChange={set("address_line2")} /></Field>
+            <Field label="City / town"><Input value={values.city} onChange={set("city")} /></Field>
+            <Field label="Province">
+              <Select value={values.province} onChange={set("province")}>
+                <option value="">Select…</option>
+                {SA_PROVINCES.map((p) => <option key={p}>{p}</option>)}
+              </Select>
+            </Field>
+            <Field label="Postal code"><Input value={values.postal_code} onChange={set("postal_code")} /></Field>
+          </div>
+        </Card>
+
+        <Card>
+          <CardHeader title="Emergency contact" />
+          <div className="grid gap-4 p-5 sm:grid-cols-3">
+            <Field label="Full name"><Input value={values.emergency_contact_name} onChange={set("emergency_contact_name")} /></Field>
+            <Field label="Relationship"><Input value={values.emergency_contact_relationship} onChange={set("emergency_contact_relationship")} placeholder="e.g. Mother" /></Field>
+            <Field label="Phone number"><Input type="tel" value={values.emergency_contact_phone} onChange={set("emergency_contact_phone")} /></Field>
+          </div>
+        </Card>
+
+        <Card>
+          <CardHeader title="Enrolment" description="Choosing a group fills in its qualification, facilitator and learning mode." />
+          <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label="Group / cohort">
+              <Select value={values.group_id} onChange={(e) => onGroupChange(e.target.value)}>
+                <option value="">Not allocated</option>
+                {groups.data?.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+              </Select>
+            </Field>
+            <Field label="Qualification / course">
+              <Select value={values.qualification_id} onChange={set("qualification_id")}>
+                <option value="">Select…</option>
+                {quals.data?.map((q) => <option key={q.id} value={q.id}>{q.title}</option>)}
+              </Select>
+            </Field>
+            <Field label="Facilitator">
+              <Select value={values.facilitator_id} onChange={set("facilitator_id")}>
+                <option value="">Not allocated</option>
+                {facilitators.data?.map((f) => <option key={f.id} value={f.id}>{f.full_name || f.email}</option>)}
+              </Select>
+            </Field>
+            <Field label="Learning mode" required>
+              <Select value={values.learning_mode} onChange={set("learning_mode")} required>
+                {Object.entries(MODE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </Select>
+            </Field>
+            <Field label="Registration date" required><Input type="date" value={values.registration_date} onChange={set("registration_date")} required /></Field>
+            <Field label="Status" required>
+              <Select value={values.status} onChange={set("status")} required>
+                {Object.entries(STATUS_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </Select>
+            </Field>
+            <Field label="Notes" className="sm:col-span-2 lg:col-span-3"><Textarea value={values.notes} onChange={set("notes")} /></Field>
+          </div>
+        </Card>
+      </div>
+
+      <div className="mt-6 flex justify-end">
+        <Button type="submit" variant="gold" loading={saving}><Save className="h-4 w-4" /> {isEdit ? "Save changes" : "Register learner"}</Button>
+      </div>
+    </form>
+  );
+}

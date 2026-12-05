@@ -1,0 +1,132 @@
+import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { Loader2 } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+type Variant = "primary" | "gold" | "outline" | "ghost" | "danger";
+const variants: Record<Variant, string> = {
+  primary: "bg-brand-800 text-white hover:bg-brand-700 focus-visible:ring-brand-500",
+  gold: "bg-gold-400 text-brand-950 hover:bg-gold-300 focus-visible:ring-gold-500",
+  outline: "border border-slate-300 bg-white text-slate-700 hover:bg-brand-50 hover:border-brand-300",
+  ghost: "text-slate-600 hover:bg-brand-50 hover:text-brand-800",
+  danger: "bg-red-600 text-white hover:bg-red-700",
+};
+
+export const Button = forwardRef<
+  HTMLButtonElement,
+  ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: "sm" | "md"; loading?: boolean }
+>(({ className, variant = "primary", size = "md", loading, disabled, children, ...props }, ref) => (
+  <button
+    ref={ref}
+    disabled={disabled || loading}
+    className={cn(
+      "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60",
+      size === "sm" ? "h-8 px-3 text-sm" : "h-10 px-4 text-sm",
+      variants[variant],
+      className,
+    )}
+    {...props}
+  >
+    {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+    {children}
+  </button>
+));
+Button.displayName = "Button";
+
+const fieldBase =
+  "w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 disabled:bg-slate-50";
+
+export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(({ className, ...props }, ref) => (
+  <input ref={ref} className={cn(fieldBase, "h-10", className)} {...props} />
+));
+Input.displayName = "Input";
+
+export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(({ className, ...props }, ref) => (
+  <select ref={ref} className={cn(fieldBase, "h-10", className)} {...props} />
+));
+Select.displayName = "Select";
+
+export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(({ className, ...props }, ref) => (
+  <textarea ref={ref} className={cn(fieldBase, "min-h-[88px] py-2", className)} {...props} />
+));
+Textarea.displayName = "Textarea";
+
+export function Field({ label, required, hint, children, className }: { label: string; required?: boolean; hint?: string; children: ReactNode; className?: string }) {
+  return (
+    <label className={cn("block space-y-1.5", className)}>
+      <span className="text-sm font-medium text-slate-700">
+        {label} {required && <span className="text-red-600">*</span>}
+      </span>
+      {children}
+      {hint && <span className="block text-xs text-slate-500">{hint}</span>}
+    </label>
+  );
+}
+
+export function Card({ className, children }: { className?: string; children: ReactNode }) {
+  return <div className={cn("rounded-xl border border-slate-200 bg-white shadow-sm", className)}>{children}</div>;
+}
+
+export function CardHeader({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+      <div>
+        <h2 className="font-semibold text-brand-900">{title}</h2>
+        {description && <p className="mt-0.5 text-sm text-slate-500">{description}</p>}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+const badgeTones = {
+  green: "bg-brand-100 text-brand-800 ring-brand-200",
+  gold: "bg-gold-100 text-gold-700 ring-gold-200",
+  slate: "bg-slate-100 text-slate-700 ring-slate-200",
+  red: "bg-red-50 text-red-700 ring-red-200",
+  blue: "bg-sky-50 text-sky-700 ring-sky-200",
+} as const;
+export type BadgeTone = keyof typeof badgeTones;
+
+export function Badge({ tone = "slate", children }: { tone?: BadgeTone; children: ReactNode }) {
+  return <span className={cn("inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset", badgeTones[tone])}>{children}</span>;
+}
+
+export function Spinner({ label = "Loading…" }: { label?: string }) {
+  return (
+    <div className="flex items-center justify-center gap-2 py-12 text-sm text-slate-500">
+      <Loader2 className="h-5 w-5 animate-spin text-brand-600" /> {label}
+    </div>
+  );
+}
+
+export function EmptyState({ icon, title, description, action }: { icon?: ReactNode; title: string; description?: string; action?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
+      {icon && <div className="mb-3 rounded-full bg-brand-50 p-3 text-brand-700">{icon}</div>}
+      <h3 className="font-semibold text-slate-800">{title}</h3>
+      {description && <p className="mt-1 max-w-md text-sm text-slate-500">{description}</p>}
+      {action && <div className="mt-4">{action}</div>}
+    </div>
+  );
+}
+
+export function Alert({ tone = "red", children }: { tone?: "red" | "gold" | "green"; children: ReactNode }) {
+  const tones = {
+    red: "border-red-200 bg-red-50 text-red-800",
+    gold: "border-gold-300 bg-gold-100 text-gold-700",
+    green: "border-brand-200 bg-brand-50 text-brand-800",
+  };
+  return <div className={cn("rounded-lg border px-4 py-3 text-sm", tones[tone])}>{children}</div>;
+}
+
+export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
+  return (
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-brand-900">{title}</h1>
+        {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+    </div>
+  );
+}

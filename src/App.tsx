@@ -1,0 +1,69 @@
+import type { ReactNode } from "react";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Spinner } from "@/components/ui";
+import { AppLayout } from "@/components/layout/AppLayout";
+import { AuthProvider, useAuth } from "@/hooks/useAuth";
+import { isSupabaseConfigured } from "@/lib/supabase";
+import { NAV_ITEMS } from "@/lib/navigation";
+import type { AppRole } from "@/lib/types";
+import Login from "@/pages/Login";
+import Dashboard from "@/pages/Dashboard";
+import MyProfile from "@/pages/MyProfile";
+import ModulePlaceholder from "@/pages/ModulePlaceholder";
+import StudentsList from "@/pages/students/StudentsList";
+import StudentForm from "@/pages/students/StudentForm";
+import StudentProfile from "@/pages/students/StudentProfile";
+import Settings from "@/pages/settings/Settings";
+import { AwaitingAccess, SetupRequired } from "@/pages/StatusScreens";
+
+const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } } });
+
+const STAFF: AppRole[] = ["super_admin", "admin", "facilitator"];
+const ADMIN: AppRole[] = ["super_admin", "admin"];
+
+/** Signed in with at least one role, otherwise sign-in page / awaiting-access screen. */
+function Protected({ children }: { children: ReactNode }) {
+  const { session, loading, roles } = useAuth();
+  if (loading) return <div className="flex h-screen items-center justify-center"><Spinner /></div>;
+  if (!session) return <Navigate to="/login" replace />;
+  if (!roles.length) return <AwaitingAccess />;
+  return <>{children}</>;
+}
+
+/** Page-level role check; sends people to their own home page if not allowed. */
+function RequireRole({ roles, children }: { roles: AppRole[]; children: ReactNode }) {
+  const { hasRole } = useAuth();
+  if (!hasRole(...roles)) return <Navigate to={hasRole(...STAFF) ? "/" : "/my-file"} replace />;
+  return <>{children}</>;
+}
+
+const PLANNED = NAV_ITEMS.filter((i) => i.phase !== "live");
+
+export default function App() {
+  if (!isSupabaseConfigured) return <SetupRequired />;
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route element={<Protected><AppLayout /></Protected>}>
+              <Route index element={<RequireRole roles={STAFF}><Dashboard /></RequireRole>} />
+              <Route path="my-file" element={<RequireRole roles={["student"]}><MyProfile /></RequireRole>} />
+              <Route path="students" element={<RequireRole roles={STAFF}><StudentsList /></RequireRole>} />
+              <Route path="students/new" element={<RequireRole roles={ADMIN}><StudentForm /></RequireRole>} />
+              <Route path="students/:id" element={<RequireRole roles={STAFF}><StudentProfile /></RequireRole>} />
+              <Route path="students/:id/edit" element={<RequireRole roles={ADMIN}><StudentForm /></RequireRole>} />
+              <Route path="settings" element={<RequireRole roles={ADMIN}><Settings /></RequireRole>} />
+              {PLANNED.map((item) => (
+                <Route key={item.key} path={item.path.slice(1)} element={<RequireRole roles={item.roles}><ModulePlaceholder item={item} /></RequireRole>} />
+              ))}
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
+    </QueryClientProvider>
+  );
+}
