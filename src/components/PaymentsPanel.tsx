@@ -53,7 +53,9 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
 
   function startNew() {
     setError("");
-    setForm({ amount: outstanding > 0 ? outstanding.toFixed(2) : "", payment_date: today(), method: "eft", category: "registration_fee", reference: defaultReference ?? "", notes: "" });
+    // On a learner's account (no fee owing on an application) the usual payment is tuition.
+    const category: PaymentCategory = applicationId || outstanding > 0 ? "registration_fee" : "tuition";
+    setForm({ amount: outstanding > 0 ? outstanding.toFixed(2) : "", payment_date: today(), method: "eft", category, reference: defaultReference ?? "", notes: "" });
     setOpen(true);
   }
 
@@ -88,6 +90,8 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
     queryClient.invalidateQueries({ queryKey: ["payments"] });
     queryClient.invalidateQueries({ queryKey: ["applications"] });
     queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+    queryClient.invalidateQueries({ queryKey: ["fee_schedule"] });
+    queryClient.invalidateQueries({ queryKey: ["fee_accounts"] });
   }
 
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));

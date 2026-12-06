@@ -1,0 +1,167 @@
+import { useState, type FormEvent } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Pencil, Wallet } from "lucide-react";
+import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, Select, Spinner, type BadgeTone } from "@/components/ui";
+import { useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
+import { supabase } from "@/lib/supabase";
+import type { FeePlanType, FeeScheduleRow, InstalmentStatus, Student, StudentFeePlan } from "@/lib/types";
+import { formatDate, formatRand, friendlyError } from "@/lib/utils";
+
+export const INSTALMENT_STATUS: Record<InstalmentStatus, { label: string; tone: BadgeTone }> = {
+  paid: { label: "Paid", tone: "green" },
+  open: { label: "Pay now", tone: "gold" },
+  overdue: { label: "Late + penalty", tone: "red" },
+  upcoming: { label: "Upcoming", tone: "slate" },
+};
+
+export function useFeePlan(studentId: string) {
+  return useQuery({
+    queryKey: ["fee_schedule", "plan", studentId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("student_fee_plans").select("*").eq("student_id", studentId).maybeSingle();
+      if (error) throw error;
+      return data as StudentFeePlan | null;
+    },
+  });
+}
+
+export function useFeeSchedule(studentId: string, enabled = true) {
+  return useQuery({
+    queryKey: ["fee_schedule", "rows", studentId],
+    enabled,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("student_fee_schedule", { _student_id: studentId });
+      if (error) throw error;
+      return (data ?? []) as FeeScheduleRow[];
+    },
+  });
+}
+
+const thisMonth = () => new Date().toISOString().slice(0, 7);
+
+function PlanForm({ student, plan, onDone }: { student: Student; plan: StudentFeePlan | null; onDone: () => void }) {
+  const quals = useQualifications();
+  const qual = quals.data?.find((q) => q.id === student.qualification_id);
+  const queryClient = useQueryClient();
+  const [type, setType] = useState<FeePlanType>(plan?.plan ?? (Number(qual?.monthly_fee) > 0 ? "monthly" : "full"));
+  const [total, setTotal] = useState(String(plan?.total_amount ?? qual?.course_fee ?? ""));
+  const [monthly, setMonthly] = useState(String(plan?.monthly_amount ?? qual?.monthly_fee ?? ""));
+  const [months, setMonths] = useState(String(plan?.months ?? qual?.monthly_payments ?? ""));
+  const [first, setFirst] = useState(plan?.first_month?.slice(0, 7) ?? thisMonth());
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError("");
+    const payload = {
+      student_id: student.id,
+      plan: type,
+      total_amount: Number(total || 0),
+      monthly_amount: type === "monthly" ? Number(monthly || 0) : 0,
+      months: type === "monthly" ? Number(months || 0) || null : null,
+      first_month: `${first}-01`,
+    };
+    const { error } = await supabase.from("student_fee_plans").upsert(payload as never, { onConflict: "student_id" });
+    setSaving(false);
+    if (error) return setError(friendlyError(error));
+    queryClient.invalidateQueries({ queryKey: ["fee_schedule"] });
+    queryClient.invalidateQueries({ queryKey: ["fee_accounts"] });
+    onDone();
+  }
+
+  return (
+    <form onSubmit={save} className="grid gap-4 p-5 sm:grid-cols-2">
+      <Field label="Payment plan" required className="sm:col-span-2">
+        <Select value={type} onChange={(e) => setType(e.target.value as FeePlanType)}>
+          <option value="monthly">Monthly payments</option>
+          <option value="full">Full tuition fee</option>
+        </Select>
+      </Field>
+      {type === "full" ? (
+        <Field label="Full tuition fee (R)" required><Input type="number" min={0} step="0.01" value={total} onChange={(e) => setTotal(e.target.value)} required /></Field>
+      ) : (
+        <>
+          <Field label="Monthly fee (R)" required><Input type="number" min={1} step="0.01" value={monthly} onChange={(e) => setMonthly(e.target.value)} required /></Field>
+          <Field label="Number of months" required><Input type="number" min={1} max={60} value={months} onChange={(e) => setMonths(e.target.value)} required /></Field>
+        </>
+      )}
+      <Field label="First payment month" required hint="The month in which the first payment window opens.">
+        <Input type="month" value={first} onChange={(e) => setFirst(e.target.value)} required />
+      </Field>
+      {error && <div className="sm:col-span-2"><Alert>{error}</Alert></div>}
+      <div className="flex gap-2 sm:col-span-2">
+        <Button type="submit" variant="gold" loading={saving}>Save plan</Button>
+        <Button type="button" variant="outline" onClick={onDone}>Cancel</Button>
+      </div>
+    </form>
+  );
+}
+
+/** Tuition plan and month-by-month schedule. Admins can set up / change the plan. */
+export function TuitionPanel({ student, editable }: { student: Student; editable: boolean }) {
+  const plan = useFeePlan(student.id);
+  const schedule = useFeeSchedule(student.id, Boolean(plan.data));
+  const settings = useInstitutionSettings();
+  const [editing, setEditing] = useState(false);
+  const rows = schedule.data ?? [];
+  const outstanding = rows.reduce((s, r) => s + Number(r.balance), 0);
+  const overdue = rows.filter((r) => r.status === "overdue").reduce((s, r) => s + Number(r.balance), 0);
+  const penalties = rows.reduce((s, r) => s + Number(r.penalty), 0);
+  const next = rows.find((r) => r.status === "open" || r.status === "upcoming");
+  const st = settings.data;
+  const rule = st ? `Payments open on the ${st.payment_window_start_day}th and must be paid by the ${st.payment_due_day}th of the next month. Late payments get a ${Number(st.late_penalty_percent)}% penalty.` : "";
+
+  return (
+    <Card>
+      <CardHeader title="Tuition fees" description={plan.data?.plan === "monthly" ? rule : undefined}
+        action={editable && plan.data && !editing && <Button size="sm" variant="outline" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" /> Change plan</Button>} />
+      {plan.isLoading ? <Spinner /> : editing ? (
+        <PlanForm student={student} plan={plan.data ?? null} onDone={() => setEditing(false)} />
+      ) : !plan.data ? (
+        <EmptyState icon={<Wallet className="h-6 w-6" />} title="No payment plan yet"
+          description={editable ? "Choose full tuition or monthly payments for this learner." : "The office has not set up your payment plan yet."}
+          action={editable && <Button variant="gold" size="sm" onClick={() => setEditing(true)}>Set up payment plan</Button>} />
+      ) : schedule.isLoading ? <Spinner /> : schedule.error ? <div className="p-4"><Alert>{friendlyError(schedule.error)}</Alert></div> : (
+        <>
+          <div className="grid gap-3 border-b border-slate-100 p-5 sm:grid-cols-3">
+            <div className="rounded-xl bg-brand-50 p-3"><div className="text-xs text-slate-500">Outstanding</div><div className="text-lg font-bold text-brand-900">{formatRand(outstanding)}</div></div>
+            <div className={overdue > 0 ? "rounded-xl bg-red-50 p-3" : "rounded-xl bg-brand-50 p-3"}>
+              <div className="text-xs text-slate-500">Overdue (incl. penalties)</div>
+              <div className={overdue > 0 ? "text-lg font-bold text-red-700" : "text-lg font-bold text-brand-900"}>{formatRand(overdue)}</div>
+              {penalties > 0 && <div className="text-xs text-red-600">Penalties charged: {formatRand(penalties)}</div>}
+            </div>
+            <div className="rounded-xl bg-gold-100 p-3">
+              <div className="text-xs text-slate-500">Next payment</div>
+              <div className="text-lg font-bold text-brand-900">{next ? formatRand(next.balance) : "—"}</div>
+              {next && <div className="text-xs text-slate-600">{formatDate(next.window_opens)} – {formatDate(next.due_date)}</div>}
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-brand-50 text-xs uppercase tracking-wide text-brand-800">
+                <tr><th className="px-4 py-2">#</th><th className="px-4 py-2">Pay between</th><th className="whitespace-nowrap px-4 py-2 text-right">Fee</th>
+                  <th className="whitespace-nowrap px-4 py-2 text-right">Penalty</th><th className="whitespace-nowrap px-4 py-2 text-right">Paid</th><th className="whitespace-nowrap px-4 py-2 text-right">Balance</th><th className="px-4 py-2">Status</th></tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((r) => (
+                  <tr key={r.instalment} className={r.status === "overdue" ? "bg-red-50/50" : undefined}>
+                    <td className="px-4 py-2 text-slate-500">{r.instalment}</td>
+                    <td className="whitespace-nowrap px-4 py-2">{formatDate(r.window_opens)} – {formatDate(r.due_date)}</td>
+                    <td className="whitespace-nowrap px-4 py-2 text-right">{formatRand(r.amount)}</td>
+                    <td className="whitespace-nowrap px-4 py-2 text-right">{Number(r.penalty) > 0 ? <span className="font-medium text-red-700">{formatRand(r.penalty)}</span> : <span className="text-slate-300">—</span>}</td>
+                    <td className="whitespace-nowrap px-4 py-2 text-right">{formatRand(r.paid)}</td>
+                    <td className="whitespace-nowrap px-4 py-2 text-right font-medium">{formatRand(r.balance)}</td>
+                    <td className="whitespace-nowrap px-4 py-2"><Badge tone={INSTALMENT_STATUS[r.status].tone}>{INSTALMENT_STATUS[r.status].label}</Badge></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {editable && <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">Record payments below with the category <strong>Tuition</strong>. They are applied to the oldest month first, and the payment date decides whether a month was paid on time.</p>}
+        </>
+      )}
+    </Card>
+  );
+}

@@ -6,6 +6,7 @@ import { Alert, Badge, Button, Card, CardHeader, PageHeader, Select, Spinner } f
 import { DocumentStatusBadge, StudentStatusBadge } from "@/components/StatusBadges";
 import { PaymentsPanel } from "@/components/PaymentsPanel";
 import { HoursProgress } from "@/components/HoursProgress";
+import { TuitionPanel } from "@/components/TuitionPanel";
 import { useAuth } from "@/hooks/useAuth";
 import { useFacilitators, useGroups, useQualifications } from "@/hooks/useReferenceData";
 import { STUDENT_FILES_BUCKET, supabase } from "@/lib/supabase";
@@ -191,7 +192,7 @@ function PortalAccess({ student }: { student: Student }) {
 const UPCOMING = [
   { title: "Assessments & results", phase: "Phase 3b" },
   { title: "QCTO progress (KM · PM · WEM)", phase: "Phase 4" },
-  { title: "Full financial account (invoices, balances)", phase: "Phase 5" },
+  { title: "Invoices, receipts & statements", phase: "Phase 5" },
 ];
 
 export default function StudentProfile() {
@@ -320,6 +321,7 @@ export default function StudentProfile() {
             </dl>
           </Card>
           <HoursProgress studentId={s.id} qualificationId={s.qualification_id} />
+          {isAdmin && <TuitionPanel student={s} editable />}
           <div className="grid gap-4 sm:grid-cols-3">
             {UPCOMING.map((u) => (
               <div key={u.title} className="rounded-xl border border-dashed border-brand-300 bg-brand-50/50 p-4">

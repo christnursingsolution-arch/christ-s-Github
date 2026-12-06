@@ -7,7 +7,7 @@ import type { InstitutionSettings } from "@/lib/types";
 import { friendlyError } from "@/lib/utils";
 
 const TEXT_FIELDS = ["institution_name", "contact_phone", "contact_email", "bank_name", "account_name", "account_number", "branch_code", "account_type", "payment_instructions"] as const;
-type Values = Record<(typeof TEXT_FIELDS)[number], string> & { require_fee_before_enrolment: boolean; minimum_attendance_percent: string };
+type Values = Record<(typeof TEXT_FIELDS)[number], string> & { require_fee_before_enrolment: boolean; minimum_attendance_percent: string; payment_window_start_day: string; payment_due_day: string; late_penalty_percent: string };
 
 export default function InstitutionSettingsTab() {
   const settings = useInstitutionSettings();
@@ -23,6 +23,9 @@ export default function InstitutionSettingsTab() {
         ...(Object.fromEntries(TEXT_FIELDS.map((k) => [k, (s[k] as string | null) ?? ""])) as Record<(typeof TEXT_FIELDS)[number], string>),
         require_fee_before_enrolment: s.require_fee_before_enrolment,
         minimum_attendance_percent: String(s.minimum_attendance_percent ?? 80),
+        payment_window_start_day: String(s.payment_window_start_day ?? 25),
+        payment_due_day: String(s.payment_due_day ?? 7),
+        late_penalty_percent: String(s.late_penalty_percent ?? 33),
       });
     }
   }, [settings.data]);
@@ -38,6 +41,9 @@ export default function InstitutionSettingsTab() {
     const payload: Record<string, string | number | boolean | null> = {
       require_fee_before_enrolment: values!.require_fee_before_enrolment,
       minimum_attendance_percent: Math.min(100, Math.max(0, Number(values!.minimum_attendance_percent || 0))),
+      payment_window_start_day: Math.min(28, Math.max(1, Number(values!.payment_window_start_day || 25))),
+      payment_due_day: Math.min(28, Math.max(1, Number(values!.payment_due_day || 7))),
+      late_penalty_percent: Math.min(100, Math.max(0, Number(values!.late_penalty_percent || 0))),
     };
     TEXT_FIELDS.forEach((k) => (payload[k] = values![k].trim() || null));
     payload.institution_name = values!.institution_name.trim() || "Christ Nursing Solution";
@@ -86,6 +92,23 @@ export default function InstitutionSettingsTab() {
           <Field label="Minimum attendance (%)" hint="Learners below this are flagged in red.">
             <Input type="number" min={0} max={100} value={values.minimum_attendance_percent}
               onChange={(e) => setValues((v) => v && { ...v, minimum_attendance_percent: e.target.value })} />
+          </Field>
+        </div>
+      </Card>
+      <Card>
+        <CardHeader title="Monthly tuition payments" description="Applies to learners on a monthly payment plan." />
+        <div className="grid gap-4 p-5 sm:grid-cols-3">
+          <Field label="Payments open on day" hint="Day of the month, e.g. 25.">
+            <Input type="number" min={1} max={28} value={values.payment_window_start_day}
+              onChange={(e) => setValues((v) => v && { ...v, payment_window_start_day: e.target.value })} />
+          </Field>
+          <Field label="Must be paid by day (next month)" hint="e.g. 7 = the 7th of the next month.">
+            <Input type="number" min={1} max={28} value={values.payment_due_day}
+              onChange={(e) => setValues((v) => v && { ...v, payment_due_day: e.target.value })} />
+          </Field>
+          <Field label="Late penalty (%)" hint="Added to a month's fee if it is not paid in full by the due day.">
+            <Input type="number" min={0} max={100} step="0.01" value={values.late_penalty_percent}
+              onChange={(e) => setValues((v) => v && { ...v, late_penalty_percent: e.target.value })} />
           </Field>
         </div>
       </Card>

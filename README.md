@@ -60,6 +60,12 @@ The "received" email repeats the applicant's details and documents for confirmat
 **Track my application** link to `/applicationstatus` (migration 007; applicants can also look up with
 reference number + ID number).
 
+## Tuition payment plans ✅ (migration 009)
+Each learner gets a plan on their file: full tuition or monthly. Monthly payments open on the 25th and are due by
+the 7th of the next month; a month not paid in full by then gets a 33% penalty automatically (days and % in
+Settings → Institution & banking). Tuition payments are applied to the oldest month first. Financial Management
+lists all accounts and learners in arrears; learners see their own schedule in their portal.
+
 ## Setting up
 1. **Database:** in Supabase open **SQL Editor → New query**, paste the contents of each file in
    `supabase/migrations/` **in date order**, and click **Run** — once per file, never twice.

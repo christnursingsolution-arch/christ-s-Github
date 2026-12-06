@@ -11,6 +11,7 @@ import Login from "@/pages/Login";
 import Dashboard from "@/pages/Dashboard";
 import MyProfile from "@/pages/MyProfile";
 import ModulePlaceholder from "@/pages/ModulePlaceholder";
+import Finance from "@/pages/finance/Finance";
 import StudentsList from "@/pages/students/StudentsList";
 import StudentForm from "@/pages/students/StudentForm";
 import StudentProfile from "@/pages/students/StudentProfile";
@@ -73,6 +74,7 @@ export default function App() {
               <Route path="attendance/new" element={<RequireRole roles={STAFF}><Register /></RequireRole>} />
               <Route path="attendance/:id" element={<RequireRole roles={STAFF}><Register /></RequireRole>} />
               <Route path="documents" element={<RequireRole roles={ADMIN}><DocumentsOverview /></RequireRole>} />
+              <Route path="finance" element={<RequireRole roles={ADMIN}><Finance /></RequireRole>} />
               <Route path="settings" element={<RequireRole roles={ADMIN}><Settings /></RequireRole>} />
               {PLANNED.map((item) => (
                 <Route key={item.key} path={item.path.slice(1)} element={<RequireRole roles={item.roles}><ModulePlaceholder item={item} /></RequireRole>} />

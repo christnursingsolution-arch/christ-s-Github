@@ -165,6 +165,9 @@ export interface InstitutionSettings {
   payment_instructions: string | null;
   require_fee_before_enrolment: boolean;
   minimum_attendance_percent: number;
+  payment_window_start_day: number;
+  payment_due_day: number;
+  late_penalty_percent: number;
 }
 
 export type ModuleType = "knowledge" | "practical" | "work_experience";
@@ -232,4 +235,44 @@ export interface LearnerHours {
   sessions_recorded: number;
   sessions_attended: number;
   sessions_absent: number;
+}
+
+export type FeePlanType = "full" | "monthly";
+
+export interface StudentFeePlan {
+  id: string;
+  student_id: string;
+  plan: FeePlanType;
+  total_amount: number;
+  monthly_amount: number;
+  months: number | null;
+  first_month: string;
+  notes: string | null;
+}
+
+export type InstalmentStatus = "paid" | "overdue" | "open" | "upcoming";
+
+export interface FeeScheduleRow {
+  instalment: number;
+  window_opens: string;
+  due_date: string;
+  amount: number;
+  penalty: number;
+  total_due: number;
+  paid: number;
+  balance: number;
+  status: InstalmentStatus;
+}
+
+export interface FeeAccount {
+  student_id: string;
+  plan: FeePlanType;
+  total_charged: number;
+  total_paid: number;
+  overdue_balance: number;
+  penalties: number;
+  outstanding: number;
+  months_overdue: number;
+  next_due_date: string | null;
+  next_due_amount: number | null;
 }

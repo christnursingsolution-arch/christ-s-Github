@@ -43,7 +43,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "assessments", label: "Assessment Management", path: "/assessments", icon: ClipboardCheck, roles: STAFF, phase: 3,
     summary: "Marks, competence and moderation.",
     planned: ["Assessment schedules", "Facilitators capture marks directly", "Competent / Not Yet Competent results", "Assessment attempts and re-assessments", "Moderation status", "Management access to all records"] },
-  { key: "finance", label: "Financial Management", path: "/finance", icon: Wallet, roles: ADMIN, phase: 5,
+  { key: "finance", label: "Financial Management", path: "/finance", icon: Wallet, roles: ADMIN, phase: "live",
     summary: "Student accounts, payments and balances.",
     planned: ["Student accounts opened automatically", "Registration and monthly tuition fees", "Invoices and automatic receipts", "Payment allocation and history", "Outstanding balances and overdue reminders", "Discounts, sponsorships and financial reports"] },
   { key: "facilitators", label: "Facilitator & Staff", path: "/facilitators", icon: UserCheck, roles: ADMIN, phase: 3,
