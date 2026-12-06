@@ -161,4 +161,72 @@ export interface InstitutionSettings {
   account_type: string | null;
   payment_instructions: string | null;
   require_fee_before_enrolment: boolean;
+  minimum_attendance_percent: number;
+}
+
+export type ModuleType = "knowledge" | "practical" | "work_experience";
+export type AttendanceStatus = "present" | "late" | "absent" | "excused";
+
+export interface CurriculumModule {
+  id: string;
+  qualification_id: string;
+  module_type: ModuleType;
+  code: string | null;
+  title: string;
+  nqf_level: number | null;
+  credits: number | null;
+  notional_hours: number | null;
+  sort_order: number;
+  is_active: boolean;
+}
+
+export interface ModuleTopic {
+  id: string;
+  module_id: string;
+  code: string | null;
+  title: string;
+  sort_order: number;
+}
+
+export interface GroupModule {
+  id: string;
+  group_id: string;
+  module_id: string;
+  facilitator_id: string | null;
+}
+
+export interface ClassSession {
+  id: string;
+  group_id: string;
+  module_id: string | null;
+  facilitator_id: string | null;
+  session_date: string;
+  start_time: string;
+  end_time: string;
+  venue: string | null;
+  content_covered: string | null;
+  created_at: string;
+}
+
+export interface AttendanceRecord {
+  id: string;
+  session_id: string;
+  student_id: string;
+  status: AttendanceStatus;
+  arrival_time: string | null;
+  departure_time: string | null;
+  hours: number;
+  notes: string | null;
+}
+
+export interface LearnerHours {
+  student_id: string;
+  knowledge_hours: number;
+  practical_hours: number;
+  work_experience_hours: number;
+  unassigned_hours: number;
+  total_hours: number;
+  sessions_recorded: number;
+  sessions_attended: number;
+  sessions_absent: number;
 }

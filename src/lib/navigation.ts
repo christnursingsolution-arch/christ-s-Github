@@ -31,13 +31,13 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "admissions", label: "Admissions & Registration", path: "/admissions", icon: UserPlus, roles: ADMIN, phase: "live",
     summary: "Applications, acceptance and enrolment.",
     planned: ["Online application form", "Application review and approval", "Acceptance letters", "Convert approved applicant to learner", "Registration fee capture", "Pending applications report"] },
-  { key: "academics", label: "Academic Management", path: "/academics", icon: BookOpen, roles: STAFF, phase: 3,
+  { key: "academics", label: "Academic Management", path: "/academics", icon: BookOpen, roles: STAFF, phase: "live",
     summary: "Qualifications, modules and learning outcomes.",
     planned: ["Knowledge (KM), Practical (PM) and Work Experience (WM) modules", "Study units and learning outcomes", "Record topics covered with date and evidence", "Learner progress per module", "Academic progress reports"] },
   { key: "qcto", label: "QCTO Compliance", path: "/qcto", icon: ShieldCheck, roles: ADMIN, phase: 4,
     summary: "Evidence for QCTO monitoring and verification.",
     planned: ["KM, PM and WEM progress per learner", "Portfolio of Evidence tracking", "Internal moderation records", "Learner feedback and evaluations", "Workplace exposure records", "Reports by qualification, cohort and learner"] },
-  { key: "attendance", label: "Attendance Management", path: "/attendance", icon: CalendarCheck, roles: STAFF, phase: 3,
+  { key: "attendance", label: "Attendance Management", path: "/attendance", icon: CalendarCheck, roles: STAFF, phase: "live",
     summary: "Daily registers and notional hours.",
     planned: ["Daily registers by class and group", "Arrival and departure times", "Automatic hour calculation", "Accumulated hours towards the 1,350 notional hours", "Facilitator attendance", "Monthly and absentee reports"] },
   { key: "assessments", label: "Assessment Management", path: "/assessments", icon: ClipboardCheck, roles: STAFF, phase: 3,
@@ -75,7 +75,7 @@ export const NAV_ITEMS: NavItem[] = [
 ];
 
 export const PHASE_NAMES: Record<number, string> = {
-  3: "Phase 3 · Academics, Attendance & Facilitators",
+  3: "Phase 3b · Assessments, Timetables & Staff",
   4: "Phase 4 · QCTO Compliance & Practical Training",
   5: "Phase 5 · Financial Management",
   6: "Phase 6 · Graduation, Inventory, Reports & Communication",

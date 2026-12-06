@@ -33,11 +33,19 @@ React 19 + TypeScript + Vite · Tailwind CSS · Supabase (database, sign-in, fil
 - Optional rule (on by default): no enrolment until the registration fee is paid in full
 - Next: PayFast online payments once the merchant account is approved
 
+## Phase 3a – Academics & Attendance ✅
+- **Academic Management**: KM / PM / WM modules per qualification with hours, credits and study units / topics
+- **Facilitator allocation** per group and module; facilitators only see and record their own groups
+- **Attendance registers** per class session: present / late / absent / excused, arrival and departure times
+- Hours calculated automatically; learner totals towards KM, PM, WM and total notional hours
+- Topics covered and content notes recorded per session as delivery evidence
+- Hours report per group with attendance %, flagged below the minimum (default 80%)
+
 ## Roadmap
 | Phase | Modules |
 |---|---|
 | 2 | ✅ Admissions & Registration, Document Management |
-| 3 | Academics, Attendance, Assessments, Facilitators & Staff, Timetables |
+| 3 | ✅ Academics & Attendance · next: Assessments, Facilitators & Staff, Timetables |
 | 4 | QCTO Compliance, Practical Training |
 | 5 | Financial Management |
 | 6 | Graduation, Inventory & Uniforms, Reports, Communication, Learner portal extras |

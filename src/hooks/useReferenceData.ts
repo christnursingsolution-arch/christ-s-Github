@@ -53,3 +53,29 @@ export function useInstitutionSettings() {
     },
   });
 }
+
+export function useModules(qualificationId?: string | null) {
+  return useQuery({
+    queryKey: ["modules", qualificationId ?? "all"],
+    queryFn: async () => {
+      let q = supabase.from("modules").select("*").order("module_type").order("sort_order").order("code");
+      if (qualificationId) q = q.eq("qualification_id", qualificationId);
+      const { data, error } = await q;
+      if (error) throw error;
+      return data as import("@/lib/types").CurriculumModule[];
+    },
+  });
+}
+
+export function useGroupModules(groupId?: string | null) {
+  return useQuery({
+    queryKey: ["group_modules", groupId ?? "all"],
+    queryFn: async () => {
+      let q = supabase.from("group_modules").select("*");
+      if (groupId) q = q.eq("group_id", groupId);
+      const { data, error } = await q;
+      if (error) throw error;
+      return data as import("@/lib/types").GroupModule[];
+    },
+  });
+}

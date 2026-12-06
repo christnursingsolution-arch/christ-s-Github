@@ -19,6 +19,9 @@ import Apply from "@/pages/Apply";
 import AdmissionsList from "@/pages/admissions/AdmissionsList";
 import ApplicationDetail from "@/pages/admissions/ApplicationDetail";
 import DocumentsOverview from "@/pages/DocumentsOverview";
+import Academics from "@/pages/academics/Academics";
+import AttendanceList from "@/pages/attendance/AttendanceList";
+import Register from "@/pages/attendance/Register";
 import { AwaitingAccess, SetupRequired } from "@/pages/StatusScreens";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } } });
@@ -63,6 +66,10 @@ export default function App() {
               <Route path="students/:id/edit" element={<RequireRole roles={ADMIN}><StudentForm /></RequireRole>} />
               <Route path="admissions" element={<RequireRole roles={ADMIN}><AdmissionsList /></RequireRole>} />
               <Route path="admissions/:id" element={<RequireRole roles={ADMIN}><ApplicationDetail /></RequireRole>} />
+              <Route path="academics" element={<RequireRole roles={STAFF}><Academics /></RequireRole>} />
+              <Route path="attendance" element={<RequireRole roles={STAFF}><AttendanceList /></RequireRole>} />
+              <Route path="attendance/new" element={<RequireRole roles={STAFF}><Register /></RequireRole>} />
+              <Route path="attendance/:id" element={<RequireRole roles={STAFF}><Register /></RequireRole>} />
               <Route path="documents" element={<RequireRole roles={ADMIN}><DocumentsOverview /></RequireRole>} />
               <Route path="settings" element={<RequireRole roles={ADMIN}><Settings /></RequireRole>} />
               {PLANNED.map((item) => (

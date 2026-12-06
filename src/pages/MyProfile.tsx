@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase";
 import type { Student } from "@/lib/types";
 import { formatDate, fullName, MODE_LABELS } from "@/lib/utils";
 import { DocumentChecklist, useStudentFile } from "./students/StudentProfile";
+import { HoursProgress } from "@/components/HoursProgress";
 
 /** Learner portal: a student's own read-only file. */
 export default function MyProfile() {
@@ -50,10 +51,13 @@ export default function MyProfile() {
             </dl>
           </div>
           <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
-            Timetables, results, payments and announcements will appear here as those modules are added.
+            Timetables, results and announcements will appear here as those modules are added.
           </p>
         </Card>
-        {documents.data && <DocumentChecklist studentId={s.id} documents={documents.data} editable={false} />}
+        <div className="space-y-6">
+          <HoursProgress studentId={s.id} qualificationId={s.qualification_id} />
+          {documents.data && <DocumentChecklist studentId={s.id} documents={documents.data} editable={false} />}
+        </div>
       </div>
     </div>
   );

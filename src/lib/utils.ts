@@ -107,3 +107,19 @@ export function formatRand(value: number | string | null | undefined) {
 
 /** Public online application form address (the old /apply link also still works). */
 export const APPLICATION_FORM_PATH = "/cnsregistrationform";
+
+export const MODULE_TYPE_LABELS: Record<import("./types").ModuleType, { short: string; long: string }> = {
+  knowledge: { short: "KM", long: "Knowledge modules" },
+  practical: { short: "PM", long: "Practical skills modules" },
+  work_experience: { short: "WM", long: "Work experience modules" },
+};
+
+export const ATTENDANCE_LABELS: Record<import("./types").AttendanceStatus, string> = {
+  present: "Present", late: "Late", absent: "Absent", excused: "Excused",
+};
+
+/** "08:00:00" -> "08:00" */
+export const shortTime = (t: string | null | undefined) => (t ? t.slice(0, 5) : "");
+
+export const formatHours = (h: number | string | null | undefined) =>
+  Number(h ?? 0).toLocaleString("en-ZA", { maximumFractionDigits: 2 });

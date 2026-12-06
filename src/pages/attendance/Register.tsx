@@ -1,0 +1,307 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, CheckCheck, Save, Trash2 } from "lucide-react";
+import { Alert, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
+import { useAuth } from "@/hooks/useAuth";
+import { useFacilitators, useModules } from "@/hooks/useReferenceData";
+import { useTeachingGroups } from "@/hooks/useTeachingGroups";
+import { supabase } from "@/lib/supabase";
+import type { AttendanceRecord, AttendanceStatus, ClassSession, ModuleTopic, Student } from "@/lib/types";
+import { ATTENDANCE_LABELS, cn, formatHours, friendlyError, fullName, MODULE_TYPE_LABELS, shortTime } from "@/lib/utils";
+
+interface Mark { status: AttendanceStatus; arrival: string; departure: string; notes: string }
+const STATUSES: AttendanceStatus[] = ["present", "late", "absent", "excused"];
+const STATUS_STYLE: Record<AttendanceStatus, string> = {
+  present: "bg-brand-700 text-white border-brand-700",
+  late: "bg-gold-400 text-brand-950 border-gold-400",
+  absent: "bg-red-600 text-white border-red-600",
+  excused: "bg-slate-500 text-white border-slate-500",
+};
+
+function hoursFor(m: Mark, start: string, end: string) {
+  if (m.status === "absent" || m.status === "excused") return 0;
+  const toMin = (t: string) => { const [h, mm] = t.split(":").map(Number); return h * 60 + mm; };
+  const from = m.arrival || start, to = m.departure || end;
+  if (!from || !to) return 0;
+  return Math.max(0, (toMin(to) - toMin(from)) / 60);
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+export default function Register() {
+  const { id } = useParams();
+  const isNew = !id;
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { isAdmin, session: auth } = useAuth();
+  const groups = useTeachingGroups();
+  const facilitators = useFacilitators();
+
+  const [form, setForm] = useState({ group_id: "", module_id: "", facilitator_id: "", session_date: today(), start_time: "08:00", end_time: "16:00", venue: "", content_covered: "" });
+  const [topicIds, setTopicIds] = useState<string[]>([]);
+  const [marks, setMarks] = useState<Record<string, Mark>>({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const existing = useQuery({
+    queryKey: ["class_session", id],
+    enabled: !isNew,
+    queryFn: async () => {
+      const [{ data: s, error }, { data: att }, { data: tops }] = await Promise.all([
+        supabase.from("class_sessions").select("*").eq("id", id!).single(),
+        supabase.from("attendance").select("*").eq("session_id", id!),
+        supabase.from("session_topics").select("topic_id").eq("session_id", id!),
+      ]);
+      if (error) throw error;
+      return { session: s as ClassSession, attendance: (att ?? []) as AttendanceRecord[], topics: (tops ?? []).map((t) => t.topic_id as string) };
+    },
+  });
+
+  useEffect(() => {
+    if (!existing.data) return;
+    const s = existing.data.session;
+    setForm({
+      group_id: s.group_id, module_id: s.module_id ?? "", facilitator_id: s.facilitator_id ?? "", session_date: s.session_date,
+      start_time: shortTime(s.start_time), end_time: shortTime(s.end_time), venue: s.venue ?? "", content_covered: s.content_covered ?? "",
+    });
+    setTopicIds(existing.data.topics);
+    setMarks(Object.fromEntries(existing.data.attendance.map((a) => [a.student_id, {
+      status: a.status, arrival: shortTime(a.arrival_time), departure: shortTime(a.departure_time), notes: a.notes ?? "",
+    }])));
+  }, [existing.data]);
+
+  const group = groups.data?.find((g) => g.id === form.group_id);
+  const modules = useModules(group?.qualification_id ?? null);
+
+  // Modules this user may record: all for admins; allocated modules (or all, if they are the group facilitator) for facilitators.
+  const moduleOptions = useMemo(() => {
+    const list = (modules.data ?? []).filter((m) => m.is_active);
+    if (isAdmin || !group || group.facilitator_id === auth?.user.id) return list;
+    return list.filter((m) => groups.allocations?.some((a) => a.group_id === group.id && a.module_id === m.id && a.facilitator_id === auth?.user.id));
+  }, [modules.data, isAdmin, group, groups.allocations, auth]);
+
+  const learners = useQuery({
+    queryKey: ["group-learners", form.group_id],
+    enabled: Boolean(form.group_id),
+    queryFn: async () => {
+      const { data, error } = await supabase.from("students").select("*").eq("group_id", form.group_id).in("status", ["active", "pending"]).order("surname");
+      if (error) throw error;
+      return data as Student[];
+    },
+  });
+
+  const topics = useQuery({
+    queryKey: ["module_topics", form.module_id],
+    enabled: Boolean(form.module_id),
+    queryFn: async () => {
+      const { data, error } = await supabase.from("module_topics").select("*").eq("module_id", form.module_id).order("sort_order");
+      if (error) throw error;
+      return data as ModuleTopic[];
+    },
+  });
+
+  // New register: everyone starts as present.
+  useEffect(() => {
+    if (!learners.data) return;
+    setMarks((prev) => {
+      const next = { ...prev };
+      for (const s of learners.data) if (!next[s.id]) next[s.id] = { status: "present", arrival: "", departure: "", notes: "" };
+      return next;
+    });
+  }, [learners.data]);
+
+  // Default facilitator when an admin picks a group/module.
+  useEffect(() => {
+    if (!isAdmin || !isNew || !group) return;
+    const allocated = groups.allocations?.find((a) => a.group_id === group.id && a.module_id === form.module_id)?.facilitator_id;
+    setForm((f) => ({ ...f, facilitator_id: allocated ?? group.facilitator_id ?? f.facilitator_id }));
+  }, [isAdmin, isNew, group, form.module_id, groups.allocations]);
+
+  const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const mark = (studentId: string, patch: Partial<Mark>) => setMarks((m) => ({ ...m, [studentId]: { ...m[studentId], ...patch } }));
+  const roster = learners.data ?? [];
+  const totals = STATUSES.map((s) => [s, roster.filter((l) => marks[l.id]?.status === s).length] as const);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setError("");
+    if (form.end_time <= form.start_time) return setError("The end time must be after the start time.");
+    setSaving(true);
+    try {
+      const payload = {
+        group_id: form.group_id, module_id: form.module_id || null, session_date: form.session_date,
+        start_time: form.start_time, end_time: form.end_time, venue: form.venue.trim() || null, content_covered: form.content_covered.trim() || null,
+        ...(isAdmin ? { facilitator_id: form.facilitator_id || null } : {}),
+      };
+      let sessionId = id;
+      if (isNew) {
+        const { data, error } = await supabase.from("class_sessions").insert(payload).select("id").single();
+        if (error) throw error;
+        sessionId = data.id;
+      } else {
+        const { error } = await supabase.from("class_sessions").update(payload).eq("id", id!);
+        if (error) throw error;
+      }
+      const rows = roster.map((l) => {
+        const m = marks[l.id];
+        const present = m.status === "present" || m.status === "late";
+        return {
+          session_id: sessionId, student_id: l.id, status: m.status,
+          arrival_time: present && m.arrival ? m.arrival : null, departure_time: present && m.departure ? m.departure : null,
+          notes: m.notes.trim() || null,
+        };
+      });
+      if (rows.length) {
+        const { error } = await supabase.from("attendance").upsert(rows, { onConflict: "session_id,student_id" });
+        if (error) throw error;
+      }
+      await supabase.from("session_topics").delete().eq("session_id", sessionId!);
+      if (topicIds.length) {
+        const { error } = await supabase.from("session_topics").insert(topicIds.map((t) => ({ session_id: sessionId, topic_id: t })));
+        if (error) throw error;
+      }
+      queryClient.invalidateQueries({ queryKey: ["class_sessions"] });
+      queryClient.invalidateQueries({ queryKey: ["class_session", sessionId] });
+      queryClient.invalidateQueries({ queryKey: ["learner_hours"] });
+      navigate("/attendance");
+    } catch (err) {
+      setError(friendlyError(err));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function remove() {
+    if (!confirm("Delete this register and all its attendance marks?")) return;
+    const { error } = await supabase.from("class_sessions").delete().eq("id", id!);
+    if (error) return setError(friendlyError(error));
+    queryClient.invalidateQueries({ queryKey: ["class_sessions"] });
+    queryClient.invalidateQueries({ queryKey: ["learner_hours"] });
+    navigate("/attendance");
+  }
+
+  if (!isNew && existing.isLoading) return <Spinner label="Opening register…" />;
+  if (!isNew && existing.error) return <Alert>{friendlyError(existing.error)}</Alert>;
+  const canEdit = isNew || isAdmin || existing.data?.session.facilitator_id === auth?.user.id;
+
+  return (
+    <form onSubmit={save}>
+      <PageHeader
+        title={isNew ? "Take a register" : "Attendance register"}
+        description="Mark each learner. Hours are calculated automatically from the session or their arrival and departure times."
+        actions={
+          <>
+            <Link to="/attendance"><Button type="button" variant="outline"><ArrowLeft className="h-4 w-4" /> Back</Button></Link>
+            {!isNew && canEdit && <Button type="button" variant="outline" className="text-red-600 hover:bg-red-50" onClick={remove}><Trash2 className="h-4 w-4" /></Button>}
+            {canEdit && <Button type="submit" variant="gold" loading={saving} disabled={!form.group_id}><Save className="h-4 w-4" /> Save register</Button>}
+          </>
+        }
+      />
+      {error && <div className="mb-4"><Alert>{error}</Alert></div>}
+      {!canEdit && <div className="mb-4"><Alert tone="gold">This register was taken by another facilitator, so you can view it but not change it.</Alert></div>}
+
+      <fieldset disabled={!canEdit} className="space-y-6">
+        <Card>
+          <CardHeader title="Session" />
+          <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
+            <Field label="Group" required>
+              <Select value={form.group_id} onChange={(e) => { setMarks({}); setForm((f) => ({ ...f, group_id: e.target.value, module_id: "" })); setTopicIds([]); }} required disabled={!isNew}>
+                <option value="">Select a group…</option>
+                {groups.data?.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+              </Select>
+            </Field>
+            <Field label="Module">
+              <Select value={form.module_id} onChange={(e) => { setForm((f) => ({ ...f, module_id: e.target.value })); setTopicIds([]); }} disabled={!form.group_id}>
+                <option value="">{isAdmin ? "General / not module-specific" : "Select a module…"}</option>
+                {moduleOptions.map((m) => <option key={m.id} value={m.id}>{MODULE_TYPE_LABELS[m.module_type].short} · {m.code ? `${m.code} ` : ""}{m.title}</option>)}
+              </Select>
+            </Field>
+            <Field label="Date" required><Input type="date" value={form.session_date} onChange={set("session_date")} required /></Field>
+            <Field label="Venue"><Input value={form.venue} onChange={set("venue")} placeholder="e.g. Classroom 1 / Online" /></Field>
+            <Field label="Start time" required><Input type="time" value={form.start_time} onChange={set("start_time")} required /></Field>
+            <Field label="End time" required><Input type="time" value={form.end_time} onChange={set("end_time")} required /></Field>
+            {isAdmin && (
+              <Field label="Facilitator" className="sm:col-span-2">
+                <Select value={form.facilitator_id} onChange={set("facilitator_id")}>
+                  <option value="">Not recorded</option>
+                  {facilitators.data?.map((f) => <option key={f.id} value={f.id}>{f.full_name || f.email}</option>)}
+                </Select>
+              </Field>
+            )}
+          </div>
+        </Card>
+
+        {form.module_id && (
+          <Card>
+            <CardHeader title="What was covered" description="Recorded as evidence of curriculum delivery." />
+            <div className="space-y-4 p-5">
+              {!!topics.data?.length && (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {topics.data.map((t) => (
+                    <label key={t.id} className="flex items-start gap-2 text-sm text-slate-700">
+                      <input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand-700" checked={topicIds.includes(t.id)}
+                        onChange={(e) => setTopicIds((ids) => e.target.checked ? [...ids, t.id] : ids.filter((x) => x !== t.id))} />
+                      {t.title}
+                    </label>
+                  ))}
+                </div>
+              )}
+              <Field label="Notes on content covered" hint="e.g. pages / study units completed, activities, evidence collected.">
+                <Textarea value={form.content_covered} onChange={set("content_covered")} />
+              </Field>
+            </div>
+          </Card>
+        )}
+
+        {form.group_id && (
+          <Card>
+            <CardHeader title="Learners"
+              description={totals.map(([s, n]) => `${n} ${ATTENDANCE_LABELS[s].toLowerCase()}`).join(" · ")}
+              action={canEdit && roster.length > 0 && (
+                <Button type="button" size="sm" variant="outline" onClick={() => setMarks(Object.fromEntries(roster.map((l) => [l.id, { status: "present", arrival: "", departure: "", notes: marks[l.id]?.notes ?? "" }])))}>
+                  <CheckCheck className="h-4 w-4" /> Mark all present
+                </Button>
+              )} />
+            {learners.isLoading ? <Spinner /> : !roster.length ? (
+              <EmptyState title="No active learners in this group" description="Allocate learners to this group from their learner file." />
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {roster.map((l) => {
+                  const m = marks[l.id] ?? { status: "present", arrival: "", departure: "", notes: "" };
+                  const present = m.status === "present" || m.status === "late";
+                  return (
+                    <li key={l.id} className="grid gap-3 px-5 py-3 lg:grid-cols-[1fr_auto_auto] lg:items-center">
+                      <div>
+                        <div className="font-medium text-slate-800">{fullName(l)}</div>
+                        <div className="text-xs text-slate-500">{l.student_number} · {formatHours(hoursFor(m, form.start_time, form.end_time))} h</div>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {STATUSES.map((s) => (
+                          <button type="button" key={s} onClick={() => mark(l.id, { status: s })}
+                            className={cn("rounded-lg border px-3 py-1.5 text-xs font-semibold transition",
+                              m.status === s ? STATUS_STYLE[s] : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50")}>
+                            {ATTENDANCE_LABELS[s]}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Input type="time" className="h-9 w-[7.5rem]" title="Arrival" value={m.arrival} disabled={!present} placeholder={form.start_time}
+                          onChange={(e) => mark(l.id, { arrival: e.target.value })} />
+                        <span className="text-slate-400">–</span>
+                        <Input type="time" className="h-9 w-[7.5rem]" title="Departure" value={m.departure} disabled={!present}
+                          onChange={(e) => mark(l.id, { departure: e.target.value })} />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {roster.length > 0 && <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">Leave arrival and departure empty to use the session times ({form.start_time}–{form.end_time}).</p>}
+          </Card>
+        )}
+      </fieldset>
+    </form>
+  );
+}

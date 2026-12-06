@@ -5,6 +5,7 @@ import { ArrowLeft, Camera, Download, Pencil, Trash2, Upload, UserRound } from "
 import { Alert, Badge, Button, Card, CardHeader, PageHeader, Select, Spinner } from "@/components/ui";
 import { DocumentStatusBadge, StudentStatusBadge } from "@/components/StatusBadges";
 import { PaymentsPanel } from "@/components/PaymentsPanel";
+import { HoursProgress } from "@/components/HoursProgress";
 import { useAuth } from "@/hooks/useAuth";
 import { useFacilitators, useGroups, useQualifications } from "@/hooks/useReferenceData";
 import { STUDENT_FILES_BUCKET, supabase } from "@/lib/supabase";
@@ -188,8 +189,7 @@ function PortalAccess({ student }: { student: Student }) {
 }
 
 const UPCOMING = [
-  { title: "Attendance & hours", phase: "Phase 3" },
-  { title: "Assessments & results", phase: "Phase 3" },
+  { title: "Assessments & results", phase: "Phase 3b" },
   { title: "QCTO progress (KM · PM · WEM)", phase: "Phase 4" },
   { title: "Full financial account (invoices, balances)", phase: "Phase 5" },
 ];
@@ -319,7 +319,8 @@ export default function StudentProfile() {
               <Detail label="Phone" value={s.emergency_contact_phone} />
             </dl>
           </Card>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <HoursProgress studentId={s.id} qualificationId={s.qualification_id} />
+          <div className="grid gap-4 sm:grid-cols-3">
             {UPCOMING.map((u) => (
               <div key={u.title} className="rounded-xl border border-dashed border-brand-300 bg-brand-50/50 p-4">
                 <div className="text-sm font-semibold text-brand-800">{u.title}</div>

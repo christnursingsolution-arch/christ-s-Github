@@ -7,7 +7,7 @@ import type { InstitutionSettings } from "@/lib/types";
 import { friendlyError } from "@/lib/utils";
 
 const TEXT_FIELDS = ["institution_name", "contact_phone", "contact_email", "bank_name", "account_name", "account_number", "branch_code", "account_type", "payment_instructions"] as const;
-type Values = Record<(typeof TEXT_FIELDS)[number], string> & { require_fee_before_enrolment: boolean };
+type Values = Record<(typeof TEXT_FIELDS)[number], string> & { require_fee_before_enrolment: boolean; minimum_attendance_percent: string };
 
 export default function InstitutionSettingsTab() {
   const settings = useInstitutionSettings();
@@ -22,6 +22,7 @@ export default function InstitutionSettingsTab() {
       setValues({
         ...(Object.fromEntries(TEXT_FIELDS.map((k) => [k, (s[k] as string | null) ?? ""])) as Record<(typeof TEXT_FIELDS)[number], string>),
         require_fee_before_enrolment: s.require_fee_before_enrolment,
+        minimum_attendance_percent: String(s.minimum_attendance_percent ?? 80),
       });
     }
   }, [settings.data]);
@@ -34,13 +35,16 @@ export default function InstitutionSettingsTab() {
     e.preventDefault();
     setSaving(true);
     setMessage(null);
-    const payload: Record<string, string | boolean | null> = { require_fee_before_enrolment: values!.require_fee_before_enrolment };
+    const payload: Record<string, string | number | boolean | null> = {
+      require_fee_before_enrolment: values!.require_fee_before_enrolment,
+      minimum_attendance_percent: Math.min(100, Math.max(0, Number(values!.minimum_attendance_percent || 0))),
+    };
     TEXT_FIELDS.forEach((k) => (payload[k] = values![k].trim() || null));
     payload.institution_name = values!.institution_name.trim() || "Christ Nursing Solution";
     const { error } = await supabase.from("institution_settings").update(payload).eq("id", true);
     setSaving(false);
     if (error) return setMessage({ tone: "red", text: friendlyError(error) });
-    setMessage({ tone: "green", text: "Saved. Applicants will see these details on the online form." });
+    setMessage({ tone: "green", text: "Settings saved." });
     queryClient.invalidateQueries({ queryKey: ["institution_settings"] });
   }
 
@@ -75,6 +79,15 @@ export default function InstitutionSettingsTab() {
           <span><strong>Require the registration fee to be paid in full before an applicant can be enrolled.</strong><br />
             <span className="text-slate-500">Recommended. Untick to allow enrolment with the fee still outstanding.</span></span>
         </label>
+      </Card>
+      <Card>
+        <CardHeader title="Attendance" />
+        <div className="grid gap-4 p-5 sm:grid-cols-3">
+          <Field label="Minimum attendance (%)" hint="Learners below this are flagged in red.">
+            <Input type="number" min={0} max={100} value={values.minimum_attendance_percent}
+              onChange={(e) => setValues((v) => v && { ...v, minimum_attendance_percent: e.target.value })} />
+          </Field>
+        </div>
       </Card>
       {message && <Alert tone={message.tone}>{message.text}</Alert>}
       <Button type="submit" variant="gold" loading={saving}>Save settings</Button>
