@@ -57,6 +57,7 @@ export default function Login() {
         <div className="absolute -bottom-32 -left-16 h-96 w-96 rounded-full bg-gold-400/10" />
         <Logo />
         <div className="relative">
+          <LogoMark className="mb-8 h-40 w-40 shadow-2xl ring-4" />
           <h1 className="text-4xl font-bold leading-tight">
             Institutional <br /> Management System
           </h1>
@@ -72,14 +73,14 @@ export default function Login() {
             ))}
           </ul>
         </div>
-        <p className="relative text-xs text-brand-200">© {new Date().getFullYear()} Christ Nursing Solution</p>
+        <p className="relative text-xs text-brand-200">© {new Date().getFullYear()} Christ Nursing Solution Academy</p>
       </div>
 
       <div className="flex items-center justify-center bg-brand-50 p-6">
         <div className="w-full max-w-md">
           <div className="mb-8 flex flex-col items-center text-center lg:hidden">
-            <LogoMark className="h-14 w-14" />
-            <div className="mt-3 font-bold text-brand-900">CHRIST NURSING SOLUTION</div>
+            <LogoMark className="h-28 w-28 shadow-lg ring-4" />
+            <div className="mt-3 font-bold text-brand-900">CHRIST NURSING SOLUTION ACADEMY</div>
             <div className="text-xs font-semibold tracking-widest text-gold-600">CNS-IMS</div>
           </div>
           <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">

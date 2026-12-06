@@ -153,9 +153,9 @@ export default function Apply() {
     <div className="min-h-screen bg-brand-50">
       <header className="bg-gradient-to-r from-brand-900 via-brand-800 to-brand-700 text-white">
         <div className="mx-auto flex max-w-3xl items-center gap-4 px-5 py-6">
-          <LogoMark className="h-12 w-12 shrink-0" />
+          <LogoMark className="h-20 w-20 shrink-0 shadow-lg ring-4" />
           <div>
-            <div className="font-bold tracking-wide">CHRIST NURSING SOLUTION</div>
+            <div className="font-bold tracking-wide">CHRIST NURSING SOLUTION ACADEMY</div>
             <div className="text-sm text-gold-300">Online application</div>
           </div>
         </div>
@@ -166,7 +166,7 @@ export default function Apply() {
           <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
             <CheckCircle2 className="mx-auto h-14 w-14 text-brand-600" />
             <h1 className="mt-4 text-2xl font-bold text-brand-900">Application received</h1>
-            <p className="mt-2 text-slate-600">Thank you for applying to Christ Nursing Solution.</p>
+            <p className="mt-2 text-slate-600">Thank you for applying to Christ Nursing Solution Academy.</p>
             <div className="mx-auto mt-6 max-w-xs rounded-xl border-2 border-dashed border-gold-400 bg-gold-100 px-6 py-4">
               <div className="text-xs font-semibold uppercase tracking-wide text-gold-700">Your reference number</div>
               <div className="mt-1 font-mono text-2xl font-bold text-brand-900">{done.reference}</div>

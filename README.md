@@ -1,7 +1,7 @@
 # CNS-IMS · Christ Nursing Solution Institutional Management System
 
 One integrated system for learner records, admissions, attendance, assessments, finances and QCTO compliance.
-Brand colours: **dark green** `#0B4D2C`, **light green** `#94D3A6`, **gold yellow** `#F2C230` (set in `tailwind.config.js`).
+Brand colours, taken from the official logo (`public/logo.png`): **dark green** `#0A4502`, **light green** `#8FD48B`, **gold yellow** `#F9DF06` (set in `tailwind.config.js`).
 
 ## Technology
 React 19 + TypeScript + Vite · Tailwind CSS · Supabase (database, sign-in, file storage) · TanStack Query · React Router.

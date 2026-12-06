@@ -7,7 +7,7 @@ function Screen({ icon, title, children }: { icon: React.ReactNode; title: strin
   return (
     <div className="flex min-h-screen items-center justify-center bg-brand-50 p-6">
       <Card className="w-full max-w-lg p-8 text-center">
-        <LogoMark className="mx-auto h-12 w-12" />
+        <LogoMark className="mx-auto h-24 w-24 shadow ring-4" />
         <div className="mx-auto mt-6 flex h-12 w-12 items-center justify-center rounded-full bg-gold-100 text-gold-700">{icon}</div>
         <h1 className="mt-4 text-xl font-bold text-brand-900">{title}</h1>
         <div className="mt-3 space-y-3 text-sm text-slate-600">{children}</div>
@@ -37,7 +37,7 @@ export function AwaitingAccess() {
       <p>
         You are signed in as <strong>{session?.user.email}</strong>, but no role has been assigned to your account yet.
       </p>
-      <p>Please ask a Christ Nursing Solution administrator to give you access.</p>
+      <p>Please ask a Christ Nursing Solution Academy administrator to give you access.</p>
       <Button variant="outline" onClick={signOut} className="mt-2">
         <LogOut className="h-4 w-4" /> Sign out
       </Button>

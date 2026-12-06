@@ -72,7 +72,7 @@ export default function Dashboard() {
     <div>
       <PageHeader
         title={`Welcome${profile?.full_name ? `, ${profile.full_name.split(" ")[0]}` : ""}`}
-        description="Christ Nursing Solution · Institutional overview"
+        description="Christ Nursing Solution Academy · Institutional overview"
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">

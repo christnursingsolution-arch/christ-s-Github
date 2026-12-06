@@ -1,23 +1,22 @@
 import { cn } from "@/lib/utils";
 
+/** The official Christ Nursing Solution Academy logo, on a white disc so it reads on any background. */
 export function LogoMark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 64 64" className={cn("h-10 w-10", className)} aria-hidden="true">
-      <rect width="64" height="64" rx="14" fill="#0B4D2C" />
-      <rect x="3" y="3" width="58" height="58" rx="11" fill="none" stroke="#F2C230" strokeWidth="2" />
-      <path d="M28 14h8v14h14v8H36v14h-8V36H14v-8h14z" fill="#F2C230" />
-    </svg>
+    <span className={cn("inline-flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white ring-2 ring-gold-400", className)}>
+      <img src="/logo.png" alt="Christ Nursing Solution Academy logo" className="h-full w-full object-contain" />
+    </span>
   );
 }
 
 export function Logo({ collapsed = false, light = true }: { collapsed?: boolean; light?: boolean }) {
   return (
     <div className="flex items-center gap-3">
-      <LogoMark className="shrink-0" />
+      <LogoMark className="h-11 w-11" />
       {!collapsed && (
         <div className="leading-tight">
-          <div className={cn("text-sm font-bold tracking-wide", light ? "text-white" : "text-brand-900")}>CHRIST NURSING</div>
-          <div className={cn("text-xs font-semibold tracking-[0.2em]", light ? "text-gold-400" : "text-gold-600")}>SOLUTION</div>
+          <div className={cn("text-[13px] font-bold tracking-wide", light ? "text-white" : "text-brand-900")}>CHRIST NURSING SOLUTION</div>
+          <div className={cn("text-xs font-semibold tracking-[0.25em]", light ? "text-gold-400" : "text-gold-600")}>ACADEMY</div>
         </div>
       )}
     </div>

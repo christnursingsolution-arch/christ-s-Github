@@ -7,26 +7,26 @@ export default {
     extend: {
       colors: {
         brand: {
-          950: "#052614",
-          900: "#073A20",
-          800: "#0B4D2C", // dark green – primary (sidebar, headings)
-          700: "#11633A",
-          600: "#1A7A48",
-          500: "#2E9A5E",
-          400: "#5DB97F",
-          300: "#94D3A6", // light green – secondary
-          200: "#C3E7CC",
-          100: "#E4F4E7",
-          50: "#F3FAF4",
+          950: "#032203",
+          900: "#063306",
+          800: "#0A4502", // dark green – from the logo (sidebar, headings)
+          700: "#145E10",
+          600: "#1F7A1C",
+          500: "#2F9A2D",
+          400: "#58B956",
+          300: "#8FD48B", // light green – secondary
+          200: "#C2EABE",
+          100: "#E4F6E1",
+          50: "#F3FBF2",
         },
         gold: {
-          700: "#9A7410",
-          600: "#C2950F",
-          500: "#E0AE12",
-          400: "#F2C230", // gold yellow – accents & key buttons
-          300: "#F7D669",
-          200: "#FBE7A6",
-          100: "#FDF4D6",
+          700: "#8A7500",
+          600: "#B89D00",
+          500: "#E0C200",
+          400: "#F9DF06", // gold yellow – from the logo (accents & key buttons)
+          300: "#FBE95A",
+          200: "#FDF29C",
+          100: "#FEF9D4",
         },
       },
       fontFamily: {
