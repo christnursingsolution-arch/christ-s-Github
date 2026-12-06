@@ -162,6 +162,8 @@ export interface InstitutionSettings {
   account_number: string | null;
   branch_code: string | null;
   account_type: string | null;
+  physical_address: string | null;
+  accreditation_number: string | null;
   payment_instructions: string | null;
   require_fee_before_enrolment: boolean;
   minimum_attendance_percent: number;
@@ -275,4 +277,32 @@ export interface FeeAccount {
   months_overdue: number;
   next_due_date: string | null;
   next_due_amount: number | null;
+}
+
+export interface InvoiceLine {
+  description: string;
+  amount: number;
+}
+
+export interface Invoice {
+  id: string;
+  invoice_number: string;
+  student_id: string | null;
+  student_snapshot: {
+    student_number: string; first_names: string; surname: string; id_number: string;
+    phone: string | null; email: string | null; address: string | null; course: string | null; plan: FeePlanType;
+  };
+  issue_date: string;
+  pay_by_date: string | null;
+  lines: InvoiceLine[];
+  total_charges: number;
+  total_paid: number;
+  amount_due: number;
+  notes: string | null;
+  print_count: number;
+  last_printed_at: string | null;
+  cancelled: boolean;
+  cancelled_reason: string | null;
+  created_by: string | null;
+  created_at: string;
 }

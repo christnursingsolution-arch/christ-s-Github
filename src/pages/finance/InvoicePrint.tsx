@@ -1,0 +1,166 @@
+import { useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Ban, Printer } from "lucide-react";
+import { Alert, Badge, Button, Spinner } from "@/components/ui";
+import { useAuth } from "@/hooks/useAuth";
+import { useInstitutionSettings } from "@/hooks/useReferenceData";
+import { supabase } from "@/lib/supabase";
+import type { Invoice } from "@/lib/types";
+import { formatDate, formatRand, friendlyError } from "@/lib/utils";
+
+export default function InvoicePrint() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { isAdmin, hasRole } = useAuth();
+  const queryClient = useQueryClient();
+  const settings = useInstitutionSettings();
+  const [error, setError] = useState("");
+
+  const invoice = useQuery({
+    queryKey: ["invoice", id],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("invoices").select("*").eq("id", id!).maybeSingle();
+      if (error) throw error;
+      return data as Invoice | null;
+    },
+  });
+
+  async function print() {
+    setError("");
+    if (isAdmin && invoice.data) {
+      // Keep a record of every print.
+      const { error } = await supabase.from("invoices")
+        .update({ print_count: invoice.data.print_count + 1, last_printed_at: new Date().toISOString() } as never).eq("id", invoice.data.id);
+      if (error) return setError(friendlyError(error));
+      queryClient.invalidateQueries({ queryKey: ["invoices"] });
+      queryClient.invalidateQueries({ queryKey: ["invoice", id] });
+    }
+    window.print();
+  }
+
+  async function cancel() {
+    const reason = window.prompt("Why is this invoice being cancelled? (It stays on record, marked Cancelled.)");
+    if (!reason?.trim()) return;
+    const { error } = await supabase.from("invoices").update({ cancelled: true, cancelled_reason: reason.trim() } as never).eq("id", id!);
+    if (error) return setError(friendlyError(error));
+    queryClient.invalidateQueries({ queryKey: ["invoices"] });
+    queryClient.invalidateQueries({ queryKey: ["invoice", id] });
+  }
+
+  if (invoice.isLoading || settings.isLoading) return <Spinner />;
+  if (invoice.error) return <div className="p-6"><Alert>{friendlyError(invoice.error)}</Alert></div>;
+  const inv = invoice.data;
+  if (!inv) return <div className="p-6"><Alert>Invoice not found.</Alert></div>;
+  const st = settings.data;
+  const sn = inv.student_snapshot;
+
+  return (
+    <div className="min-h-screen bg-slate-100 py-6 print:bg-white print:py-0">
+      <div className="mx-auto mb-4 flex max-w-[210mm] flex-wrap items-center justify-between gap-2 px-4 print:hidden">
+        <Button variant="outline" onClick={() => navigate(-1)}><ArrowLeft className="h-4 w-4" /> Back</Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {isAdmin && <span className="text-xs text-slate-500">Printed {inv.print_count}×{inv.last_printed_at ? `, last ${formatDate(inv.last_printed_at)}` : ""}</span>}
+          {hasRole("super_admin") && !inv.cancelled && <Button variant="outline" onClick={cancel}><Ban className="h-4 w-4" /> Cancel invoice</Button>}
+          <Button variant="gold" onClick={print}><Printer className="h-4 w-4" /> Print / save as PDF</Button>
+        </div>
+      </div>
+      {error && <div className="mx-auto mb-4 max-w-[210mm] px-4 print:hidden"><Alert>{error}</Alert></div>}
+
+      <div className="relative mx-auto max-w-[210mm] bg-white p-10 text-sm text-slate-800 shadow-sm print:max-w-none print:p-0 print:shadow-none">
+        {inv.cancelled && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <span className="rotate-[-25deg] rounded-xl border-4 border-red-500 px-8 py-2 text-5xl font-bold text-red-500/70">CANCELLED</span>
+          </div>
+        )}
+        <div className="flex items-start justify-between gap-6 border-b-4 border-gold-400 pb-5">
+          <div className="flex items-center gap-4">
+            <img src="/logo.png" alt="" className="h-20 w-20 rounded-full" />
+            <div>
+              <div className="text-lg font-bold text-brand-900">{(st?.institution_name || "Christ Nursing Solution Academy").toUpperCase()}</div>
+              {st?.physical_address && <div className="text-slate-600">{st.physical_address}</div>}
+              <div className="text-slate-600">{[st?.contact_phone, st?.contact_email].filter(Boolean).join(" · ")}</div>
+              {st?.accreditation_number && <div className="text-xs text-slate-500">Accreditation no. {st.accreditation_number}</div>}
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="text-3xl font-bold tracking-wide text-brand-800">INVOICE</div>
+            <div className="mt-1 font-mono text-base font-semibold">{inv.invoice_number}</div>
+            <div className="text-slate-600">Date: {formatDate(inv.issue_date)}</div>
+          </div>
+        </div>
+
+        <div className="mt-6 grid grid-cols-2 gap-6">
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wide text-brand-700">Bill to</div>
+            <div className="mt-1 font-semibold">{sn.first_names} {sn.surname}</div>
+            <div>Student no: <span className="font-mono">{sn.student_number}</span></div>
+            <div>ID: {sn.id_number}</div>
+            {sn.address && <div>{sn.address}</div>}
+            {sn.phone && <div>{sn.phone}</div>}
+            {sn.email && <div>{sn.email}</div>}
+          </div>
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wide text-brand-700">Course</div>
+            <div className="mt-1">{sn.course ?? "—"}</div>
+            <div className="text-slate-600">Payment plan: {sn.plan === "monthly" ? "Monthly" : "Full tuition fee"}</div>
+            {inv.cancelled && <div className="mt-2"><Badge tone="red">Cancelled: {inv.cancelled_reason}</Badge></div>}
+          </div>
+        </div>
+
+        <table className="mt-6 w-full border-collapse">
+          <thead>
+            <tr className="bg-brand-800 text-left text-white">
+              <th className="px-3 py-2 font-semibold">Description</th>
+              <th className="px-3 py-2 text-right font-semibold">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {inv.lines.map((l, i) => (
+              <tr key={i} className="border-b border-slate-200">
+                <td className={l.description.startsWith("Late") ? "px-3 py-2 text-red-700" : "px-3 py-2"}>{l.description}</td>
+                <td className={l.description.startsWith("Late") ? "whitespace-nowrap px-3 py-2 text-right text-red-700" : "whitespace-nowrap px-3 py-2 text-right"}>{formatRand(l.amount)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr><td className="px-3 pt-3 text-right text-slate-600">Total charges</td><td className="whitespace-nowrap px-3 pt-3 text-right">{formatRand(inv.total_charges)}</td></tr>
+            <tr><td className="px-3 py-1 text-right text-slate-600">Less payments received</td><td className="whitespace-nowrap px-3 py-1 text-right">– {formatRand(inv.total_paid)}</td></tr>
+            <tr>
+              <td className="px-3 py-2 text-right font-bold text-brand-900">AMOUNT DUE</td>
+              <td className="whitespace-nowrap bg-gold-100 px-3 py-2 text-right text-lg font-bold text-brand-900">{formatRand(inv.amount_due)}</td>
+            </tr>
+          </tfoot>
+        </table>
+
+        {Number(inv.amount_due) > 0 && inv.pay_by_date && (
+          <p className="mt-4 font-medium text-brand-900">Please pay by {formatDate(inv.pay_by_date)}. Overdue amounts are payable immediately.</p>
+        )}
+
+        <div className="mt-6 grid grid-cols-2 gap-6">
+          <div className="rounded-lg border border-brand-200 p-4">
+            <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-brand-700">Banking details</div>
+            {st?.account_number ? (
+              <>
+                <div>Bank: {st.bank_name}</div>
+                <div>Account name: {st.account_name}</div>
+                <div>Account number: {st.account_number}</div>
+                <div>Branch code: {st.branch_code}</div>
+                {st.account_type && <div>Account type: {st.account_type}</div>}
+                <div className="mt-1 font-semibold">Reference: {sn.student_number}</div>
+              </>
+            ) : <div className="text-slate-500">Banking details not captured.</div>}
+          </div>
+          <div className="text-xs text-slate-600">
+            {sn.plan === "monthly" && st && (
+              <p>Monthly fees are payable between the {st.payment_window_start_day}th and the {st.payment_due_day}th of the following month. A late fee of {Number(st.late_penalty_percent)}% of the monthly fee is added if a month is not paid in full by the {st.payment_due_day}th.</p>
+            )}
+            {inv.notes && <p className="mt-2">{inv.notes}</p>}
+            <p className="mt-2">Please use your student number as the payment reference and send proof of payment to our office.</p>
+          </div>
+        </div>
+        <p className="mt-8 text-center text-xs text-slate-400">Thank you for studying with {st?.institution_name || "Christ Nursing Solution Academy"}.</p>
+      </div>
+    </div>
+  );
+}

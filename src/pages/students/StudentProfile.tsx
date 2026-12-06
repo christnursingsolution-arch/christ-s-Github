@@ -7,6 +7,7 @@ import { DocumentStatusBadge, StudentStatusBadge } from "@/components/StatusBadg
 import { PaymentsPanel } from "@/components/PaymentsPanel";
 import { HoursProgress } from "@/components/HoursProgress";
 import { TuitionPanel } from "@/components/TuitionPanel";
+import { InvoicesPanel } from "@/components/InvoicesPanel";
 import { useAuth } from "@/hooks/useAuth";
 import { useFacilitators, useGroups, useQualifications } from "@/hooks/useReferenceData";
 import { STUDENT_FILES_BUCKET, supabase } from "@/lib/supabase";
@@ -334,6 +335,7 @@ export default function StudentProfile() {
         <div className="space-y-6">
           {documents.isLoading ? <Spinner /> : <DocumentChecklist studentId={s.id} documents={documents.data ?? []} editable={isAdmin} />}
           {isAdmin && <PaymentsPanel studentId={s.id} editable />}
+          {isAdmin && <InvoicesPanel studentId={s.id} editable />}
           {isAdmin && <PortalAccess student={s} />}
           <p className="px-1 text-xs text-slate-400">Created {formatDate(s.created_at)} · Last updated {formatDate(s.updated_at)}</p>
         </div>

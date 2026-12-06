@@ -9,6 +9,7 @@ import { formatDate, fullName, MODE_LABELS } from "@/lib/utils";
 import { DocumentChecklist, useStudentFile } from "./students/StudentProfile";
 import { HoursProgress } from "@/components/HoursProgress";
 import { TuitionPanel } from "@/components/TuitionPanel";
+import { InvoicesPanel } from "@/components/InvoicesPanel";
 
 /** Learner portal: a student's own read-only file. */
 export default function MyProfile() {
@@ -58,6 +59,7 @@ export default function MyProfile() {
         <div className="space-y-6">
           <HoursProgress studentId={s.id} qualificationId={s.qualification_id} />
           <TuitionPanel student={s} editable={false} />
+          <InvoicesPanel studentId={s.id} editable={false} />
           {documents.data && <DocumentChecklist studentId={s.id} documents={documents.data} editable={false} />}
         </div>
       </div>

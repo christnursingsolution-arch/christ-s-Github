@@ -6,7 +6,7 @@ import { supabase } from "@/lib/supabase";
 import type { InstitutionSettings } from "@/lib/types";
 import { friendlyError } from "@/lib/utils";
 
-const TEXT_FIELDS = ["institution_name", "contact_phone", "contact_email", "bank_name", "account_name", "account_number", "branch_code", "account_type", "payment_instructions"] as const;
+const TEXT_FIELDS = ["institution_name", "contact_phone", "contact_email", "bank_name", "account_name", "account_number", "branch_code", "account_type", "payment_instructions", "physical_address", "accreditation_number"] as const;
 type Values = Record<(typeof TEXT_FIELDS)[number], string> & { require_fee_before_enrolment: boolean; minimum_attendance_percent: string; payment_window_start_day: string; payment_due_day: string; late_penalty_percent: string };
 
 export default function InstitutionSettingsTab() {
@@ -62,6 +62,8 @@ export default function InstitutionSettingsTab() {
           <Field label="Institution name"><Input value={values.institution_name} onChange={set("institution_name")} /></Field>
           <Field label="Office phone / WhatsApp"><Input value={values.contact_phone} onChange={set("contact_phone")} /></Field>
           <Field label="Office email"><Input type="email" value={values.contact_email} onChange={set("contact_email")} /></Field>
+          <Field label="Physical address" className="sm:col-span-2" hint="Printed on invoices."><Input value={values.physical_address} onChange={set("physical_address")} /></Field>
+          <Field label="Accreditation / registration number" hint="Printed on invoices (optional)."><Input value={values.accreditation_number} onChange={set("accreditation_number")} /></Field>
         </div>
       </Card>
       <Card>

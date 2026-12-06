@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { useInvoices } from "@/components/InvoicesPanel";
 import { useQuery } from "@tanstack/react-query";
 import { Wallet } from "lucide-react";
 import { Alert, Badge, Card, EmptyState, Input, PageHeader, Spinner } from "@/components/ui";
@@ -10,7 +11,8 @@ import { cn, formatDate, formatRand, friendlyError, fullName, PAYMENT_CATEGORY_L
 
 export default function Finance() {
   const settings = useInstitutionSettings();
-  const [tab, setTab] = useState<"all" | "arrears" | "payments">("all");
+  const [tab, setTab] = useState<"all" | "arrears" | "payments" | "invoices">("all");
+  const invoices = useInvoices();
   const [search, setSearch] = useState("");
 
   const accounts = useQuery({
@@ -73,15 +75,47 @@ export default function Finance() {
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-3">
           <div className="flex gap-1">
-            {(["all", "arrears", "payments"] as const).map((t) => (
+            {(["all", "arrears", "payments", "invoices"] as const).map((t) => (
               <button key={t} onClick={() => setTab(t)} className={cn("rounded-lg px-3 py-1.5 text-sm font-medium", tab === t ? "bg-brand-800 text-white" : "text-slate-600 hover:bg-brand-50")}>
-                {t === "arrears" ? `In arrears (${totals.inArrears})` : t === "all" ? `Tuition accounts (${all.length})` : "Recent payments"}
+                {t === "arrears" ? `In arrears (${totals.inArrears})` : t === "all" ? `Tuition accounts (${all.length})` : t === "payments" ? "Recent payments" : "Invoices"}
               </button>
             ))}
           </div>
           <Input className="w-full sm:w-72" placeholder="Search name or student number…" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-        {tab === "payments" ? (
+        {tab === "invoices" ? (
+          invoices.isLoading ? <Spinner /> : invoices.error ? <div className="p-4"><Alert>{friendlyError(invoices.error)}</Alert></div> : !invoices.data?.length ? (
+            <EmptyState icon={<Wallet className="h-6 w-6" />} title="No invoices yet" description="Create an invoice from a learner's file (Student Management → open the learner → Invoices → Create invoice)." />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-brand-50 text-xs uppercase tracking-wide text-brand-800">
+                  <tr><th className="px-4 py-3">Invoice</th><th className="px-4 py-3">Date</th><th className="px-4 py-3">Learner</th>
+                    <th className="px-4 py-3 text-right">Amount due</th><th className="hidden px-4 py-3 md:table-cell">Printed</th><th className="px-4 py-3" /></tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {invoices.data.filter((inv) => {
+                    const t = search.trim().toLowerCase();
+                    const sn = inv.student_snapshot;
+                    return !t || [inv.invoice_number, sn.first_names, sn.surname, sn.student_number].some((v) => v?.toLowerCase().includes(t));
+                  }).map((inv) => (
+                    <tr key={inv.id} className="hover:bg-brand-50/50">
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-brand-800">
+                        <Link to={`/invoices/${inv.id}`} className="hover:underline">{inv.invoice_number}</Link>
+                        {inv.cancelled && <span className="ml-2"><Badge tone="red">Cancelled</Badge></span>}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3">{formatDate(inv.issue_date)}</td>
+                      <td className="px-4 py-3">{inv.student_snapshot.first_names} {inv.student_snapshot.surname}<div className="text-xs text-slate-500">{inv.student_snapshot.student_number}</div></td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-medium">{formatRand(inv.amount_due)}</td>
+                      <td className="hidden px-4 py-3 text-slate-600 md:table-cell">{inv.print_count}×{inv.last_printed_at ? ` · ${formatDate(inv.last_printed_at)}` : ""}</td>
+                      <td className="px-4 py-3 text-right"><Link to={`/invoices/${inv.id}`} className="text-sm font-medium text-brand-700 hover:underline">View / print</Link></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : tab === "payments" ? (
           payments.isLoading ? <Spinner /> : payments.error ? <div className="p-4"><Alert>{friendlyError(payments.error)}</Alert></div> : !payments.data?.length ? (
             <EmptyState icon={<Wallet className="h-6 w-6" />} title="No payments recorded yet" />
           ) : (

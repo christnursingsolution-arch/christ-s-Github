@@ -8,3 +8,9 @@
   body { @apply bg-slate-50 text-slate-900; }
   ::selection { @apply bg-gold-300 text-brand-950; }
 }
+
+/* Printing (invoices): A4, no app chrome */
+@media print {
+  @page { size: A4; margin: 14mm; }
+  body { background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

@@ -66,6 +66,12 @@ the 7th of the next month; a month not paid in full by then gets a 33% penalty a
 Settings → Institution & banking). Tuition payments are applied to the oldest month first. Financial Management
 lists all accounts and learners in arrears; learners see their own schedule in their portal.
 
+## Invoices ✅ (migration 010)
+Learner file → Invoices → Create invoice: builds an invoice (INV2026-0001) from the tuition schedule —
+fees and late fees due so far, less payments — and saves it permanently. Print / save as PDF from the invoice
+page; every print is counted. Invoices cannot be edited or deleted, only cancelled (super admin, with a reason).
+All invoices are listed under Financial Management → Invoices; learners see their own in the portal.
+
 ## Setting up
 1. **Database:** in Supabase open **SQL Editor → New query**, paste the contents of each file in
    `supabase/migrations/` **in date order**, and click **Run** — once per file, never twice.

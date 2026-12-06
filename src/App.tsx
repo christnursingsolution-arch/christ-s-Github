@@ -12,6 +12,7 @@ import Dashboard from "@/pages/Dashboard";
 import MyProfile from "@/pages/MyProfile";
 import ModulePlaceholder from "@/pages/ModulePlaceholder";
 import Finance from "@/pages/finance/Finance";
+import InvoicePrint from "@/pages/finance/InvoicePrint";
 import StudentsList from "@/pages/students/StudentsList";
 import StudentForm from "@/pages/students/StudentForm";
 import StudentProfile from "@/pages/students/StudentProfile";
@@ -60,6 +61,7 @@ export default function App() {
             <Route path="/cnsregistrationform" element={<Apply />} />
             <Route path="/apply" element={<Apply />} />
             <Route path="/applicationstatus" element={<ApplicationStatus />} />
+            <Route path="/invoices/:id" element={<Protected><InvoicePrint /></Protected>} />
             <Route element={<Protected><AppLayout /></Protected>}>
               <Route index element={<RequireRole roles={STAFF}><Dashboard /></RequireRole>} />
               <Route path="my-file" element={<RequireRole roles={["student"]}><MyProfile /></RequireRole>} />
