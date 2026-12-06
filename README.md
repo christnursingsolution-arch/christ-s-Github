@@ -160,6 +160,7 @@ All invoices are listed under Financial Management → Invoices; learners see th
 - **Enquiries**: the website's "Send us an enquiry" form; phone, WhatsApp or email the person and mark them contacted. New enquiries show as a number in the menu.
 - Switch it on with "Show the website to visitors". Then visitors who open the main web address see the website; staff and learners click **Login**. Before that, admins can preview it at `/home`.
 - Pictures go in the public bucket `website` and are made smaller automatically.
+- **Migration 024** gives the website the Christ Nursing Solutions design: a contact bar, a highlights strip, programme tabs, "How to apply" steps, fees, prospectus and guide PDFs, FAQ, learner reviews and detailed programme pages (SAQA ID, accreditation, what you will learn, modules, fees). It also fills in the design's content wherever nothing has been entered yet. The design's photos are in `public/site/`.
 
 ## Setting up
 1. **Database:** in Supabase open **SQL Editor → New query**, paste the contents of each file in

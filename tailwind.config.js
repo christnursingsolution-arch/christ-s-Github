@@ -19,6 +19,20 @@ export default {
           100: "#E4F6E1",
           50: "#F3FBF2",
         },
+        // Public website (Christ Nursing Solutions design)
+        site: {
+          dark: "#123A22",
+          green: "#174A2B",
+          mid: "#1E5E36",
+          mint: "#F3F8F4",
+          line: "#D6E3DA",
+          text: "#4A5A51",
+          soft: "#D2E4D8",
+          orange: "#E2661C",
+          gold: "#F2C21B",
+          rust: "#B4500F",
+          cream: "#FFF6D6",
+        },
         gold: {
           700: "#8A7500",
           600: "#B89D00",
@@ -31,6 +45,7 @@ export default {
       },
       fontFamily: {
         sans: ["Inter", "Segoe UI", "Roboto", "Helvetica Neue", "Arial", "sans-serif"],
+        display: ["Montserrat", "Inter", "Segoe UI", "Arial", "sans-serif"],
       },
     },
   },

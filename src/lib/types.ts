@@ -664,7 +664,38 @@ export interface WebsiteSettings {
   show_fees: boolean;
   applications_open: boolean;
   applications_note: string | null;
+  site_name: string;
+  tagline: string | null;
+  company_reg: string | null;
+  email2: string | null;
+  highlights: string | null;
+  programmes_note: string | null;
+  apply_steps: string | null;
+  documents_note: string | null;
+  fees_boxes: string | null;
+  payment_terms: string | null;
+  prospectus_path: string | null;
+  guide_path: string | null;
   updated_at: string;
+}
+
+export type WebsiteCourseCategory = "qualification" | "skills" | "short";
+
+export interface WebsiteFaq {
+  id: string;
+  question: string;
+  answer: string;
+  sort_order: number;
+  published: boolean;
+}
+
+export interface WebsiteTestimonial {
+  id: string;
+  quote: string;
+  name: string;
+  detail: string | null;
+  sort_order: number;
+  published: boolean;
 }
 
 export interface WebsiteCourse {
@@ -681,6 +712,20 @@ export interface WebsiteCourse {
   published: boolean;
   sort_order: number;
   created_at: string;
+  category: WebsiteCourseCategory;
+  course_type: string | null;
+  nqf_level: number | null;
+  credits: number | null;
+  entry_text: string | null;
+  registration_fee_text: string | null;
+  monthly_fee_text: string | null;
+  saqa_id: string | null;
+  curriculum_code: string | null;
+  accreditation_no: string | null;
+  delivery: string | null;
+  learn_points: string | null;
+  modules: string | null;
+  notice: string | null;
 }
 
 export type WebsitePostKind = "advert" | "news" | "event";

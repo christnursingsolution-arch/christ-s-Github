@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
-import type { WebsiteCourse, WebsitePost, WebsitePostKind, WebsiteSettings } from "@/lib/types";
+import type { WebsiteCourse, WebsiteCourseCategory, WebsiteFaq, WebsitePost, WebsitePostKind, WebsiteSettings, WebsiteTestimonial } from "@/lib/types";
 
 export const WEBSITE_BUCKET = "website";
 
@@ -9,6 +9,60 @@ export const POST_KINDS: Record<WebsitePostKind, string> = {
   news: "News",
   event: "Event / open day",
 };
+
+export const COURSE_CATEGORIES: Record<WebsiteCourseCategory, string> = {
+  qualification: "Occupational qualifications",
+  skills: "Skills programmes",
+  short: "Short courses",
+};
+
+/** Text boxes where each line is "Title | text". */
+export function parsePairs(text: string | null | undefined) {
+  return (text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+    const [title, ...rest] = l.split("|");
+    return { title: title.trim(), text: rest.join("|").trim() };
+  });
+}
+
+export function parseLines(text: string | null | undefined) {
+  return (text ?? "").split("\n").map((l) => l.replace(/^[-•*]\s*/, "").trim()).filter(Boolean);
+}
+
+/** Module lines "Group | Module | credits" -> groups in order. */
+export function parseModules(text: string | null | undefined) {
+  const groups: { name: string; credits: number; mods: { title: string; credits: string }[] }[] = [];
+  for (const line of parseLines(text)) {
+    const parts = line.split("|").map((p) => p.trim());
+    const [group, title, credits] = parts.length >= 3 ? parts : parts.length === 2 ? ["Modules", parts[0], parts[1]] : ["Modules", parts[0], ""];
+    let g = groups.find((x) => x.name === group);
+    if (!g) groups.push((g = { name: group, credits: 0, mods: [] }));
+    g.mods.push({ title, credits });
+    g.credits += Number(credits) || 0;
+  }
+  return groups;
+}
+
+export function useWebsiteFaqs() {
+  return useQuery({
+    queryKey: ["website_faqs"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("website_faqs").select("*").order("sort_order").order("created_at");
+      if (error) throw error;
+      return data as WebsiteFaq[];
+    },
+  });
+}
+
+export function useWebsiteTestimonials() {
+  return useQuery({
+    queryKey: ["website_testimonials"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("website_testimonials").select("*").order("sort_order").order("created_at");
+      if (error) throw error;
+      return data as WebsiteTestimonial[];
+    },
+  });
+}
 
 export function useWebsiteSettings() {
   return useQuery({
@@ -53,6 +107,7 @@ export function postIsLive(p: WebsitePost, today = new Date().toISOString().slic
 
 export function imageUrl(path: string | null | undefined) {
   if (!path) return null;
+  if (path.startsWith("/")) return path; // pictures that come with the website (public/site)
   return supabase.storage.from(WEBSITE_BUCKET).getPublicUrl(path).data.publicUrl;
 }
 
@@ -77,6 +132,16 @@ async function shrinkImage(file: File, max = 1600): Promise<Blob> {
   }
 }
 
+export async function uploadWebsitePdf(file: File) {
+  if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) throw new Error("Please choose a PDF file.");
+  if (file.size > 20 * 1024 * 1024) throw new Error("That PDF is too big (over 20 MB). Please make it smaller first.");
+  const safe = file.name.replace(/[^\w.-]+/g, "-").slice(-80);
+  const path = `downloads/${crypto.randomUUID().slice(0, 8)}-${safe}`;
+  const { error } = await supabase.storage.from(WEBSITE_BUCKET).upload(path, file, { contentType: "application/pdf", upsert: false });
+  if (error) throw error;
+  return path;
+}
+
 export async function uploadWebsiteImage(file: File, folder: "home" | "courses" | "posts") {
   if (!file.type.startsWith("image/")) throw new Error("Please choose a picture (JPG, PNG or WEBP).");
   const blob = await shrinkImage(file);
@@ -89,7 +154,7 @@ export async function uploadWebsiteImage(file: File, folder: "home" | "courses" 
 }
 
 export async function removeWebsiteImage(path: string | null | undefined) {
-  if (path) await supabase.storage.from(WEBSITE_BUCKET).remove([path]);
+  if (path && !path.startsWith("/")) await supabase.storage.from(WEBSITE_BUCKET).remove([path]);
 }
 
 /** South African number -> wa.me link (0821234567 -> 27821234567). */
@@ -117,6 +182,8 @@ export function safeUrl(url: string | null | undefined) {
 
 export function websiteError(err: unknown) {
   const m = (err as { message?: string })?.message ?? String(err);
+  if (/(site_name|category|website_faqs|website_testimonials)/.test(m) && /(does not exist|schema cache|column)/i.test(m))
+    return "The new website parts are not set up yet. Run migration 024 in Supabase (see the README).";
   if (/website_(settings|courses|posts|enquiries)/.test(m) && /(does not exist|schema cache|relation)/i.test(m))
     return "The website tables are not set up yet. Run migration 023 in Supabase (see the README).";
   if (/bucket not found/i.test(m)) return "The picture store is not set up yet. Run migration 023 in Supabase.";
