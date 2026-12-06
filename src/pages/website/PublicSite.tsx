@@ -439,11 +439,11 @@ export function PublicHome() {
       {photos.length > 0 && (
         <Section id="gallery" className="py-16">
           <Heading kicker="Proud moments" title={s?.gallery_title || "Our graduates"} />
-          <div className="mt-6 grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]">
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {photos.map((g) => (
               <figure key={g.id} className="m-0 overflow-hidden rounded-[14px] border border-site-line bg-white">
                 <button type="button" onClick={() => setBigPhoto(imageUrl(g.image_path))} className="block w-full" aria-label={`Open photo${g.caption ? `: ${g.caption}` : ""}`}>
-                  <img src={imageUrl(g.image_path)!} alt={g.caption || "Photo"} loading="lazy" className="block h-[320px] w-full object-cover object-top transition hover:opacity-90" />
+                  <img src={imageUrl(g.image_path)!} alt={g.caption || "Photo"} loading="lazy" className="block aspect-[4/3] w-full object-cover object-[50%_25%] transition hover:opacity-90" />
                 </button>
                 {g.caption && <figcaption className="px-4 py-3 text-sm font-semibold text-site-green">{g.caption}</figcaption>}
               </figure>
