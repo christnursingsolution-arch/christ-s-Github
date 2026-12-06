@@ -339,6 +339,10 @@ async function sendComplianceAlerts(db: Db, apiKey: string, fromEmail: string, s
       if (names.has(d.staff_id)) consider(`${names.get(d.staff_id)}: ${d.title}`, d.expiry_date);
     }
   }
+  // Workplace agreements for practical training (migration 020).
+  const { data: wps, error: wErr } = await db.from("workplaces").select("name, agreement_expiry").eq("is_active", true);
+  if (!wErr) for (const w of wps ?? []) consider(`Workplace agreement: ${w.name}`, w.agreement_expiry);
+
   out.due = items.length;
   if (!items.length) return out;
 
@@ -478,8 +482,8 @@ Deno.serve(async (req) => {
 
       const recipients: { email: string; name: string; student_id: string | null }[] = [];
       if (t.to_learners) {
-        const { data: sts } = await db.from("students").select("id, first_name, last_name, email, status").eq("group_id", groupId).in("status", ["active", "pending"]);
-        for (const s of (sts ?? []) as any[]) if (s.email) recipients.push({ email: s.email, name: `${s.first_name ?? ""} ${s.last_name ?? ""}`.trim(), student_id: s.id });
+        const { data: sts } = await db.from("students").select("id, first_names, surname, email, status").eq("group_id", groupId).in("status", ["active", "pending"]);
+        for (const s of (sts ?? []) as any[]) if (s.email) recipients.push({ email: s.email, name: `${s.first_names ?? ""} ${s.surname ?? ""}`.trim(), student_id: s.id });
       }
       if (t.to_facilitators) for (const id of facIds) { const p = profMap.get(id); if (p?.email) recipients.push({ email: p.email, name: p.full_name ?? "", student_id: null }); }
       const seen = new Set<string>();

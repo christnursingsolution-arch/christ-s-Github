@@ -526,3 +526,71 @@ export interface TimetableEvent {
   facilitator_id: string | null;
   notes: string | null;
 }
+
+export type PlacementType = "work_experience" | "practical";
+export type PlacementStatus = "planned" | "active" | "completed" | "cancelled";
+export type LogbookStatus = "pending" | "approved" | "rejected";
+
+export interface Workplace {
+  id: string;
+  name: string;
+  kind: string;
+  contact_person: string | null;
+  contact_position: string | null;
+  contact_phone: string | null;
+  contact_email: string | null;
+  address: string | null;
+  town: string | null;
+  approval_number: string | null;
+  agreement_start: string | null;
+  agreement_expiry: string | null;
+  agreement_path: string | null;
+  max_learners: number | null;
+  is_active: boolean;
+  notes: string | null;
+}
+
+export interface Placement {
+  id: string;
+  student_id: string;
+  workplace_id: string;
+  module_id: string | null;
+  placement_type: PlacementType;
+  supervisor_name: string | null;
+  supervisor_position: string | null;
+  supervisor_phone: string | null;
+  supervisor_email: string | null;
+  facilitator_id: string | null;
+  start_date: string;
+  end_date: string | null;
+  required_hours: number | null;
+  status: PlacementStatus;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface PlacementProgress {
+  placement_id: string;
+  approved_hours: number;
+  pending_hours: number;
+  pending_entries: number;
+  entries: number;
+  last_entry: string | null;
+}
+
+export interface LogbookEntry {
+  id: string;
+  placement_id: string;
+  student_id: string;
+  entry_date: string;
+  hours: number;
+  activities: string;
+  evidence_path: string | null;
+  evidence_name: string | null;
+  status: LogbookStatus;
+  review_comment: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_by: string | null;
+  created_at: string;
+}

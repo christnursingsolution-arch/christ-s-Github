@@ -10,6 +10,7 @@ import { DocumentChecklist, useStudentFile } from "./students/StudentProfile";
 import { HoursProgress } from "@/components/HoursProgress";
 import { AssessmentsPanel } from "@/components/AssessmentsPanel";
 import { ClassTimetableCard } from "@/components/ClassTimetableCard";
+import { PracticalPanel } from "@/components/PracticalPanel";
 import { TuitionPanel } from "@/components/TuitionPanel";
 import { InvoicesPanel } from "@/components/InvoicesPanel";
 
@@ -40,7 +41,8 @@ export default function MyProfile() {
     <div>
       <PageHeader title={`Welcome, ${s.first_names}`} description="Your Christ Nursing Solution learner portal" />
       <div className="grid gap-6 xl:grid-cols-3">
-        <Card className="xl:col-span-2">
+        <div className="space-y-6 xl:col-span-2">
+        <Card>
           <CardHeader title="My details" />
           <div className="flex flex-wrap gap-6 p-5">
             <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-xl bg-brand-100">
@@ -58,6 +60,8 @@ export default function MyProfile() {
             Timetables, results and announcements will appear here as those modules are added.
           </p>
         </Card>
+          <PracticalPanel studentId={s.id} staff={false} />
+        </div>
         <div className="space-y-6">
           <HoursProgress studentId={s.id} qualificationId={s.qualification_id} />
           <ClassTimetableCard groupId={s.group_id} />

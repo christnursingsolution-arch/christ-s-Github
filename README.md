@@ -45,7 +45,7 @@ React 19 + TypeScript + Vite · Tailwind CSS · Supabase (database, sign-in, fil
 | Phase | Modules |
 |---|---|
 | 2 | ✅ Admissions & Registration, Document Management |
-| 3 | ✅ Academics & Attendance, ✅ Assessments ✅ Facilitators & Staff, ✅ Timetables |
+| 3 | ✅ Academics & Attendance, ✅ Assessments ✅ Facilitators & Staff, ✅ Timetables, ✅ Practical Training |
 | 4 | ✅ QCTO Compliance (accreditation & documents) · next: learner progress & PoE, staff registrations, Practical Training |
 | 5 | Financial Management |
 | 6 | Graduation, Inventory & Uniforms, Reports, Communication, Learner portal extras, **Staff portal** (own login, messages with the office, upload their work) |
@@ -128,6 +128,13 @@ All invoices are listed under Financial Management → Invoices; learners see th
 - **One-off events** (migration 019) for one class or all classes: event, assessment, practical, or **No class** (e.g. a public holiday), which crosses out the classes that day.
 - **Send timetable**: email a class's weekly or monthly timetable (with an optional message) to its learners and / or facilitators. Logged in the email log.
 - Facilitators see their own timetable; learners see their class timetable and upcoming events on their learner file.
+
+## Practical Training ✅ (migration 020)
+
+- **Workplaces**: clinics, old-age homes, hospices … with contact person, QCTO workplace approval number, capacity and the signed agreement (MOU) with its expiry date. Expiring agreements are included in the daily compliance email.
+- **Placements**: place one learner or a whole class at a workplace, for a PM or WM module, with the workplace supervisor / mentor, our facilitator / assessor, dates and hours required (defaults to the module's hours).
+- **Logbook**: learners add their own entries in their portal (date, hours, what they did, a photo of the signed page as evidence). Facilitators of the learner and administrators **approve** or **send back** entries; only approved hours count. Approved entries are locked for learners.
+- **To approve** tab with all waiting entries; progress bars per placement; printable logbook with signature lines for the learner, supervisor and assessor.
 
 ## Setting up
 1. **Database:** in Supabase open **SQL Editor → New query**, paste the contents of each file in
