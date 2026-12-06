@@ -258,7 +258,7 @@ export default function Academics() {
     <div>
       <PageHeader title="Academic Management" description="Curriculum modules, study units and facilitator allocations per qualification." />
       {quals.isLoading ? <Spinner /> : !active.length ? (
-        <Card><EmptyState icon={<BookOpen className="h-6 w-6" />} title="No qualifications yet" description="Add a qualification under System Settings → Qualifications." /></Card>
+        <Card><EmptyState icon={<BookOpen className="h-6 w-6" />} title="No qualifications yet" description="Add a qualification under System Settings → Courses & fees." /></Card>
       ) : (
         <>
           <div className="mb-6 flex flex-wrap items-center gap-3">

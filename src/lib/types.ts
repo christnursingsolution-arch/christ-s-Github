@@ -24,6 +24,7 @@ export interface Qualification {
   practical_hours: number | null;
   work_experience_hours: number | null;
   registration_fee: number;
+  course_fee: number;
   is_active: boolean;
 }
 

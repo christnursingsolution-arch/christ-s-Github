@@ -26,7 +26,7 @@ React 19 + TypeScript + Vite · Tailwind CSS · Supabase (database, sign-in, fil
 - **Document Management**: institution-wide outstanding documents; configurable document types
 
 ## Registration fees ✅
-- Registration fee per qualification (Settings → Qualifications)
+- Registration fee and course fee per course (Settings → Courses & fees; migration 006 adds the course fee)
 - Banking details and payment instructions (Settings → Institution & banking), shown on the online form
 - Applicants must attach **all documents**, including **proof of payment**, before the form submits
 - Payments ledger: record EFT / cash / card payments against applications and learner files

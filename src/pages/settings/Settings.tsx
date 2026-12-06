@@ -11,7 +11,7 @@ import InstitutionSettingsTab from "./InstitutionSettingsTab";
 const TABS = [
   { key: "users", label: "Users & roles", icon: ShieldCheck, el: <UsersRoles /> },
   { key: "institution", label: "Institution & banking", icon: Building2, el: <InstitutionSettingsTab /> },
-  { key: "qualifications", label: "Qualifications", icon: BookOpen, el: <Qualifications /> },
+  { key: "qualifications", label: "Courses & fees", icon: BookOpen, el: <Qualifications /> },
   { key: "groups", label: "Groups & cohorts", icon: Layers, el: <Groups /> },
   { key: "documents", label: "Document types", icon: FileText, el: <DocumentTypes /> },
 ];

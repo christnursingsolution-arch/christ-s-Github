@@ -211,6 +211,9 @@ export default function Apply() {
                   ) : (
                     <>There is no registration fee for this programme.</>
                   )}
+                  {Number(selected.course_fee) > 0 && (
+                    <div className="mt-1">Course fee: <strong className="text-brand-900">{formatRand(selected.course_fee)}</strong> <span className="text-slate-600">(our office will explain payment options once you are accepted)</span>.</div>
+                  )}
                 </div>
               )}
               <Field label="Preferred learning mode" required>
