@@ -74,8 +74,8 @@ export function AppLayout() {
   const current = NAV_ITEMS.find((i) => (i.path === "/" ? location.pathname === "/" : location.pathname.startsWith(i.path)));
 
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-50">
-      <div className="hidden lg:flex">{sidebar(false)}</div>
+    <div className="flex h-screen overflow-hidden bg-slate-50 print:block print:h-auto print:overflow-visible print:bg-white">
+      <div className="hidden lg:flex print:!hidden">{sidebar(false)}</div>
       {mobileOpen && (
         <div className="fixed inset-0 z-40 flex lg:hidden">
           <div className="absolute inset-0 bg-black/40" onClick={() => setMobileOpen(false)} />
@@ -83,7 +83,7 @@ export function AppLayout() {
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 sm:px-6">
+        <header className="flex h-16 shrink-0 print:hidden items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button onClick={() => setMobileOpen(true)} className="rounded-lg p-2 text-brand-800 hover:bg-brand-50 lg:hidden" aria-label="Open menu">
               <Menu className="h-5 w-5" />
@@ -104,7 +104,7 @@ export function AppLayout() {
             </button>
           </div>
         </header>
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 print:overflow-visible print:p-0">
           <Outlet />
         </main>
       </div>

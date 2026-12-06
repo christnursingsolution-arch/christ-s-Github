@@ -46,7 +46,7 @@ React 19 + TypeScript + Vite · Tailwind CSS · Supabase (database, sign-in, fil
 |---|---|
 | 2 | ✅ Admissions & Registration, Document Management |
 | 3 | ✅ Academics & Attendance · next: Assessments, Facilitators & Staff, Timetables |
-| 4 | QCTO Compliance, Practical Training |
+| 4 | ✅ QCTO Compliance (accreditation & documents) · next: learner progress & PoE, staff registrations, Practical Training |
 | 5 | Financial Management |
 | 6 | Graduation, Inventory & Uniforms, Reports, Communication, Learner portal extras |
 
@@ -90,6 +90,16 @@ All invoices are listed under Financial Management → Invoices; learners see th
 - Each reminder shows the amount for the month, any overdue amount from earlier months (with penalties), the bank details and the student number as reference.
 - Learners who have paid, and learners who are withdrawn or completed, get nothing. A learner never gets more than one payment reminder a day.
 - Switch it on or off in **Settings → Institution & banking → Monthly tuition payments**. Reminders sent show under **Tuition fees** on the learner file.
+
+## QCTO Compliance – accreditation & documents ✅ (migration 013)
+
+- **QCTO Compliance** page (administrators): overall readiness %, and counts of items in order, expiring, expired and missing.
+- **Institution accreditation**: accreditation body, type, number, dates and the accreditation letter (prefilled from letter 03-QCTO/AC-TTC200726131716, valid 17 Jul 2026 – 16 Jul 2031).
+- **Accredited courses**: the 4 accredited occupational certificates are linked to the matching course under Courses & fees (or added), with number, dates, capacity and site. A course without its own letter uses the main accreditation letter.
+- **Compliance documents** checklist: 30 typical QCTO documents (legal & tax, premises, health & safety, policies, teaching & learning, quarterly learner data submission), each with upload, issue date, expiry / review date and a red / amber / green status. Add your own, or remove any (super admin).
+- **Print checklist** for site visits.
+- **Automatic email to the office** (contact email) when something reaches the warning days (default 60), 30 days, 7 days, the expiry day, and every Monday while expired – sent by the daily 08:00 job.
+- Files are kept in the private `compliance-files` storage bucket.
 
 ## Setting up
 1. **Database:** in Supabase open **SQL Editor → New query**, paste the contents of each file in

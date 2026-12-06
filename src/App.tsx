@@ -25,6 +25,7 @@ import DocumentsOverview from "@/pages/DocumentsOverview";
 import Academics from "@/pages/academics/Academics";
 import AttendanceList from "@/pages/attendance/AttendanceList";
 import Register from "@/pages/attendance/Register";
+import Compliance from "@/pages/qcto/Compliance";
 import { AwaitingAccess, SetupRequired } from "@/pages/StatusScreens";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } } });
@@ -78,6 +79,7 @@ export default function App() {
               <Route path="attendance" element={<RequireRole roles={STAFF}><AttendanceList /></RequireRole>} />
               <Route path="attendance/new" element={<RequireRole roles={STAFF}><Register /></RequireRole>} />
               <Route path="attendance/:id" element={<RequireRole roles={STAFF}><Register /></RequireRole>} />
+              <Route path="qcto" element={<RequireRole roles={ADMIN}><Compliance /></RequireRole>} />
               <Route path="documents" element={<RequireRole roles={ADMIN}><DocumentsOverview /></RequireRole>} />
               <Route path="finance" element={<RequireRole roles={ADMIN}><Finance /></RequireRole>} />
               <Route path="settings" element={<RequireRole roles={ADMIN}><Settings /></RequireRole>} />

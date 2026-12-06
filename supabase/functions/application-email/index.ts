@@ -10,7 +10,9 @@
 //
 // It also sends REMINDERS – to approved applicants who have not yet returned their
 // signed onboarding documents, and to learners whose monthly tuition is not yet
-// paid (2 days before the payment window, when it opens, and on the last day): call it with { "run": "reminders" } once a day
+// paid (2 days before the payment window, when it opens, and on the last day),
+// and emails the office when a QCTO accreditation or compliance document is
+// about to expire: call it with { "run": "reminders" } once a day
 // (Supabase Cron), with the header  x-cron-secret: <REMINDER_SECRET>,
 // or as a logged-in administrator.
 //
@@ -285,6 +287,73 @@ async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, s
   return out;
 }
 
+
+// ------------------------------------------------------------------
+// QCTO compliance: one email to the office when an accreditation or a
+// compliance document is about to expire (warning days, 30, 7, on the day)
+// and every Monday while something is expired.
+// ------------------------------------------------------------------
+async function sendComplianceAlerts(db: Db, apiKey: string, fromEmail: string, siteUrl: string, logoUrl: string | null, today: string) {
+  const out = { due: 0, sent: false, error: null as string | null };
+  const { data: settings, error: sErr } = await db.from("institution_settings").select("*").maybeSingle();
+  if (sErr || !settings || settings.compliance_alerts_enabled === false || !settings.contact_email) return out;
+  const warn = Number(settings.compliance_warning_days ?? 60);
+  const monday = new Date(today + "T00:00:00Z").getUTCDay() === 1;
+  const days = (iso: string) => Math.round((Date.parse(iso.slice(0, 10)) - Date.parse(today)) / 86400000);
+  const items: { what: string; expiry: string; left: number }[] = [];
+  const consider = (what: string, expiry: string | null) => {
+    if (!expiry) return;
+    const left = days(expiry);
+    if ([warn, 30, 7, 0].includes(left) || (left < 0 && monday)) items.push({ what, expiry: expiry.slice(0, 10), left });
+  };
+
+  consider(`Institution accreditation ${settings.accreditation_number ?? ""}`.trim(), settings.accreditation_expiry_date);
+  const [{ data: accs }, { data: quals }, { data: docs, error: dErr }] = await Promise.all([
+    db.from("qualification_accreditations").select("*"),
+    db.from("qualifications").select("id, title, is_active"),
+    db.from("compliance_documents").select("*").eq("has_expiry", true),
+  ]);
+  if (dErr) return out; // migration 013 not run yet
+  const titles = new Map((quals ?? []).map((q: any) => [q.id, q]));
+  for (const a of accs ?? []) {
+    const q: any = titles.get(a.qualification_id);
+    if (q?.is_active !== false) consider(`Course accreditation: ${q?.title ?? "course"}`, a.expiry_date);
+  }
+  for (const d of docs ?? []) consider(d.title, d.expiry_date);
+  out.due = items.length;
+  if (!items.length) return out;
+
+  const { data: already } = await db.from("compliance_alerts").select("id").eq("item_key", "daily-summary").eq("sent_on", today).limit(1);
+  if (already?.length) return out;
+
+  items.sort((a, b) => a.left - b.left);
+  const institution: string = settings.institution_name || "Christ Nursing Solution Academy";
+  const expired = items.filter((i) => i.left < 0).length;
+  const subject = expired
+    ? `QCTO compliance: ${expired} item${expired === 1 ? "" : "s"} expired`
+    : `QCTO compliance: ${items.length} item${items.length === 1 ? "" : "s"} expiring soon`;
+  const rows = items.map((i) => `<tr>
+      <td style="padding:6px 8px;border-bottom:1px solid #e5e7eb">${esc(i.what)}</td>
+      <td style="padding:6px 8px;border-bottom:1px solid #e5e7eb;white-space:nowrap">${esc(fmtDate(i.expiry))}</td>
+      <td style="padding:6px 8px;border-bottom:1px solid #e5e7eb;white-space:nowrap;color:${i.left < 0 ? "#b91c1c" : i.left <= 7 ? "#b45309" : "#14532d"};font-weight:bold">
+        ${i.left < 0 ? `Expired ${-i.left} day${i.left === -1 ? "" : "s"} ago` : i.left === 0 ? "Expires today" : `${i.left} days left`}</td></tr>`).join("");
+  const html = layout(institution, logoUrl, `<p>Good day,</p>
+    <p>The following accreditation or compliance items need attention:</p>
+    <table style="width:100%;border-collapse:collapse;font-size:14px">
+      <tr style="background:#14532d;color:#fff;text-align:left"><th style="padding:6px 8px">Item</th><th style="padding:6px 8px">Expiry / review date</th><th style="padding:6px 8px">Status</th></tr>
+      ${rows}
+    </table>
+    <p>Please renew them and upload the new documents on the QCTO Compliance page.</p>
+    ${siteUrl ? button(`${siteUrl}/qcto`, "Open QCTO Compliance") : ""}`,
+    `${esc(institution)} · automatic compliance reminder`);
+  const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
+    { email: settings.contact_email, name: institution }, null, subject, html);
+  await db.from("compliance_alerts").insert({ item_key: "daily-summary", sent_on: today, to_email: settings.contact_email, success: r.ok, error: r.error });
+  out.sent = r.ok;
+  out.error = r.error;
+  return out;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const json = (body: unknown, status = 200) =>
@@ -372,7 +441,8 @@ Deno.serve(async (req) => {
         result.details.push(`${app.reference_number}: ${ok ? "sent" : err}`);
       }
       const payments = await sendPaymentReminders(db, apiKey, fromEmail, siteUrl, logoUrl, today);
-      return json({ documents: result, payments });
+      const compliance = await sendComplianceAlerts(db, apiKey, fromEmail, siteUrl, logoUrl, today);
+      return json({ documents: result, payments, compliance });
     }
 
     // ------------------------------------------------------------------

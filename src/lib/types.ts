@@ -181,6 +181,13 @@ export interface InstitutionSettings {
   payment_due_day: number;
   late_penalty_percent: number;
   payment_reminders_enabled: boolean;
+  accreditation_body: string;
+  accreditation_type: string | null;
+  accreditation_start_date: string | null;
+  accreditation_expiry_date: string | null;
+  accreditation_letter_path: string | null;
+  compliance_warning_days: number;
+  compliance_alerts_enabled: boolean;
 }
 
 export type ModuleType = "knowledge" | "practical" | "work_experience";
@@ -326,4 +333,33 @@ export interface OnboardingDocument {
   requires_signature: boolean;
   is_active: boolean;
   sort_order: number;
+}
+
+export interface QualificationAccreditation {
+  id: string;
+  qualification_id: string;
+  accreditation_number: string | null;
+  start_date: string | null;
+  expiry_date: string | null;
+  learner_capacity: number | null;
+  delivery_sites: string | null;
+  letter_path: string | null;
+  notes: string | null;
+}
+
+export interface ComplianceDocument {
+  id: string;
+  category: string;
+  title: string;
+  description: string | null;
+  is_required: boolean;
+  has_expiry: boolean;
+  issue_date: string | null;
+  expiry_date: string | null;
+  file_path: string | null;
+  file_name: string | null;
+  notes: string | null;
+  sort_order: number;
+  is_custom: boolean;
+  uploaded_at: string | null;
 }

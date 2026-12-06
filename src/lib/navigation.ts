@@ -34,7 +34,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "academics", label: "Academic Management", path: "/academics", icon: BookOpen, roles: STAFF, phase: "live",
     summary: "Qualifications, modules and learning outcomes.",
     planned: ["Knowledge (KM), Practical (PM) and Work Experience (WM) modules", "Study units and learning outcomes", "Record topics covered with date and evidence", "Learner progress per module", "Academic progress reports"] },
-  { key: "qcto", label: "QCTO Compliance", path: "/qcto", icon: ShieldCheck, roles: ADMIN, phase: 4,
+  { key: "qcto", label: "QCTO Compliance", path: "/qcto", icon: ShieldCheck, roles: ADMIN, phase: "live",
     summary: "Evidence for QCTO monitoring and verification.",
     planned: ["KM, PM and WEM progress per learner", "Portfolio of Evidence tracking", "Internal moderation records", "Learner feedback and evaluations", "Workplace exposure records", "Reports by qualification, cohort and learner"] },
   { key: "attendance", label: "Attendance Management", path: "/attendance", icon: CalendarCheck, roles: STAFF, phase: "live",
