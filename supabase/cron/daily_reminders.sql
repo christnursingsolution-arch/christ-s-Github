@@ -22,7 +22,7 @@ select cron.schedule(
   '0 6 * * *',               -- 06:00 UTC = 08:00 South African time
   $$
   select net.http_post(
-    url     := 'https://YOUR-PROJECT-REF.supabase.co/functions/v1/application-email',
+    url     := 'https://YOUR-PROJECT-REF.supabase.co/functions/v1/Application-email',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', 'YOUR-REMINDER-SECRET'),
     body    := '{"run":"reminders"}'::jsonb
   );

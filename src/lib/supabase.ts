@@ -16,23 +16,30 @@ export const supabase: SupabaseClient = createClient(
 export const STUDENT_FILES_BUCKET = "student-files";
 
 /**
+ * Name of the email Edge Function exactly as it was created in Supabase
+ * (Edge Functions -> Overview -> Endpoint URL). Names are case-sensitive:
+ * this project's function was created as "Application-email".
+ */
+export const EMAIL_FUNCTION = (import.meta.env.VITE_EMAIL_FUNCTION as string | undefined) || "Application-email";
+
+/**
  * Ask the "application-email" Edge Function to email the applicant about their
  * application's current status. Never throws: email problems must not block admissions.
  */
 /** Result of asking the email function to send, in plain words for the office. */
 export async function sendApplicantEmail(applicationId: string, force = false): Promise<{ ok: boolean; message: string }> {
   try {
-    const { data, error } = await supabase.functions.invoke("application-email", { body: { application_id: applicationId, force } });
+    const { data, error } = await supabase.functions.invoke(EMAIL_FUNCTION, { body: { application_id: applicationId, force } });
     if (error) {
       let detail = error.message;
       const ctx = (error as { context?: Response }).context;
       if (ctx && typeof ctx.text === "function") {
         const text = await ctx.text().catch(() => "");
         detail = `${ctx.status ?? ""} ${text || detail}`.trim();
-        if (ctx.status === 401) detail += " — switch OFF “Enforce JWT Verification” on the application-email function in Supabase.";
-        if (ctx.status === 404) detail += " — the function “application-email” was not found. Check its name in Supabase → Edge Functions.";
+        if (ctx.status === 401) detail += ` — switch OFF “Enforce JWT Verification” on the ${EMAIL_FUNCTION} function in Supabase.`;
+        if (ctx.status === 404) detail += ` — the function “${EMAIL_FUNCTION}” was not found. Check its name in Supabase → Edge Functions.`;
       } else if (/Failed to send a request|fetch/i.test(detail)) {
-        detail += " — the function could not be reached. Check it is deployed as “application-email” in Supabase → Edge Functions.";
+        detail += ` — the function could not be reached. Check it is deployed as “${EMAIL_FUNCTION}” in Supabase → Edge Functions.`;
       }
       return { ok: false, message: detail };
     }
@@ -47,7 +54,7 @@ export async function sendApplicantEmail(applicationId: string, force = false): 
 
 export async function notifyApplicant(applicationId: string) {
   try {
-    await supabase.functions.invoke("application-email", { body: { application_id: applicationId } });
+    await supabase.functions.invoke(EMAIL_FUNCTION, { body: { application_id: applicationId } });
   } catch {
     /* ignored – see the Emails card on the application */
   }
