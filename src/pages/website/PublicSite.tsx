@@ -8,7 +8,7 @@ import type { WebsiteCourse, WebsiteCourseCategory, WebsitePost, WebsiteSettings
 import { APPLICATION_FORM_PATH, cn, formatDate } from "@/lib/utils";
 import {
   COURSE_CATEGORIES, imageUrl, parseLines, parseModules, parsePairs, POST_KINDS, postIsLive, safeUrl, telLink, useWebsiteCourses,
-  useWebsiteFaqs, useWebsitePosts, useWebsiteSettings, useWebsiteTestimonials, websiteError, whatsappLink,
+  useWebsiteFaqs, useWebsiteGallery, useWebsitePosts, useWebsiteSettings, useWebsiteTestimonials, websiteError, whatsappLink,
 } from "./websiteShared";
 
 const applyLink = (c?: WebsiteCourse | null) => (c?.qualification_id ? `${APPLICATION_FORM_PATH}?course=${c.qualification_id}` : APPLICATION_FORM_PATH);
@@ -195,6 +195,8 @@ export function PublicHome() {
   const posts = useWebsitePosts();
   const faqs = useWebsiteFaqs();
   const reviews = useWebsiteTestimonials();
+  const gallery = useWebsiteGallery();
+  const [bigPhoto, setBigPhoto] = useState<string | null>(null);
   const location = useLocation();
   const [tab, setTab] = useState<WebsiteCourseCategory | "all">("all");
   usePageTitle(s?.site_name);
@@ -219,6 +221,7 @@ export function PublicHome() {
   const news = live.filter((p) => p.kind !== "advert");
   const faqList = (faqs.data ?? []).filter((f) => f.published);
   const reviewList = (reviews.data ?? []).filter((r) => r.published);
+  const photos = (gallery.data ?? []).filter((g) => g.published && imageUrl(g.image_path));
   const highlights = parsePairs(s?.highlights);
   const steps = parsePairs(s?.apply_steps);
   const feeBoxes = parsePairs(s?.fees_boxes);
@@ -430,6 +433,29 @@ export function PublicHome() {
             ))}
           </div>
         </Section>
+      )}
+
+      {/* photo gallery */}
+      {photos.length > 0 && (
+        <Section id="gallery" className="py-16">
+          <Heading kicker="Proud moments" title={s?.gallery_title || "Our graduates"} />
+          <div className="mt-6 grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]">
+            {photos.map((g) => (
+              <figure key={g.id} className="m-0 overflow-hidden rounded-[14px] border border-site-line bg-white">
+                <button type="button" onClick={() => setBigPhoto(imageUrl(g.image_path))} className="block w-full" aria-label={`Open photo${g.caption ? `: ${g.caption}` : ""}`}>
+                  <img src={imageUrl(g.image_path)!} alt={g.caption || "Photo"} loading="lazy" className="block h-[320px] w-full object-cover object-top transition hover:opacity-90" />
+                </button>
+                {g.caption && <figcaption className="px-4 py-3 text-sm font-semibold text-site-green">{g.caption}</figcaption>}
+              </figure>
+            ))}
+          </div>
+        </Section>
+      )}
+      {bigPhoto && (
+        <div role="dialog" aria-modal="true" aria-label="Photo" className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4" onClick={() => setBigPhoto(null)}>
+          <img src={bigPhoto} alt="" className="max-h-full max-w-full rounded-lg object-contain" />
+          <button type="button" onClick={() => setBigPhoto(null)} aria-label="Close" className="absolute right-4 top-4 rounded-full bg-white/90 p-2 text-site-dark"><X className="h-6 w-6" /></button>
+        </div>
       )}
 
       {/* contact / enquiry */}

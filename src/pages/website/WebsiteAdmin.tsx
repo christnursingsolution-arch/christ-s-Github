@@ -5,16 +5,16 @@ import { ExternalLink, FileText, ImagePlus, Inbox, Mail, MessageCircle, Pencil, 
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Spinner, Textarea, type BadgeTone } from "@/components/ui";
 import { useQualifications } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
-import type { WebsiteCourse, WebsiteCourseCategory, WebsiteEnquiry, WebsiteFaq, WebsiteTestimonial, WebsiteEnquiryStatus, WebsitePost, WebsitePostKind, WebsiteSettings } from "@/lib/types";
+import type { WebsitePhoto, WebsiteCourse, WebsiteCourseCategory, WebsiteEnquiry, WebsiteFaq, WebsiteTestimonial, WebsiteEnquiryStatus, WebsitePost, WebsitePostKind, WebsiteSettings } from "@/lib/types";
 import { cn, formatDate, formatRand } from "@/lib/utils";
 import {
   COURSE_CATEGORIES, imageUrl, POST_KINDS, postIsLive, removeWebsiteImage, telLink, uploadWebsiteImage, uploadWebsitePdf, useWebsiteCourses,
-  useWebsiteFaqs, useWebsitePosts, useWebsiteSettings, useWebsiteTestimonials,
+  useWebsiteFaqs, useWebsiteGallery, useWebsitePosts, useWebsiteSettings, useWebsiteTestimonials,
   websiteError, whatsappLink,
 } from "./websiteShared";
 
-type Tab = "home" | "courses" | "posts" | "faq" | "enquiries";
-const TABS: [Tab, string][] = [["home", "Home page & contact"], ["courses", "Programmes"], ["posts", "Adverts & news"], ["faq", "FAQ & reviews"], ["enquiries", "Enquiries"]];
+type Tab = "home" | "courses" | "posts" | "photos" | "faq" | "enquiries";
+const TABS: [Tab, string][] = [["home", "Home page & contact"], ["courses", "Programmes"], ["posts", "Adverts & news"], ["photos", "Photos"], ["faq", "FAQ & reviews"], ["enquiries", "Enquiries"]];
 type Msg = { tone: "green" | "red" | "gold"; text: string } | null;
 
 function useEnquiries() {
@@ -62,6 +62,7 @@ export default function WebsiteAdmin() {
         : tab === "courses" ? <Courses />
         : tab === "posts" ? <Posts />
         : tab === "faq" ? <FaqAndReviews />
+        : tab === "photos" ? <Photos s={settings.data} />
         : <Enquiries q={enquiries} />}
     </div>
   );
@@ -684,6 +685,104 @@ function FaqReviewForm({ item, onDone }: { item: Editable; onDone: () => void })
           <Button type="button" variant="outline" onClick={onDone}>Cancel</Button>
         </div>
       </form>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Photo gallery (bottom of the website)
+// ---------------------------------------------------------------------
+function Photos({ s }: { s: WebsiteSettings }) {
+  const gallery = useWebsiteGallery();
+  const queryClient = useQueryClient();
+  const [title, setTitle] = useState(s.gallery_title ?? "");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<Msg>(null);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["website_gallery"] });
+
+  async function add(files: FileList | null) {
+    if (!files?.length) return;
+    setBusy(true);
+    setMsg(null);
+    const start = Math.max(0, ...(gallery.data ?? []).map((g) => g.sort_order)) + 1;
+    let ok = 0;
+    const problems: string[] = [];
+    for (const [i, file] of Array.from(files).entries()) {
+      try {
+        const path = await uploadWebsiteImage(file, "gallery");
+        const { error } = await supabase.from("website_gallery").insert({ image_path: path, sort_order: start + i } as never);
+        if (error) { removeWebsiteImage(path); throw error; }
+        ok++;
+      } catch (e) { problems.push(`${file.name}: ${websiteError(e)}`); }
+    }
+    setBusy(false);
+    refresh();
+    setMsg(problems.length ? { tone: "gold", text: `${ok} added. Not added: ${problems.join("; ")}` } : { tone: "green", text: `${ok} photo${ok === 1 ? "" : "s"} added – they show on the website now. Add a caption below if you like.` });
+  }
+  async function update(g: WebsitePhoto, patch: Partial<WebsitePhoto>) {
+    const { error } = await supabase.from("website_gallery").update(patch as never).eq("id", g.id);
+    if (error) return alert(websiteError(error));
+    refresh();
+  }
+  async function remove(g: WebsitePhoto) {
+    if (!confirm("Remove this photo from the website?")) return;
+    const { error } = await supabase.from("website_gallery").delete().eq("id", g.id);
+    if (error) return alert(websiteError(error));
+    removeWebsiteImage(g.image_path);
+    refresh();
+  }
+  async function move(g: WebsitePhoto, dir: -1 | 1) {
+    const list = gallery.data ?? [];
+    const i = list.findIndex((x) => x.id === g.id);
+    const other = list[i + dir];
+    if (!other) return;
+    await supabase.from("website_gallery").update({ sort_order: other.sort_order } as never).eq("id", g.id);
+    await supabase.from("website_gallery").update({ sort_order: g.sort_order === other.sort_order ? g.sort_order + dir : g.sort_order } as never).eq("id", other.id);
+    refresh();
+  }
+  async function saveTitle() {
+    const { error } = await supabase.from("website_settings").update({ gallery_title: title.trim() || null } as never).eq("id", true);
+    if (error) return setMsg({ tone: "red", text: websiteError(error) });
+    queryClient.invalidateQueries({ queryKey: ["website_settings"] });
+    setMsg({ tone: "green", text: "Heading saved." });
+  }
+
+  return (
+    <Card>
+      <CardHeader title="Photos at the bottom of the website" description="Graduations, classes, practicals and events. Only use photos of people who agreed to be shown (POPIA)."
+        action={
+          <label className={cn("inline-flex cursor-pointer items-center gap-2 rounded-lg bg-gold-400 px-4 py-2 text-sm font-semibold text-brand-950 hover:bg-gold-300", busy && "opacity-60")}>
+            <ImagePlus className="h-4 w-4" /> {busy ? "Uploading…" : "Add photos"}
+            <input type="file" accept="image/*" multiple className="hidden" disabled={busy} onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
+          </label>
+        } />
+      <div className="flex flex-wrap items-end gap-2 border-b border-slate-100 px-5 py-4">
+        <Field label="Heading above the photos" className="w-72"><Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Our graduates" /></Field>
+        <Button variant="outline" onClick={saveTitle}>Save heading</Button>
+      </div>
+      {msg && <div className="px-5 pt-4"><Alert tone={msg.tone}>{msg.text}</Alert></div>}
+      {gallery.isLoading ? <Spinner /> : gallery.error ? <div className="p-4"><Alert>{websiteError(gallery.error)}</Alert></div> : !gallery.data?.length ? (
+        <EmptyState title="No photos yet" description="Click “Add photos” – you can choose several at once." />
+      ) : (
+        <div className="grid gap-4 p-5 [grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]">
+          {gallery.data.map((g, i) => (
+            <div key={g.id} className={cn("overflow-hidden rounded-xl border border-slate-200", !g.published && "opacity-60")}>
+              <img src={imageUrl(g.image_path)!} alt="" className="h-44 w-full object-cover object-top" />
+              <div className="space-y-2 p-3">
+                <Input className="h-8 text-sm" placeholder="Caption (optional)" defaultValue={g.caption ?? ""}
+                  onBlur={(e) => e.target.value.trim() !== (g.caption ?? "") && update(g, { caption: e.target.value.trim() || null })} />
+                <div className="flex items-center gap-1">
+                  <Check checked={g.published} onChange={(x) => update(g, { published: x })}>Show</Check>
+                  <span className="flex-1" />
+                  <Button size="sm" variant="ghost" aria-label="Move earlier" disabled={i === 0} onClick={() => move(g, -1)}>←</Button>
+                  <Button size="sm" variant="ghost" aria-label="Move later" disabled={i === gallery.data!.length - 1} onClick={() => move(g, 1)}>→</Button>
+                  <Button size="sm" variant="ghost" aria-label="Delete" onClick={() => remove(g)}><Trash2 className="h-4 w-4" /></Button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </Card>
   );
 }

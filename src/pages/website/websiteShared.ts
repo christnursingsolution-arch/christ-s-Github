@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
-import type { WebsiteCourse, WebsiteCourseCategory, WebsiteFaq, WebsitePost, WebsitePostKind, WebsiteSettings, WebsiteTestimonial } from "@/lib/types";
+import type { WebsiteCourse, WebsiteCourseCategory, WebsiteFaq, WebsitePhoto, WebsitePost, WebsitePostKind, WebsiteSettings, WebsiteTestimonial } from "@/lib/types";
 
 export const WEBSITE_BUCKET = "website";
 
@@ -60,6 +60,17 @@ export function useWebsiteTestimonials() {
       const { data, error } = await supabase.from("website_testimonials").select("*").order("sort_order").order("created_at");
       if (error) throw error;
       return data as WebsiteTestimonial[];
+    },
+  });
+}
+
+export function useWebsiteGallery() {
+  return useQuery({
+    queryKey: ["website_gallery"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("website_gallery").select("*").order("sort_order").order("created_at");
+      if (error) throw error;
+      return data as WebsitePhoto[];
     },
   });
 }
@@ -142,7 +153,7 @@ export async function uploadWebsitePdf(file: File) {
   return path;
 }
 
-export async function uploadWebsiteImage(file: File, folder: "home" | "courses" | "posts") {
+export async function uploadWebsiteImage(file: File, folder: "home" | "courses" | "posts" | "gallery") {
   if (!file.type.startsWith("image/")) throw new Error("Please choose a picture (JPG, PNG or WEBP).");
   const blob = await shrinkImage(file);
   if (blob.size > 8 * 1024 * 1024) throw new Error("That picture is too big (over 8 MB). Please choose a smaller one.");
@@ -182,7 +193,7 @@ export function safeUrl(url: string | null | undefined) {
 
 export function websiteError(err: unknown) {
   const m = (err as { message?: string })?.message ?? String(err);
-  if (/(site_name|category|website_faqs|website_testimonials)/.test(m) && /(does not exist|schema cache|column)/i.test(m))
+  if (/(site_name|category|website_faqs|website_testimonials|website_gallery|gallery_title)/.test(m) && /(does not exist|schema cache|column)/i.test(m))
     return "The new website parts are not set up yet. Run migration 024 in Supabase (see the README).";
   if (/website_(settings|courses|posts|enquiries)/.test(m) && /(does not exist|schema cache|relation)/i.test(m))
     return "The website tables are not set up yet. Run migration 023 in Supabase (see the README).";

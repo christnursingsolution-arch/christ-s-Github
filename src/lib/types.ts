@@ -676,7 +676,17 @@ export interface WebsiteSettings {
   payment_terms: string | null;
   prospectus_path: string | null;
   guide_path: string | null;
+  gallery_title: string | null;
   updated_at: string;
+}
+
+export interface WebsitePhoto {
+  id: string;
+  image_path: string;
+  caption: string | null;
+  sort_order: number;
+  published: boolean;
+  created_at: string;
 }
 
 export type WebsiteCourseCategory = "qualification" | "skills" | "short";
