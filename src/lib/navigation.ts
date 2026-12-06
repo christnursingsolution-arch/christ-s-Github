@@ -1,5 +1,5 @@
 import {
-  Award, BarChart3, BookOpen, BriefcaseBusiness, MessagesSquare, Boxes, CalendarCheck, CalendarDays, ClipboardCheck, FileText,
+  Award, BarChart3, BookOpen, BriefcaseBusiness, Globe, MessagesSquare, Boxes, CalendarCheck, CalendarDays, ClipboardCheck, FileText,
   GraduationCap, HeartPulse, LayoutDashboard, Megaphone, Settings, ShieldCheck, UserCheck, UserPlus, Users, Wallet,
   type LucideIcon,
 } from "lucide-react";
@@ -62,6 +62,8 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "documents", label: "Document Management", path: "/documents", icon: FileText, roles: ADMIN, phase: "live",
     summary: "Institution-wide view of learner documents.",
     planned: ["Upload documents to each learner file", "Outstanding documents across all learners", "Document reminders", "Document type configuration"] },
+  { key: "website", label: "Website", path: "/website", icon: Globe, roles: ADMIN, phase: "live",
+    summary: "Your public website: courses, adverts, news and enquiries.", planned: [] },
   { key: "graduation", label: "Graduation Management", path: "/graduation", icon: GraduationCap, roles: ADMIN, phase: 6,
     summary: "Eligibility, fees and certificates.",
     planned: ["Graduation eligibility check", "Outstanding academic and financial requirements", "Graduation fees and attendance", "Certificate numbers, preparation and collection", "Replacement certificate requests"] },

@@ -6,6 +6,7 @@ import { Logo, LogoMark } from "@/components/layout/Logo";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { APPLICATION_FORM_PATH, friendlyError } from "@/lib/utils";
+import { useWebsiteSettings } from "@/pages/website/websiteShared";
 
 type Mode = "signin" | "signup" | "reset";
 
@@ -19,6 +20,7 @@ export default function Login() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
+  const websitePublished = useWebsiteSettings().data?.published;
   if (!loading && session) return <Navigate to="/" replace />;
 
   async function submit(e: FormEvent) {
@@ -136,6 +138,9 @@ export default function Login() {
           <Link to="/applicationstatus" className="mt-2 block text-center text-sm text-brand-700 hover:underline">
             Already applied? Check your application status
           </Link>
+          {websitePublished && (
+            <Link to="/home" className="mt-2 block text-center text-sm text-slate-500 hover:underline">← Back to our website</Link>
+          )}
         </div>
       </div>
     </div>

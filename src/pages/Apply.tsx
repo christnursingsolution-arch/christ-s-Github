@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { CheckCircle2, FileUp, Send } from "lucide-react";
 import { Alert, Button, Field, Input, Select, Textarea } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -85,7 +85,8 @@ function PaymentDetails({ fee, settings, reference }: { fee: number; settings: I
 }
 
 export default function Apply() {
-  const [values, setValues] = useState<Values>(EMPTY);
+  const [searchParams] = useSearchParams();
+  const [values, setValues] = useState<Values>(() => ({ ...EMPTY, qualification_id: searchParams.get("course") ?? "" }));
   const [files, setFiles] = useState<Record<string, File | undefined>>({});
   const [consent, setConsent] = useState(false);
   const [showMissing, setShowMissing] = useState(false);
@@ -98,7 +99,12 @@ export default function Apply() {
 
   useEffect(() => {
     supabase.from("qualifications").select("*").eq("is_active", true).order("title")
-      .then(({ data }) => setQualifications((data ?? []) as Qualification[]));
+      .then(({ data }) => {
+        const list = (data ?? []) as Qualification[];
+        setQualifications(list);
+        // A course link from the website (?course=...) that is no longer offered: let them choose.
+        setValues((v) => (v.qualification_id && !list.some((q) => q.id === v.qualification_id) ? { ...v, qualification_id: "" } : v));
+      });
     supabase.from("institution_settings").select("*").maybeSingle()
       .then(({ data }) => setSettings((data as InstitutionSettings | null) ?? null));
   }, []);

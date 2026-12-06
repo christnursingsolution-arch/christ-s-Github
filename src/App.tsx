@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Spinner } from "@/components/ui";
 import { AppLayout } from "@/components/layout/AppLayout";
@@ -38,6 +38,8 @@ import PlacementDetail from "@/pages/practical/PlacementDetail";
 import MyPortal from "@/pages/staffportal/MyPortal";
 import StaffInbox from "@/pages/staffportal/StaffInbox";
 import { AwaitingAccess, SetupRequired } from "@/pages/StatusScreens";
+import { CoursePage, PostPage, PublicHome, VisitorHome } from "@/pages/website/PublicSite";
+import WebsiteAdmin from "@/pages/website/WebsiteAdmin";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } } });
 
@@ -47,8 +49,10 @@ const ADMIN: AppRole[] = ["super_admin", "admin"];
 /** Signed in with at least one role, otherwise sign-in page / awaiting-access screen. */
 function Protected({ children }: { children: ReactNode }) {
   const { session, loading, roles } = useAuth();
+  const { pathname } = useLocation();
   if (loading) return <div className="flex h-screen items-center justify-center"><Spinner /></div>;
-  if (!session) return <Navigate to="/login" replace />;
+  // Visitors opening the main web address see the public website (when it is switched on).
+  if (!session) return pathname === "/" ? <VisitorHome /> : <Navigate to="/login" replace />;
   if (!roles.length) return <AwaitingAccess />;
   return <>{children}</>;
 }
@@ -76,6 +80,9 @@ export default function App() {
             {/* Links sent while SITE_URL had a page on the end, e.g. /admissions/applicationstatus */}
             <Route path="/admissions/applicationstatus" element={<ApplicationStatus />} />
             <Route path="/:page/applicationstatus" element={<ApplicationStatus />} />
+            <Route path="/home" element={<PublicHome />} />
+            <Route path="/courses/:id" element={<CoursePage />} />
+            <Route path="/news/:id" element={<PostPage />} />
             <Route path="/payslips/:id" element={<Protected><PayslipPrint /></Protected>} />
             <Route path="/invoices/:id" element={<Protected><InvoicePrint /></Protected>} />
             <Route element={<Protected><AppLayout /></Protected>}>
@@ -106,6 +113,7 @@ export default function App() {
               <Route path="qcto" element={<RequireRole roles={ADMIN}><Compliance /></RequireRole>} />
               <Route path="documents" element={<RequireRole roles={ADMIN}><DocumentsOverview /></RequireRole>} />
               <Route path="finance" element={<RequireRole roles={ADMIN}><Finance /></RequireRole>} />
+              <Route path="website" element={<RequireRole roles={ADMIN}><WebsiteAdmin /></RequireRole>} />
               <Route path="settings" element={<RequireRole roles={ADMIN}><Settings /></RequireRole>} />
               {PLANNED.map((item) => (
                 <Route key={item.key} path={item.path.slice(1)} element={<RequireRole roles={item.roles}><ModulePlaceholder item={item} /></RequireRole>} />

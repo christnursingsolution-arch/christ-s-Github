@@ -642,3 +642,76 @@ export interface StaffSubmission {
   reviewed_at: string | null;
   created_at: string;
 }
+
+export interface WebsiteSettings {
+  id: boolean;
+  published: boolean;
+  hero_title: string;
+  hero_subtitle: string | null;
+  hero_image_path: string | null;
+  about_title: string | null;
+  about_text: string | null;
+  why_us: string | null;
+  phone: string | null;
+  whatsapp: string | null;
+  email: string | null;
+  address: string | null;
+  office_hours: string | null;
+  map_url: string | null;
+  facebook_url: string | null;
+  instagram_url: string | null;
+  tiktok_url: string | null;
+  show_fees: boolean;
+  applications_open: boolean;
+  applications_note: string | null;
+  updated_at: string;
+}
+
+export interface WebsiteCourse {
+  id: string;
+  title: string;
+  summary: string | null;
+  description: string | null;
+  duration: string | null;
+  requirements: string | null;
+  fee_text: string | null;
+  start_text: string | null;
+  image_path: string | null;
+  qualification_id: string | null;
+  published: boolean;
+  sort_order: number;
+  created_at: string;
+}
+
+export type WebsitePostKind = "advert" | "news" | "event";
+
+export interface WebsitePost {
+  id: string;
+  kind: WebsitePostKind;
+  title: string;
+  summary: string | null;
+  body: string | null;
+  image_path: string | null;
+  button_label: string | null;
+  button_url: string | null;
+  event_date: string | null;
+  pinned: boolean;
+  published: boolean;
+  show_from: string | null;
+  show_until: string | null;
+  created_at: string;
+}
+
+export type WebsiteEnquiryStatus = "new" | "contacted" | "closed";
+
+export interface WebsiteEnquiry {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  course: string | null;
+  message: string | null;
+  status: WebsiteEnquiryStatus;
+  notes: string | null;
+  created_at: string;
+}

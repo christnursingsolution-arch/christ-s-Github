@@ -152,6 +152,15 @@ All invoices are listed under Financial Management → Invoices; learners see th
 - Give access on the staff file (Facilitator & Staff → staff member → **Staff portal** card): choose their login, then **Link and give access**.
 - Files are kept in the private bucket `staff-files`. Redeploy the `Application-email` function for the email notices.
 
+## Public website ✅ (migration 023)
+- A public website run from the system: **Website** in the menu (admins).
+- **Home page & contact**: main heading, background picture, about us, "why choose us", phone, WhatsApp, email, address, Google Maps and social links.
+- **Courses**: picture, description, requirements, duration, next intake and fees. Link a course to a qualification and its "Apply" button opens the application form with that course chosen.
+- **Adverts & news**: specials, news and events, with optional "show from / until" dates and a button (e.g. to the application form).
+- **Enquiries**: the website's "Send us an enquiry" form; phone, WhatsApp or email the person and mark them contacted. New enquiries show as a number in the menu.
+- Switch it on with "Show the website to visitors". Then visitors who open the main web address see the website; staff and learners click **Login**. Before that, admins can preview it at `/home`.
+- Pictures go in the public bucket `website` and are made smaller automatically.
+
 ## Setting up
 1. **Database:** in Supabase open **SQL Editor → New query**, paste the contents of each file in
    `supabase/migrations/` **in date order**, and click **Run** — once per file, never twice.

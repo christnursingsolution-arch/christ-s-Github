@@ -1,0 +1,489 @@
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ExternalLink, ImagePlus, Inbox, Mail, MessageCircle, Pencil, Phone, Pin, Plus, Trash2 } from "lucide-react";
+import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Spinner, Textarea, type BadgeTone } from "@/components/ui";
+import { useQualifications } from "@/hooks/useReferenceData";
+import { supabase } from "@/lib/supabase";
+import type { WebsiteCourse, WebsiteEnquiry, WebsiteEnquiryStatus, WebsitePost, WebsitePostKind, WebsiteSettings } from "@/lib/types";
+import { cn, formatDate, formatRand } from "@/lib/utils";
+import {
+  imageUrl, POST_KINDS, postIsLive, removeWebsiteImage, telLink, uploadWebsiteImage, useWebsiteCourses, useWebsitePosts, useWebsiteSettings,
+  websiteError, whatsappLink,
+} from "./websiteShared";
+
+type Tab = "home" | "courses" | "posts" | "enquiries";
+const TABS: [Tab, string][] = [["home", "Home page & contact"], ["courses", "Courses"], ["posts", "Adverts & news"], ["enquiries", "Enquiries"]];
+type Msg = { tone: "green" | "red" | "gold"; text: string } | null;
+
+function useEnquiries() {
+  return useQuery({
+    queryKey: ["website_enquiries"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("website_enquiries").select("*").order("created_at", { ascending: false }).limit(500);
+      if (error) throw error;
+      return data as WebsiteEnquiry[];
+    },
+  });
+}
+
+export default function WebsiteAdmin() {
+  const [params, setParams] = useSearchParams();
+  const tab = (TABS.find(([t]) => t === params.get("tab"))?.[0] ?? "home") as Tab;
+  const settings = useWebsiteSettings();
+  const enquiries = useEnquiries();
+  const newCount = (enquiries.data ?? []).filter((e) => e.status === "new").length;
+  const published = settings.data?.published;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Website" description="Your public website: what you change here shows on the website straight away."
+        actions={<a href="/home" target="_blank" rel="noopener noreferrer"><Button variant="outline"><ExternalLink className="h-4 w-4" /> View website</Button></a>} />
+      {settings.data && (
+        <Alert tone={published ? "green" : "gold"}>
+          {published
+            ? <>The website is <strong>switched on</strong>. Visitors who open your web address see it; staff and learners click “Login”.</>
+            : <>The website is <strong>not switched on yet</strong> – visitors still see the sign-in page. Fill in the Home page, add your courses, then tick “Show the website to visitors”.</>}
+        </Alert>
+      )}
+      <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 sm:w-fit">
+        {TABS.map(([t, label]) => (
+          <button key={t} onClick={() => setParams({ tab: t })} className={cn("rounded-lg px-4 py-1.5 text-sm font-medium", tab === t ? "bg-brand-800 text-white" : "text-slate-600 hover:bg-brand-50")}>
+            {label}
+            {t === "enquiries" && newCount > 0 && <span className={cn("ml-2 rounded-full px-2 text-xs", tab === t ? "bg-gold-400 text-brand-900" : "bg-gold-100 text-gold-700")}>{newCount}</span>}
+          </button>
+        ))}
+      </div>
+      {settings.error ? <Alert>{websiteError(settings.error)}</Alert>
+        : settings.isLoading ? <Spinner />
+        : !settings.data ? <Alert>The website settings are missing. Run migration 023 in Supabase (see the README).</Alert>
+        : tab === "home" ? <HomeSettings s={settings.data} />
+        : tab === "courses" ? <Courses />
+        : tab === "posts" ? <Posts />
+        : <Enquiries q={enquiries} />}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+function ImageInput({ path, onChange, folder, label = "Picture" }: { path: string | null; onChange: (p: string | null) => void; folder: "home" | "courses" | "posts"; label?: string }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const url = imageUrl(path);
+  async function pick(file?: File) {
+    if (!file) return;
+    setBusy(true);
+    setError("");
+    try { onChange(await uploadWebsiteImage(file, folder)); } catch (e) { setError(websiteError(e)); }
+    setBusy(false);
+  }
+  return (
+    <Field label={label} hint="JPG or PNG. Big phone photos are made smaller automatically.">
+      <div className="flex flex-wrap items-center gap-3">
+        {url ? <img src={url} alt="" className="h-20 w-32 rounded-lg object-cover ring-1 ring-slate-200" /> : <div className="flex h-20 w-32 items-center justify-center rounded-lg border border-dashed border-slate-300 text-xs text-slate-400">No picture</div>}
+        <label className={cn("inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-brand-50", busy && "opacity-60")}>
+          <ImagePlus className="h-4 w-4" /> {busy ? "Uploading…" : url ? "Change picture" : "Choose picture"}
+          <input type="file" accept="image/*" className="hidden" disabled={busy} onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
+        </label>
+        {url && <Button type="button" size="sm" variant="ghost" onClick={() => onChange(null)}>Remove</Button>}
+      </div>
+      {error && <div className="mt-2"><Alert>{error}</Alert></div>}
+    </Field>
+  );
+}
+
+function Check({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode }) {
+  return <label className="flex items-start gap-2 text-sm text-slate-700"><input type="checkbox" className="mt-0.5" checked={checked} onChange={(e) => onChange(e.target.checked)} /> <span>{children}</span></label>;
+}
+
+// ---------------------------------------------------------------------
+// Home page & contact
+// ---------------------------------------------------------------------
+function HomeSettings({ s }: { s: WebsiteSettings }) {
+  const queryClient = useQueryClient();
+  const [v, setV] = useState(s);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<Msg>(null);
+  useEffect(() => setV(s), [s]);
+  const text = (k: keyof WebsiteSettings) => ({
+    value: (v[k] as string | null) ?? "",
+    onChange: (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value }),
+  });
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setMsg(null);
+    const { id: _id, updated_at: _u, ...rest } = v;
+    const clean = Object.fromEntries(Object.entries(rest).map(([k, val]) => [k, typeof val === "string" && k !== "hero_title" ? val.trim() || null : val]));
+    const { error } = await supabase.from("website_settings").update(clean as never).eq("id", true);
+    setBusy(false);
+    if (error) return setMsg({ tone: "red", text: websiteError(error) });
+    if (s.hero_image_path && s.hero_image_path !== v.hero_image_path) removeWebsiteImage(s.hero_image_path);
+    queryClient.invalidateQueries({ queryKey: ["website_settings"] });
+    setMsg({ tone: "green", text: v.published ? "Saved – the website is updated." : "Saved. The website is still switched off for visitors." });
+  }
+
+  return (
+    <form onSubmit={save} className="space-y-6">
+      <Card>
+        <CardHeader title="Top of the home page" description="The first thing visitors see." />
+        <div className="grid gap-4 p-5 sm:grid-cols-2">
+          <Field label="Main heading" required className="sm:col-span-2"><Input required maxLength={120} {...text("hero_title")} /></Field>
+          <Field label="Short sentence under the heading" className="sm:col-span-2"><Textarea rows={2} maxLength={300} {...text("hero_subtitle")} /></Field>
+          <div className="sm:col-span-2"><ImageInput folder="home" label="Background picture" path={v.hero_image_path} onChange={(p) => setV({ ...v, hero_image_path: p })} /></div>
+          <div className="space-y-2 sm:col-span-2">
+            <Check checked={v.applications_open} onChange={(x) => setV({ ...v, applications_open: x })}>Applications are open (shows the “Apply now” buttons)</Check>
+          </div>
+          <Field label="Banner text" hint="e.g. “Applications open for the January 2027 intake”"><Input maxLength={100} {...text("applications_note")} /></Field>
+        </div>
+      </Card>
+      <Card>
+        <CardHeader title="About us" />
+        <div className="grid gap-4 p-5">
+          <Field label="Heading"><Input maxLength={100} {...text("about_title")} /></Field>
+          <Field label="About the academy"><Textarea rows={5} {...text("about_text")} placeholder="Who you are, your accreditation, your mission…" /></Field>
+          <Field label="Why choose us" hint="One reason per line."><Textarea rows={5} {...text("why_us")} placeholder={"QCTO accredited programmes\nExperienced nursing facilitators\nPractical training at real workplaces\nPayment plans available"} /></Field>
+          <Check checked={v.show_fees} onChange={(x) => setV({ ...v, show_fees: x })}>Show course fees on the website</Check>
+        </div>
+      </Card>
+      <Card>
+        <CardHeader title="Contact details" description="Shown in the Contact section and at the bottom of every page." />
+        <div className="grid gap-4 p-5 sm:grid-cols-2">
+          <Field label="Phone"><Input {...text("phone")} placeholder="e.g. 012 345 6789" /></Field>
+          <Field label="WhatsApp number" hint="Adds a green WhatsApp button."><Input {...text("whatsapp")} placeholder="e.g. 072 123 4567" /></Field>
+          <Field label="Email"><Input type="email" {...text("email")} /></Field>
+          <Field label="Office hours"><Input {...text("office_hours")} placeholder="Mon–Fri 08:00–16:30" /></Field>
+          <Field label="Address" className="sm:col-span-2"><Textarea rows={2} {...text("address")} /></Field>
+          <Field label="Google Maps link" hint="Open your address in Google Maps, tap Share, copy the link." className="sm:col-span-2"><Input {...text("map_url")} placeholder="https://maps.app.goo.gl/…" /></Field>
+          <Field label="Facebook page link"><Input {...text("facebook_url")} /></Field>
+          <Field label="Instagram link"><Input {...text("instagram_url")} /></Field>
+          <Field label="TikTok link"><Input {...text("tiktok_url")} /></Field>
+        </div>
+      </Card>
+      <Card>
+        <div className="space-y-4 p-5">
+          <Check checked={v.published} onChange={(x) => setV({ ...v, published: x })}>
+            <strong>Show the website to visitors.</strong> When ticked, people who open your web address see the website instead of the sign-in page.
+          </Check>
+          {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
+          <Button type="submit" variant="gold" loading={busy}>Save</Button>
+        </div>
+      </Card>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Courses
+// ---------------------------------------------------------------------
+const EMPTY_COURSE = { title: "", summary: "", description: "", duration: "", requirements: "", fee_text: "", start_text: "", image_path: null as string | null, qualification_id: "", published: true, sort_order: 0 };
+
+function Courses() {
+  const courses = useWebsiteCourses();
+  const qualifications = useQualifications();
+  const queryClient = useQueryClient();
+  const [editing, setEditing] = useState<WebsiteCourse | "new" | null>(null);
+  const qMap = useMemo(() => new Map((qualifications.data ?? []).map((q) => [q.id, q])), [qualifications.data]);
+
+  async function remove(c: WebsiteCourse) {
+    if (!confirm(`Remove “${c.title}” from the website?`)) return;
+    const { error } = await supabase.from("website_courses").delete().eq("id", c.id);
+    if (error) return alert(websiteError(error));
+    removeWebsiteImage(c.image_path);
+    queryClient.invalidateQueries({ queryKey: ["website_courses"] });
+  }
+
+  return (
+    <div className="space-y-6">
+      {editing && <CourseForm course={editing === "new" ? null : editing} onDone={() => setEditing(null)} />}
+      <Card>
+        <CardHeader title="Courses on the website" description="Link a course to a qualification so “Apply” opens the application form with that course chosen."
+          action={!editing && <Button variant="gold" onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> Add course</Button>} />
+        {courses.isLoading ? <Spinner /> : courses.error ? <div className="p-4"><Alert>{websiteError(courses.error)}</Alert></div> : !courses.data?.length ? (
+          <EmptyState title="No courses yet" description="Add the courses you offer – with a picture, duration, requirements and fees." />
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {courses.data.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center gap-4 px-5 py-4">
+                {imageUrl(c.image_path) ? <img src={imageUrl(c.image_path)!} alt="" className="h-14 w-20 rounded-lg object-cover" /> : <div className="h-14 w-20 rounded-lg bg-brand-100" />}
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold text-brand-900">{c.title}</div>
+                  <div className="text-xs text-slate-500">{[c.duration, c.fee_text, c.qualification_id ? `Apply → ${qMap.get(c.qualification_id)?.title ?? "qualification"}` : "Apply → form (no course chosen)"].filter(Boolean).join(" · ")}</div>
+                </div>
+                <Badge tone={c.published ? "green" : "slate"}>{c.published ? "Showing" : "Hidden"}</Badge>
+                <a href={`/courses/${c.id}`} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-brand-700 hover:underline">View</a>
+                <Button size="sm" variant="ghost" onClick={() => setEditing(c)} aria-label="Edit"><Pencil className="h-4 w-4" /></Button>
+                <Button size="sm" variant="ghost" onClick={() => remove(c)} aria-label="Delete"><Trash2 className="h-4 w-4" /></Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+function CourseForm({ course, onDone }: { course: WebsiteCourse | null; onDone: () => void }) {
+  const queryClient = useQueryClient();
+  const qualifications = useQualifications();
+  const [v, setV] = useState(() => course ? Object.fromEntries(Object.entries({ ...EMPTY_COURSE, ...course }).map(([k, x]) => [k, x ?? (k === "image_path" ? null : "")])) as typeof EMPTY_COURSE : EMPTY_COURSE);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const set = (k: keyof typeof EMPTY_COURSE) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
+  const q = (qualifications.data ?? []).find((x) => x.id === v.qualification_id);
+
+  function fillFromQualification() {
+    if (!q) return;
+    const fees = [
+      Number(q.registration_fee) > 0 && `Registration ${formatRand(q.registration_fee)}`,
+      Number(q.monthly_fee) > 0 ? `${formatRand(q.monthly_fee)} per month${q.monthly_payments ? ` × ${q.monthly_payments}` : ""}` : Number(q.course_fee) > 0 && `Course fee ${formatRand(q.course_fee)}`,
+    ].filter(Boolean).join(" + ");
+    setV({
+      ...v,
+      title: v.title || q.title,
+      fee_text: v.fee_text || fees,
+      summary: v.summary || [q.nqf_level && `NQF Level ${q.nqf_level}`, q.credits && `${q.credits} credits`, q.saqa_id && `SAQA ID ${q.saqa_id}`].filter(Boolean).join(" · "),
+    });
+  }
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    const row = {
+      title: v.title.trim(), summary: v.summary.trim() || null, description: v.description.trim() || null, duration: v.duration.trim() || null,
+      requirements: v.requirements.trim() || null, fee_text: v.fee_text.trim() || null, start_text: v.start_text.trim() || null,
+      image_path: v.image_path, qualification_id: v.qualification_id || null, published: v.published, sort_order: Number(v.sort_order) || 0,
+    };
+    const { error } = course
+      ? await supabase.from("website_courses").update(row as never).eq("id", course.id)
+      : await supabase.from("website_courses").insert(row as never);
+    setBusy(false);
+    if (error) return setError(websiteError(error));
+    if (course?.image_path && course.image_path !== v.image_path) removeWebsiteImage(course.image_path);
+    queryClient.invalidateQueries({ queryKey: ["website_courses"] });
+    onDone();
+  }
+
+  return (
+    <Card>
+      <CardHeader title={course ? `Edit: ${course.title}` : "Add a course"} />
+      <form onSubmit={save} className="grid gap-4 p-5 sm:grid-cols-2">
+        <Field label="Linked qualification (for Apply)" hint="Optional. Choose one, then click “Fill in from qualification”.">
+          <div className="flex gap-2">
+            <Select className="flex-1" value={v.qualification_id} onChange={set("qualification_id")}>
+              <option value="">None</option>
+              {qualifications.data?.filter((x) => x.is_active || x.id === v.qualification_id).map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
+            </Select>
+            {q && <Button type="button" size="sm" variant="outline" className="h-10" onClick={fillFromQualification}>Fill in from qualification</Button>}
+          </div>
+        </Field>
+        <Field label="Course name" required><Input required maxLength={150} value={v.title} onChange={set("title")} /></Field>
+        <Field label="Short description (on the course card)" className="sm:col-span-2"><Textarea rows={2} maxLength={300} value={v.summary} onChange={set("summary")} /></Field>
+        <Field label="Full description" className="sm:col-span-2"><Textarea rows={6} value={v.description} onChange={set("description")} placeholder="What learners study, practical training, career opportunities…" /></Field>
+        <Field label="Entry requirements" hint="One per line." className="sm:col-span-2"><Textarea rows={4} value={v.requirements} onChange={set("requirements")} placeholder={"Grade 12 (or Grade 10 for auxiliary)\nCertified copy of ID\nMedical fitness"} /></Field>
+        <Field label="Duration"><Input value={v.duration} onChange={set("duration")} placeholder="e.g. 12 months" /></Field>
+        <Field label="Next intake / start date"><Input value={v.start_text} onChange={set("start_text")} placeholder="e.g. January 2027" /></Field>
+        <Field label="Fees (as you want it shown)"><Input value={v.fee_text} onChange={set("fee_text")} placeholder="e.g. R1 500 registration + R1 200 per month" /></Field>
+        <Field label="Order on the page" hint="Smaller numbers show first."><Input type="number" value={v.sort_order} onChange={set("sort_order")} /></Field>
+        <div className="sm:col-span-2"><ImageInput folder="courses" path={v.image_path} onChange={(p) => setV({ ...v, image_path: p })} /></div>
+        <div className="sm:col-span-2"><Check checked={v.published} onChange={(x) => setV({ ...v, published: x })}>Show this course on the website</Check></div>
+        {error && <div className="sm:col-span-2"><Alert>{error}</Alert></div>}
+        <div className="flex gap-2 sm:col-span-2">
+          <Button type="submit" variant="gold" loading={busy}>Save course</Button>
+          <Button type="button" variant="outline" onClick={onDone}>Cancel</Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Adverts & news
+// ---------------------------------------------------------------------
+function postState(p: WebsitePost): [string, BadgeTone] {
+  const today = new Date().toISOString().slice(0, 10);
+  if (!p.published) return ["Hidden", "slate"];
+  if (p.show_from && p.show_from > today) return [`Shows from ${formatDate(p.show_from)}`, "blue"];
+  if (p.show_until && p.show_until < today) return ["Ended", "slate"];
+  return [postIsLive(p) ? "Showing" : "Hidden", postIsLive(p) ? "green" : "slate"];
+}
+
+const EMPTY_POST = { kind: "advert" as WebsitePostKind, title: "", summary: "", body: "", image_path: null as string | null, button_label: "", button_url: "", event_date: "", pinned: false, published: true, show_from: "", show_until: "" };
+
+function Posts() {
+  const posts = useWebsitePosts();
+  const queryClient = useQueryClient();
+  const [editing, setEditing] = useState<WebsitePost | "new" | null>(null);
+
+  async function remove(p: WebsitePost) {
+    if (!confirm(`Delete “${p.title}”?`)) return;
+    const { error } = await supabase.from("website_posts").delete().eq("id", p.id);
+    if (error) return alert(websiteError(error));
+    removeWebsiteImage(p.image_path);
+    queryClient.invalidateQueries({ queryKey: ["website_posts"] });
+  }
+
+  return (
+    <div className="space-y-6">
+      {editing && <PostForm post={editing === "new" ? null : editing} onDone={() => setEditing(null)} />}
+      <Card>
+        <CardHeader title="Adverts, news and events" description="Adverts show near the top of the home page; news and events lower down. Set an end date and it disappears by itself."
+          action={!editing && <Button variant="gold" onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New advert or news</Button>} />
+        {posts.isLoading ? <Spinner /> : posts.error ? <div className="p-4"><Alert>{websiteError(posts.error)}</Alert></div> : !posts.data?.length ? (
+          <EmptyState title="Nothing posted yet" description="Advertise a new intake, a special, an open day or news." />
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {posts.data.map((p) => {
+              const [label, tone] = postState(p);
+              return (
+                <li key={p.id} className="flex flex-wrap items-center gap-4 px-5 py-4">
+                  {imageUrl(p.image_path) ? <img src={imageUrl(p.image_path)!} alt="" className="h-14 w-20 rounded-lg object-cover" /> : <div className="h-14 w-20 rounded-lg bg-gold-100" />}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 font-semibold text-brand-900">{p.pinned && <Pin className="h-4 w-4 text-gold-600" />}{p.title}</div>
+                    <div className="text-xs text-slate-500">{POST_KINDS[p.kind]} · added {formatDate(p.created_at)}{p.show_until ? ` · until ${formatDate(p.show_until)}` : ""}</div>
+                  </div>
+                  <Badge tone={tone}>{label}</Badge>
+                  <a href={`/news/${p.id}`} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-brand-700 hover:underline">View</a>
+                  <Button size="sm" variant="ghost" onClick={() => setEditing(p)} aria-label="Edit"><Pencil className="h-4 w-4" /></Button>
+                  <Button size="sm" variant="ghost" onClick={() => remove(p)} aria-label="Delete"><Trash2 className="h-4 w-4" /></Button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+function PostForm({ post, onDone }: { post: WebsitePost | null; onDone: () => void }) {
+  const queryClient = useQueryClient();
+  const [v, setV] = useState(() => post ? Object.fromEntries(Object.entries({ ...EMPTY_POST, ...post }).map(([k, x]) => [k, x ?? (k === "image_path" ? null : "")])) as typeof EMPTY_POST : EMPTY_POST);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const set = (k: keyof typeof EMPTY_POST) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (v.show_from && v.show_until && v.show_until < v.show_from) return setError("The end date is before the start date.");
+    if (v.button_url.trim() && !v.button_label.trim()) return setError("Give the button a label (e.g. “Apply now”), or clear the button link.");
+    setBusy(true);
+    setError("");
+    const row = {
+      kind: v.kind, title: v.title.trim(), summary: v.summary.trim() || null, body: v.body.trim() || null, image_path: v.image_path,
+      button_label: v.button_label.trim() || null, button_url: v.button_url.trim() || null, event_date: v.event_date || null,
+      pinned: v.pinned, published: v.published, show_from: v.show_from || null, show_until: v.show_until || null,
+    };
+    const { error } = post
+      ? await supabase.from("website_posts").update(row as never).eq("id", post.id)
+      : await supabase.from("website_posts").insert(row as never);
+    setBusy(false);
+    if (error) return setError(websiteError(error));
+    if (post?.image_path && post.image_path !== v.image_path) removeWebsiteImage(post.image_path);
+    queryClient.invalidateQueries({ queryKey: ["website_posts"] });
+    onDone();
+  }
+
+  return (
+    <Card>
+      <CardHeader title={post ? `Edit: ${post.title}` : "New advert or news"} />
+      <form onSubmit={save} className="grid gap-4 p-5 sm:grid-cols-2">
+        <Field label="Type">
+          <Select value={v.kind} onChange={set("kind")}>
+            {(Object.keys(POST_KINDS) as WebsitePostKind[]).map((k) => <option key={k} value={k}>{POST_KINDS[k]}</option>)}
+          </Select>
+        </Field>
+        {v.kind === "event" ? <Field label="Event date"><Input type="date" value={v.event_date} onChange={set("event_date")} /></Field> : <div />}
+        <Field label="Heading" required className="sm:col-span-2"><Input required maxLength={150} value={v.title} onChange={set("title")} placeholder="e.g. January 2027 intake – apply now!" /></Field>
+        <Field label="Short text (on the card)" className="sm:col-span-2"><Textarea rows={2} maxLength={400} value={v.summary} onChange={set("summary")} /></Field>
+        <Field label="Full text (optional – opens with “Read more”)" className="sm:col-span-2"><Textarea rows={6} value={v.body} onChange={set("body")} /></Field>
+        <div className="sm:col-span-2"><ImageInput folder="posts" label="Picture / poster" path={v.image_path} onChange={(p) => setV({ ...v, image_path: p })} /></div>
+        <Field label="Button text (optional)"><Input maxLength={40} value={v.button_label} onChange={set("button_label")} placeholder="e.g. Apply now" /></Field>
+        <Field label="Button link" hint="e.g. /cnsregistrationform for the application form, or a full web address."><Input value={v.button_url} onChange={set("button_url")} placeholder="/cnsregistrationform" /></Field>
+        <Field label="Show from (optional)"><Input type="date" value={v.show_from} onChange={set("show_from")} /></Field>
+        <Field label="Show until (optional)" hint="After this date it disappears from the website."><Input type="date" value={v.show_until} onChange={set("show_until")} /></Field>
+        <div className="space-y-2 sm:col-span-2">
+          <Check checked={v.pinned} onChange={(x) => setV({ ...v, pinned: x })}>Pin to the front (shows first)</Check>
+          <Check checked={v.published} onChange={(x) => setV({ ...v, published: x })}>Show on the website</Check>
+        </div>
+        {error && <div className="sm:col-span-2"><Alert>{error}</Alert></div>}
+        <div className="flex gap-2 sm:col-span-2">
+          <Button type="submit" variant="gold" loading={busy}>Save</Button>
+          <Button type="button" variant="outline" onClick={onDone}>Cancel</Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Enquiries
+// ---------------------------------------------------------------------
+const ENQ_STATUS: Record<WebsiteEnquiryStatus, [string, BadgeTone]> = { new: ["New", "gold"], contacted: ["Contacted", "blue"], closed: ["Closed", "slate"] };
+
+function Enquiries({ q }: { q: ReturnType<typeof useEnquiries> }) {
+  const queryClient = useQueryClient();
+  const [status, setStatus] = useState<WebsiteEnquiryStatus | "">("new");
+  const rows = (q.data ?? []).filter((e) => !status || e.status === status);
+
+  async function update(e: WebsiteEnquiry, patch: Partial<WebsiteEnquiry>) {
+    const { error } = await supabase.from("website_enquiries").update(patch as never).eq("id", e.id);
+    if (error) return alert(websiteError(error));
+    queryClient.invalidateQueries({ queryKey: ["website_enquiries"] });
+    queryClient.invalidateQueries({ queryKey: ["nav-badges"] });
+  }
+  async function remove(e: WebsiteEnquiry) {
+    if (!confirm(`Delete the enquiry from ${e.name}?`)) return;
+    const { error } = await supabase.from("website_enquiries").delete().eq("id", e.id);
+    if (error) return alert(websiteError(error));
+    queryClient.invalidateQueries({ queryKey: ["website_enquiries"] });
+    queryClient.invalidateQueries({ queryKey: ["nav-badges"] });
+  }
+
+  return (
+    <Card>
+      <CardHeader title="Enquiries from the website" description="People who filled in “Send us an enquiry”. Phone or WhatsApp them, then mark them contacted." />
+      <div className="border-b border-slate-100 px-5 py-3">
+        <Select className="w-48" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
+          {(Object.keys(ENQ_STATUS) as WebsiteEnquiryStatus[]).map((k) => <option key={k} value={k}>{ENQ_STATUS[k][0]}</option>)}
+          <option value="">All</option>
+        </Select>
+      </div>
+      {q.isLoading ? <Spinner /> : q.error ? <div className="p-4"><Alert>{websiteError(q.error)}</Alert></div> : !rows.length ? (
+        <EmptyState icon={<Inbox className="h-6 w-6" />} title={status === "new" ? "No new enquiries" : "No enquiries"} description="Enquiries from the website contact form show here." />
+      ) : (
+        <ul className="divide-y divide-slate-100">
+          {rows.map((e) => {
+            const wa = whatsappLink(e.phone, `Hello ${e.name}, this is Christ Nursing Solution Academy replying to your enquiry${e.course ? ` about ${e.course}` : ""}.`);
+            return (
+              <li key={e.id} className="space-y-2 px-5 py-4">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="font-semibold text-brand-900">{e.name}</div>
+                  <Badge tone={ENQ_STATUS[e.status][1]}>{ENQ_STATUS[e.status][0]}</Badge>
+                  {e.course && <span className="text-sm text-slate-600">{e.course}</span>}
+                  <span className="ml-auto text-xs text-slate-500">{new Date(e.created_at).toLocaleString("en-ZA", { dateStyle: "medium", timeStyle: "short" })}</span>
+                </div>
+                {e.message && <p className="whitespace-pre-line text-sm text-slate-700">{e.message}</p>}
+                <div className="flex flex-wrap items-center gap-3 text-sm">
+                  {e.phone && <a href={telLink(e.phone)!} className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline"><Phone className="h-4 w-4" /> {e.phone}</a>}
+                  {wa && <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-[#128C7E] hover:underline"><MessageCircle className="h-4 w-4" /> WhatsApp</a>}
+                  {e.email && <a href={`mailto:${e.email}`} className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline"><Mail className="h-4 w-4" /> {e.email}</a>}
+                  <div className="ml-auto flex items-center gap-2">
+                    <Select className="h-8 w-36 text-sm" value={e.status} onChange={(ev) => update(e, { status: ev.target.value as WebsiteEnquiryStatus })}>
+                      {(Object.keys(ENQ_STATUS) as WebsiteEnquiryStatus[]).map((k) => <option key={k} value={k}>{ENQ_STATUS[k][0]}</option>)}
+                    </Select>
+                    <Button size="sm" variant="ghost" onClick={() => remove(e)} aria-label="Delete"><Trash2 className="h-4 w-4" /></Button>
+                  </div>
+                </div>
+                <Input className="h-8 text-sm" placeholder="Notes (e.g. called, will apply next week)" defaultValue={e.notes ?? ""}
+                  onBlur={(ev) => ev.target.value.trim() !== (e.notes ?? "") && update(e, { notes: ev.target.value.trim() || null })} />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Card>
+  );
+}
