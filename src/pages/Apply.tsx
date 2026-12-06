@@ -2,11 +2,12 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { CheckCircle2, FileUp, Send } from "lucide-react";
 import { Alert, Button, Field, Input, Select, Textarea } from "@/components/ui";
+import { cn } from "@/lib/utils";
 import { LogoMark } from "@/components/layout/Logo";
 import { supabase } from "@/lib/supabase";
-import type { Qualification } from "@/lib/types";
+import type { InstitutionSettings, Qualification } from "@/lib/types";
 import {
-  DISABILITY_OPTIONS, EMPLOYMENT_OPTIONS, friendlyError, fromSaId, HIGHEST_GRADE_OPTIONS, HOME_LANGUAGES,
+  DISABILITY_OPTIONS, EMPLOYMENT_OPTIONS, formatRand, friendlyError, fromSaId, HIGHEST_GRADE_OPTIONS, HOME_LANGUAGES,
   HOW_HEARD_OPTIONS, MODE_LABELS, POPULATION_GROUPS, SA_PROVINCES,
 } from "@/lib/utils";
 
@@ -16,6 +17,7 @@ const UPLOADS = [
   { key: "id-copy", label: "Certified copy of ID / passport" },
   { key: "school-certificate", label: "Highest school certificate or latest report" },
   { key: "proof-of-residence", label: "Proof of residence" },
+  { key: "proof-of-payment", label: "Proof of payment of the registration fee" },
 ] as const;
 
 const FIELDS = [
@@ -47,19 +49,57 @@ const Options = ({ items }: { items: string[] }) => (
   </>
 );
 
+function PaymentDetails({ fee, settings, reference }: { fee: number; settings: InstitutionSettings | null; reference: string }) {
+  const rows: [string, string | null | undefined][] = [
+    ["Bank", settings?.bank_name], ["Account name", settings?.account_name], ["Account number", settings?.account_number],
+    ["Branch code", settings?.branch_code], ["Account type", settings?.account_type],
+  ];
+  const hasBank = rows.some(([, v]) => v);
+  return (
+    <div className="space-y-3 text-sm text-slate-700">
+      <p>Amount: <strong className="text-brand-900">{formatRand(fee)}</strong> (non-refundable)</p>
+      {hasBank ? (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-xl bg-brand-50 p-4">
+          {rows.filter(([, v]) => v).flatMap(([k, v]) => [
+            <dt key={k + "-label"} className="text-slate-500">{k}</dt>,
+            <dd key={k + "-value"} className="font-medium text-slate-900">{v}</dd>,
+          ])}
+          <dt className="text-slate-500">Payment reference</dt><dd className="font-mono font-semibold text-brand-800">{reference}</dd>
+        </dl>
+      ) : (
+        <p className="rounded-xl bg-brand-50 p-4">Please contact our office{settings?.contact_phone ? ` on ${settings.contact_phone}` : ""} for payment details.</p>
+      )}
+      {settings?.payment_instructions && <p className="whitespace-pre-wrap">{settings.payment_instructions}</p>}
+      <p className="text-xs text-slate-500">
+        Pay before submitting this form, then upload your proof of payment in the Documents section below. Questions? Contact our office
+        {settings?.contact_phone ? ` on ${settings.contact_phone}` : ""}{settings?.contact_email ? ` or ${settings.contact_email}` : ""}.
+      </p>
+    </div>
+  );
+}
+
 export default function Apply() {
   const [values, setValues] = useState<Values>(EMPTY);
   const [files, setFiles] = useState<Record<string, File | undefined>>({});
   const [consent, setConsent] = useState(false);
+  const [showMissing, setShowMissing] = useState(false);
   const [qualifications, setQualifications] = useState<Qualification[]>([]);
+  const [settings, setSettings] = useState<InstitutionSettings | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState<{ reference: string; uploadProblems: string[] } | null>(null);
+  const [done, setDone] = useState<{ reference: string; uploadProblems: string[]; fee: number; idNumber: string; paidProof: boolean } | null>(null);
 
   useEffect(() => {
     supabase.from("qualifications").select("*").eq("is_active", true).order("title")
       .then(({ data }) => setQualifications((data ?? []) as Qualification[]));
+    supabase.from("institution_settings").select("*").maybeSingle()
+      .then(({ data }) => setSettings((data as InstitutionSettings | null) ?? null));
   }, []);
+
+  const selected = qualifications.find((q) => q.id === values.qualification_id);
+  const fee = Number(selected?.registration_fee ?? 0);
+  // Proof of payment is only needed when the programme has a registration fee.
+  const requiredUploads = UPLOADS.filter((u) => u.key !== "proof-of-payment" || fee > 0);
 
   const set = (k: keyof Values) => (e: { target: { value: string } }) => setValues((v) => ({ ...v, [k]: e.target.value }));
 
@@ -80,6 +120,11 @@ export default function Apply() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError("");
+    const missingDocs = requiredUploads.filter((u) => !files[u.key]);
+    if (missingDocs.length) {
+      setShowMissing(true);
+      return setError(`Please attach all required documents before submitting. Still missing: ${missingDocs.map((u) => u.label).join("; ")}.`);
+    }
     if (!consent) return setError("Please tick the consent box at the bottom of the form.");
     setBusy(true);
     try {
@@ -88,14 +133,14 @@ export default function Apply() {
       const row = (Array.isArray(data) ? data[0] : data) as { id: string; reference_number: string };
 
       const uploadProblems: string[] = [];
-      for (const u of UPLOADS) {
+      for (const u of requiredUploads) {
         const file = files[u.key];
         if (!file) continue;
         const ext = file.name.split(".").pop()?.toLowerCase() || "pdf";
         const { error: upErr } = await supabase.storage.from("application-files").upload(`${row.id}/${u.key}.${ext}`, file);
         if (upErr) uploadProblems.push(u.label);
       }
-      setDone({ reference: row.reference_number, uploadProblems });
+      setDone({ reference: row.reference_number, uploadProblems, fee, idNumber: values.id_number.trim(), paidProof: Boolean(files["proof-of-payment"]) && !uploadProblems.includes(UPLOADS[3].label) });
       window.scrollTo({ top: 0 });
     } catch (err) {
       setError(friendlyError(err));
@@ -127,6 +172,12 @@ export default function Apply() {
               <div className="mt-1 font-mono text-2xl font-bold text-brand-900">{done.reference}</div>
             </div>
             <p className="mt-4 text-sm text-slate-500">Please save this number (take a screenshot). Our office will contact you about the outcome of your application.</p>
+            {done.fee > 0 && !done.paidProof && (
+              <div className="mt-6 text-left">
+                <h2 className="mb-2 font-semibold text-brand-900">Next step: pay the registration fee</h2>
+                <PaymentDetails fee={done.fee} settings={settings} reference={done.idNumber} />
+              </div>
+            )}
             {done.uploadProblems.length > 0 && (
               <div className="mt-6 text-left">
                 <Alert tone="gold">
@@ -141,7 +192,7 @@ export default function Apply() {
             <div>
               <h1 className="text-2xl font-bold text-brand-900">Apply to study with us</h1>
               <p className="mt-1 text-sm text-slate-600">
-                Complete the form below. Fields marked <span className="text-red-600">*</span> are required. It takes about 10 minutes.
+                Complete the form below. Fields marked <span className="text-red-600">*</span> are required. It takes about 10 minutes. Have your documents ready: a certified ID copy, school certificate, proof of residence and proof of payment of the registration fee.
               </p>
             </div>
 
@@ -152,6 +203,15 @@ export default function Apply() {
                   {qualifications.map((q) => <option key={q.id} value={q.id}>{q.title}</option>)}
                 </Select>
               </Field>
+              {selected && (
+                <div className="rounded-xl border border-gold-300 bg-gold-100 px-4 py-3 text-sm sm:col-span-2">
+                  {fee > 0 ? (
+                    <>Registration fee for this programme: <strong className="text-brand-900">{formatRand(fee)}</strong> <span className="text-gold-700">(non-refundable)</span>. It must be paid before you submit — payment details are in section 6.</>
+                  ) : (
+                    <>There is no registration fee for this programme.</>
+                  )}
+                </div>
+              )}
               <Field label="Preferred learning mode" required>
                 <Select value={values.learning_mode} onChange={set("learning_mode")} required>
                   {Object.entries(MODE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -214,21 +274,34 @@ export default function Apply() {
               </Field>
             </Section>
 
-            <Section n={6} title="Documents (optional)">
+            {fee > 0 && (
+              <Section n={6} title="Pay the registration fee">
+                <div className="sm:col-span-2"><PaymentDetails fee={fee} settings={settings} reference={values.id_number.trim() || "your ID number"} /></div>
+              </Section>
+            )}
+
+            <Section n={fee > 0 ? 7 : 6} title="Documents (all required)">
               <p className="text-sm text-slate-600 sm:col-span-2">
-                Upload a PDF or a clear photo of each document (max {MAX_MB} MB each). If you don't have them now, you can submit them to our office later.
+                Upload a PDF or a clear photo of each document (max {MAX_MB} MB each). Your application can only be submitted once all documents are attached.
               </p>
-              {UPLOADS.map((u) => (
-                <label key={u.key} className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-brand-300 bg-brand-50/60 p-4 hover:bg-brand-50 sm:col-span-2">
-                  <FileUp className="h-5 w-5 shrink-0 text-brand-600" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium text-slate-800">{u.label}</span>
-                    <span className="block truncate text-xs text-slate-500">{files[u.key]?.name ?? "Tap to choose a file"}</span>
-                  </span>
-                  <input type="file" accept={ACCEPT} className="hidden" onChange={(e) => pickFile(u.key, e.target.files?.[0])} />
-                </label>
-              ))}
+              {requiredUploads.map((u) => {
+                const missing = showMissing && !files[u.key];
+                return (
+                  <label key={u.key} className={cn("flex cursor-pointer items-center gap-3 rounded-xl border border-dashed p-4 sm:col-span-2",
+                    files[u.key] ? "border-brand-500 bg-brand-50" : missing ? "border-red-400 bg-red-50" : "border-brand-300 bg-brand-50/60 hover:bg-brand-50")}>
+                    {files[u.key] ? <CheckCircle2 className="h-5 w-5 shrink-0 text-brand-600" /> : <FileUp className={cn("h-5 w-5 shrink-0", missing ? "text-red-500" : "text-brand-600")} />}
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium text-slate-800">{u.label} <span className="text-red-600">*</span></span>
+                      <span className={cn("block truncate text-xs", missing ? "font-medium text-red-600" : "text-slate-500")}>
+                        {files[u.key]?.name ?? (missing ? "Required – tap to choose a file" : "Tap to choose a file")}
+                      </span>
+                    </span>
+                    <input type="file" accept={ACCEPT} className="hidden" onChange={(e) => pickFile(u.key, e.target.files?.[0])} />
+                  </label>
+                );
+              })}
             </Section>
+
 
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <label className="flex items-start gap-3 text-sm text-slate-700">
@@ -236,7 +309,7 @@ export default function Apply() {
                 <span>
                   I confirm that the information I have provided is true and correct, and I consent to Christ Nursing Solution
                   processing my personal information for admission, registration and QCTO reporting purposes, in line with the
-                  Protection of Personal Information Act (POPIA). <span className="text-red-600">*</span>
+                  Protection of Personal Information Act (POPIA).{fee > 0 && " I understand that the registration fee is non-refundable."} <span className="text-red-600">*</span>
                 </span>
               </label>
             </div>

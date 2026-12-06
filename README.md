@@ -25,6 +25,14 @@ React 19 + TypeScript + Vite · Tailwind CSS · Supabase (database, sign-in, fil
 - QCTO learner details: nationality, home language, population group, disability, employment status
 - **Document Management**: institution-wide outstanding documents; configurable document types
 
+## Registration fees ✅
+- Registration fee per qualification (Settings → Qualifications)
+- Banking details and payment instructions (Settings → Institution & banking), shown on the online form
+- Applicants must attach **all documents**, including **proof of payment**, before the form submits
+- Payments ledger: record EFT / cash / card payments against applications and learner files
+- Optional rule (on by default): no enrolment until the registration fee is paid in full
+- Next: PayFast online payments once the merchant account is approved
+
 ## Roadmap
 | Phase | Modules |
 |---|---|

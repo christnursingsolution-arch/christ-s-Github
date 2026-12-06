@@ -42,3 +42,14 @@ export function useFacilitators() {
 
 export const lookup = <T extends { id: string }>(rows: T[] | undefined) =>
   new Map((rows ?? []).map((r) => [r.id, r] as const));
+
+export function useInstitutionSettings() {
+  return useQuery({
+    queryKey: ["institution_settings"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("institution_settings").select("*").maybeSingle();
+      if (error) throw error;
+      return data as import("@/lib/types").InstitutionSettings | null;
+    },
+  });
+}

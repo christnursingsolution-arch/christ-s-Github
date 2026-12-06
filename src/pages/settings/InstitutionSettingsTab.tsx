@@ -1,0 +1,83 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Alert, Button, Card, CardHeader, Field, Input, Spinner, Textarea } from "@/components/ui";
+import { useInstitutionSettings } from "@/hooks/useReferenceData";
+import { supabase } from "@/lib/supabase";
+import type { InstitutionSettings } from "@/lib/types";
+import { friendlyError } from "@/lib/utils";
+
+const TEXT_FIELDS = ["institution_name", "contact_phone", "contact_email", "bank_name", "account_name", "account_number", "branch_code", "account_type", "payment_instructions"] as const;
+type Values = Record<(typeof TEXT_FIELDS)[number], string> & { require_fee_before_enrolment: boolean };
+
+export default function InstitutionSettingsTab() {
+  const settings = useInstitutionSettings();
+  const queryClient = useQueryClient();
+  const [values, setValues] = useState<Values | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<{ tone: "red" | "green"; text: string } | null>(null);
+
+  useEffect(() => {
+    if (settings.data) {
+      const s = settings.data as InstitutionSettings;
+      setValues({
+        ...(Object.fromEntries(TEXT_FIELDS.map((k) => [k, (s[k] as string | null) ?? ""])) as Record<(typeof TEXT_FIELDS)[number], string>),
+        require_fee_before_enrolment: s.require_fee_before_enrolment,
+      });
+    }
+  }, [settings.data]);
+
+  if (settings.isLoading || !values) return settings.error ? <Alert>{friendlyError(settings.error)}</Alert> : <Spinner />;
+
+  const set = (k: (typeof TEXT_FIELDS)[number]) => (e: { target: { value: string } }) => setValues((v) => v && { ...v, [k]: e.target.value });
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setMessage(null);
+    const payload: Record<string, string | boolean | null> = { require_fee_before_enrolment: values!.require_fee_before_enrolment };
+    TEXT_FIELDS.forEach((k) => (payload[k] = values![k].trim() || null));
+    payload.institution_name = values!.institution_name.trim() || "Christ Nursing Solution";
+    const { error } = await supabase.from("institution_settings").update(payload).eq("id", true);
+    setSaving(false);
+    if (error) return setMessage({ tone: "red", text: friendlyError(error) });
+    setMessage({ tone: "green", text: "Saved. Applicants will see these details on the online form." });
+    queryClient.invalidateQueries({ queryKey: ["institution_settings"] });
+  }
+
+  return (
+    <form onSubmit={save} className="space-y-6">
+      <Card>
+        <CardHeader title="Institution" />
+        <div className="grid gap-4 p-5 sm:grid-cols-3">
+          <Field label="Institution name"><Input value={values.institution_name} onChange={set("institution_name")} /></Field>
+          <Field label="Office phone / WhatsApp"><Input value={values.contact_phone} onChange={set("contact_phone")} /></Field>
+          <Field label="Office email"><Input type="email" value={values.contact_email} onChange={set("contact_email")} /></Field>
+        </div>
+      </Card>
+      <Card>
+        <CardHeader title="Banking details for EFT payments" description="Shown publicly on the online application form so applicants can pay the registration fee." />
+        <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
+          <Field label="Bank"><Input value={values.bank_name} onChange={set("bank_name")} placeholder="e.g. FNB" /></Field>
+          <Field label="Account name"><Input value={values.account_name} onChange={set("account_name")} /></Field>
+          <Field label="Account number"><Input value={values.account_number} onChange={set("account_number")} inputMode="numeric" /></Field>
+          <Field label="Branch code"><Input value={values.branch_code} onChange={set("branch_code")} inputMode="numeric" /></Field>
+          <Field label="Account type"><Input value={values.account_type} onChange={set("account_type")} placeholder="e.g. Cheque / Current" /></Field>
+          <Field label="Extra payment instructions" className="sm:col-span-2 lg:col-span-3">
+            <Textarea value={values.payment_instructions} onChange={set("payment_instructions")} placeholder="e.g. Send proof of payment to our WhatsApp number." />
+          </Field>
+        </div>
+      </Card>
+      <Card>
+        <CardHeader title="Enrolment rule" />
+        <label className="flex items-start gap-3 p-5 text-sm text-slate-700">
+          <input type="checkbox" className="mt-0.5 h-5 w-5 accent-brand-700" checked={values.require_fee_before_enrolment}
+            onChange={(e) => setValues((v) => v && { ...v, require_fee_before_enrolment: e.target.checked })} />
+          <span><strong>Require the registration fee to be paid in full before an applicant can be enrolled.</strong><br />
+            <span className="text-slate-500">Recommended. Untick to allow enrolment with the fee still outstanding.</span></span>
+        </label>
+      </Card>
+      {message && <Alert tone={message.tone}>{message.text}</Alert>}
+      <Button type="submit" variant="gold" loading={saving}>Save settings</Button>
+    </form>
+  );
+}

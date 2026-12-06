@@ -91,3 +91,16 @@ export function fromSaId(id: string): { dob?: string; gender?: string; nationali
     nationality: id[10] === "0" ? "South African" : undefined,
   };
 }
+
+export const PAYMENT_METHOD_LABELS: Record<import("./types").PaymentMethod, string> = {
+  eft: "EFT / bank deposit", cash: "Cash", card: "Card (in office)", payfast: "PayFast (online)", other: "Other",
+};
+export const PAYMENT_CATEGORY_LABELS: Record<import("./types").PaymentCategory, string> = {
+  registration_fee: "Registration fee", tuition: "Tuition", graduation: "Graduation", uniform: "Uniform", other: "Other",
+};
+
+/** R 1 500.00 */
+export function formatRand(value: number | string | null | undefined) {
+  const n = Number(value ?? 0);
+  return "R " + n.toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}

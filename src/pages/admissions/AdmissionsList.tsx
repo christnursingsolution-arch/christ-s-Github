@@ -2,11 +2,11 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Copy, ExternalLink, Inbox, Search, Share2 } from "lucide-react";
-import { Alert, Button, Card, EmptyState, Input, PageHeader, Spinner } from "@/components/ui";
+import { Alert, Badge, Button, Card, EmptyState, Input, PageHeader, Spinner } from "@/components/ui";
 import { ApplicationStatusBadge } from "@/components/StatusBadges";
 import { lookup, useQualifications } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
-import type { Application, ApplicationStatus } from "@/lib/types";
+import type { Application, ApplicationStatus, Payment } from "@/lib/types";
 import { APP_STATUS_LABELS, cn, formatDate, friendlyError, fullName } from "@/lib/utils";
 
 const TABS: { key: ApplicationStatus | "open" | "all"; label: string }[] = [
@@ -51,6 +51,17 @@ export default function AdmissionsList() {
       const { data, error } = await supabase.from("applications").select("*").order("created_at", { ascending: false });
       if (error) throw error;
       return data as Application[];
+    },
+  });
+
+  const paid = useQuery({
+    queryKey: ["payments", "registration-totals"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("payments").select("application_id, amount").eq("category", "registration_fee").not("application_id", "is", null);
+      if (error) throw error;
+      const m = new Map<string, number>();
+      for (const p of data as Pick<Payment, "application_id" | "amount">[]) m.set(p.application_id!, (m.get(p.application_id!) ?? 0) + Number(p.amount));
+      return m;
     },
   });
 
@@ -104,7 +115,7 @@ export default function AdmissionsList() {
               <thead className="bg-brand-50 text-xs uppercase tracking-wide text-brand-800">
                 <tr>
                   <th className="px-4 py-3">Reference</th><th className="px-4 py-3">Applicant</th>
-                  <th className="hidden px-4 py-3 md:table-cell">Programme</th><th className="hidden px-4 py-3 sm:table-cell">Applied</th>
+                  <th className="hidden px-4 py-3 md:table-cell">Programme</th><th className="hidden px-4 py-3 sm:table-cell">Applied</th><th className="hidden px-4 py-3 md:table-cell">Fee</th>
                   <th className="px-4 py-3">Status</th>
                 </tr>
               </thead>
@@ -118,6 +129,10 @@ export default function AdmissionsList() {
                     </td>
                     <td className="hidden px-4 py-3 text-slate-600 md:table-cell">{qualMap.get(a.qualification_id ?? "")?.title ?? "—"}</td>
                     <td className="hidden whitespace-nowrap px-4 py-3 text-slate-600 sm:table-cell">{formatDate(a.created_at)}</td>
+                    <td className="hidden px-4 py-3 md:table-cell">
+                      {a.status === "enrolled" || Number(a.registration_fee_due) === 0 ? <span className="text-slate-400">—</span>
+                        : (paid.data?.get(a.id) ?? 0) >= Number(a.registration_fee_due) ? <Badge tone="green">Paid</Badge> : <Badge tone="red">Unpaid</Badge>}
+                    </td>
                     <td className="px-4 py-3"><ApplicationStatusBadge status={a.status} /></td>
                   </tr>
                 ))}

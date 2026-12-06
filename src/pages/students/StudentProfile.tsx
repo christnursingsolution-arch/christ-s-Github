@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Camera, Download, Pencil, Trash2, Upload, UserRound } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, PageHeader, Select, Spinner } from "@/components/ui";
 import { DocumentStatusBadge, StudentStatusBadge } from "@/components/StatusBadges";
+import { PaymentsPanel } from "@/components/PaymentsPanel";
 import { useAuth } from "@/hooks/useAuth";
 import { useFacilitators, useGroups, useQualifications } from "@/hooks/useReferenceData";
 import { STUDENT_FILES_BUCKET, supabase } from "@/lib/supabase";
@@ -190,7 +191,7 @@ const UPCOMING = [
   { title: "Attendance & hours", phase: "Phase 3" },
   { title: "Assessments & results", phase: "Phase 3" },
   { title: "QCTO progress (KM · PM · WEM)", phase: "Phase 4" },
-  { title: "Financial account", phase: "Phase 5" },
+  { title: "Full financial account (invoices, balances)", phase: "Phase 5" },
 ];
 
 export default function StudentProfile() {
@@ -329,6 +330,7 @@ export default function StudentProfile() {
         </div>
         <div className="space-y-6">
           {documents.isLoading ? <Spinner /> : <DocumentChecklist studentId={s.id} documents={documents.data ?? []} editable={isAdmin} />}
+          {isAdmin && <PaymentsPanel studentId={s.id} editable />}
           {isAdmin && <PortalAccess student={s} />}
           <p className="px-1 text-xs text-slate-400">Created {formatDate(s.created_at)} · Last updated {formatDate(s.updated_at)}</p>
         </div>

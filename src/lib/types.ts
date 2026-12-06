@@ -23,6 +23,7 @@ export interface Qualification {
   knowledge_hours: number | null;
   practical_hours: number | null;
   work_experience_hours: number | null;
+  registration_fee: number;
   is_active: boolean;
 }
 
@@ -126,8 +127,38 @@ export interface Application extends LearnerDemographics {
   how_heard: string | null;
   motivation: string | null;
   status: ApplicationStatus;
+  registration_fee_due: number;
   review_notes: string | null;
   reviewed_at: string | null;
   student_id: string | null;
   created_at: string;
+}
+
+export type PaymentMethod = "eft" | "cash" | "card" | "payfast" | "other";
+export type PaymentCategory = "registration_fee" | "tuition" | "graduation" | "uniform" | "other";
+
+export interface Payment {
+  id: string;
+  application_id: string | null;
+  student_id: string | null;
+  category: PaymentCategory;
+  amount: number;
+  payment_date: string;
+  method: PaymentMethod;
+  reference: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface InstitutionSettings {
+  institution_name: string;
+  contact_phone: string | null;
+  contact_email: string | null;
+  bank_name: string | null;
+  account_name: string | null;
+  account_number: string | null;
+  branch_code: string | null;
+  account_type: string | null;
+  payment_instructions: string | null;
+  require_fee_before_enrolment: boolean;
 }

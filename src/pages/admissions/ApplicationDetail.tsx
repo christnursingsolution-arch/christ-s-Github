@@ -4,16 +4,18 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Download, FileText, GraduationCap, Search, XCircle } from "lucide-react";
 import { Alert, Button, Card, CardHeader, Field, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { ApplicationStatusBadge } from "@/components/StatusBadges";
-import { useGroups, useQualifications } from "@/hooks/useReferenceData";
+import { PaymentsPanel, usePayments } from "@/components/PaymentsPanel";
+import { useGroups, useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
 import type { Application, ApplicationStatus } from "@/lib/types";
-import { formatDate, friendlyError, fullName, MODE_LABELS } from "@/lib/utils";
+import { formatDate, formatRand, friendlyError, fullName, MODE_LABELS } from "@/lib/utils";
 
 const BUCKET = "application-files";
 const FILE_LABELS: Record<string, string> = {
   "id-copy": "Certified copy of ID / passport",
   "school-certificate": "School certificate / report",
   "proof-of-residence": "Proof of residence",
+  "proof-of-payment": "Proof of payment",
 };
 
 function Detail({ label, value }: { label: string; value: ReactNode }) {
@@ -31,6 +33,8 @@ export default function ApplicationDetail() {
   const queryClient = useQueryClient();
   const quals = useQualifications();
   const groups = useGroups();
+  const settings = useInstitutionSettings();
+  const payments = usePayments({ applicationId: id });
   const [notes, setNotes] = useState("");
   const [groupId, setGroupId] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -81,6 +85,9 @@ export default function ApplicationDetail() {
   const a = app.data;
   const qual = quals.data?.find((q) => q.id === a.qualification_id);
   const decided = a.status === "enrolled" || a.status === "withdrawn";
+  const regPaid = (payments.data ?? []).filter((p) => p.category === "registration_fee").reduce((sum, p) => sum + Number(p.amount), 0);
+  const owing = Math.max(0, Number(a.registration_fee_due) - regPaid);
+  const feeBlocks = (settings.data?.require_fee_before_enrolment ?? true) && owing > 0;
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ["application", id] });
@@ -230,7 +237,10 @@ export default function ApplicationDetail() {
                       {groups.data?.filter((g) => g.is_active).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
                     </Select>
                   </Field>
-                  <Button variant="gold" className="w-full" onClick={enrol} loading={busy === "enrol"}>
+                  {feeBlocks && (
+                    <Alert tone="gold">Record the registration fee first: {formatRand(owing)} still owing.</Alert>
+                  )}
+                  <Button variant="gold" className="w-full" onClick={enrol} loading={busy === "enrol"} disabled={feeBlocks}>
                     <GraduationCap className="h-4 w-4" /> Enrol learner
                   </Button>
                   <button onClick={() => setStatus("under_review")} className="w-full text-center text-xs text-slate-500 hover:underline">Undo approval</button>
@@ -242,6 +252,12 @@ export default function ApplicationDetail() {
               )}
             </div>
           </Card>
+
+          {a.status !== "enrolled" ? (
+            <PaymentsPanel applicationId={a.id} registrationFeeDue={Number(a.registration_fee_due)} defaultReference={a.id_number} editable={a.status !== "withdrawn"} />
+          ) : (
+            <p className="px-1 text-xs text-slate-500">Payments for this applicant are now on their learner file.</p>
+          )}
 
           <Card>
             <CardHeader title="Documents uploaded" description="Sent with the application." />
