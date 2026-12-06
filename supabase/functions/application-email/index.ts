@@ -53,6 +53,35 @@ function layout(institution: string, logoUrl: string | null, body: string, foote
   </td></tr></table></body></html>`;
 }
 
+const MODES: Record<string, string> = { online: "Online", face_to_face: "Face-to-face", blended: "Blended" };
+const DOC_LABELS: Record<string, string> = {
+  "id-copy": "Certified copy of ID / passport",
+  "school-certificate": "School certificate / latest report",
+  "proof-of-residence": "Proof of residence",
+  "proof-of-payment": "Proof of payment of the registration fee",
+};
+
+// "9001015800087" -> "900101 •••• 087" (enough to recognise, not the full number)
+const maskId = (v: string | null) => {
+  const t = String(v ?? "").replace(/\s/g, "");
+  return t.length > 9 ? `${t.slice(0, 6)} •••• ${t.slice(-3)}` : t;
+};
+
+function detailsTable(sections: [string, [string, unknown][]][]) {
+  const rows = sections.map(([title, items]) => {
+    const filled = items.filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== "");
+    if (!filled.length) return "";
+    return `<tr><td colspan="2" style="padding:14px 0 6px;font-weight:700;color:${GREEN};border-bottom:2px solid ${GOLD}">${esc(title)}</td></tr>` +
+      filled.map(([k, v]) => k === "✔" || k === ""
+        ? `<tr><td colspan="2" style="padding:6px 0;color:#1e293b">${k ? `<span style="color:${GREEN};font-weight:700">✔</span>&nbsp; ` : ""}${esc(v)}</td></tr>`
+        : `<tr><td style="padding:6px 12px 6px 0;color:#64748b;vertical-align:top;width:42%">${esc(k)}</td><td style="padding:6px 0;color:#1e293b">${esc(v)}</td></tr>`).join("");
+  }).join("");
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;border-collapse:collapse;margin:8px 0 18px">${rows}</table>`;
+}
+
+const button = (href: string, label: string) =>
+  `<p style="margin:22px 0;text-align:center"><a href="${esc(href)}" style="display:inline-block;background:${GREEN};color:#ffffff;text-decoration:none;font-weight:700;padding:12px 26px;border-radius:10px;border-bottom:3px solid ${GOLD}">${esc(label)}</a></p>`;
+
 const box = (inner: string) =>
   `<div style="margin:18px 0;padding:14px 16px;border-radius:12px;background:#fef9d4;border:1px dashed #e0c200">${inner}</div>`;
 
@@ -84,11 +113,12 @@ Deno.serve(async (req) => {
     if (app.last_emailed_status === status) return json({ skipped: "Already emailed about this status." });
     if (status === "withdrawn") return json({ skipped: "No email for withdrawn applications." });
 
-    const [{ data: settings }, { data: qual }, { data: student }, { data: paid }] = await Promise.all([
+    const [{ data: settings }, { data: qual }, { data: student }, { data: paid }, { data: files }] = await Promise.all([
       db.from("institution_settings").select("*").maybeSingle(),
       app.qualification_id ? db.from("qualifications").select("title").eq("id", app.qualification_id).maybeSingle() : Promise.resolve({ data: null }),
       app.student_id ? db.from("students").select("student_number, group_id").eq("id", app.student_id).maybeSingle() : Promise.resolve({ data: null }),
       db.from("payments").select("amount").eq("application_id", app.id).eq("category", "registration_fee"),
+      db.storage.from("application-files").list(app.id),
     ]);
 
     const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
@@ -99,6 +129,10 @@ Deno.serve(async (req) => {
     const ref = esc(app.reference_number);
     const contact = [settings?.contact_phone, settings?.contact_email].filter(Boolean).map(esc).join(" · ");
     const owing = Math.max(0, Number(app.registration_fee_due || 0) - (paid ?? []).reduce((s: number, p: { amount: number }) => s + Number(p.amount), 0));
+
+    const trackUrl = siteUrl && app.tracking_token ? `${siteUrl}/applicationstatus?t=${app.tracking_token}` : null;
+    const trackButton = trackUrl ? button(trackUrl, "Track my application") : "";
+    const docsReceived = (files ?? []).map((f: { name: string }) => DOC_LABELS[f.name.split(".")[0]] ?? f.name);
 
     const bankDetails = settings?.account_number
       ? box(`<strong>Registration fee outstanding: ${rand(owing)}</strong> (non-refundable)<br>
@@ -111,26 +145,41 @@ Deno.serve(async (req) => {
     let body = "";
     switch (status) {
       case "submitted":
-        subject = `Application received – ${app.reference_number}`;
+        subject = `Application received – ${app.reference_number}${qual?.title ? ` – ${qual.title}` : ""}`;
         body = `<p>Dear ${name},</p>
           <p>Thank you for applying to <strong>${esc(institution)}</strong> for ${programme}. We have received your application.</p>
           ${box(`Your application reference number:<br><span style="font-size:22px;font-weight:700;color:${GREEN};font-family:monospace">${ref}</span>`)}
           <p>Please keep this number. Quote it whenever you contact us.</p>
-          ${owing > 0 ? `<p>Our records show the registration fee is still outstanding. If you have not paid yet, please pay using these details:</p>${bankDetails}` : ""}
+          ${trackButton ? `<p>You can follow the progress of your application at any time:</p>${trackButton}` : ""}
+          <p style="margin-top:24px"><strong>Please check the details you sent us.</strong> If anything is wrong, contact our office and quote your reference number.</p>
+          ${detailsTable([
+            ["Course", [["Course applied for", qual?.title], ["Learning mode", MODES[app.learning_mode] ?? app.learning_mode],
+              ["Registration fee", Number(app.registration_fee_due) > 0 ? `${rand(app.registration_fee_due)} (non-refundable)` : null]]],
+            ["Personal details", [["Full names", app.first_names], ["Surname", app.surname], ["ID / passport number", maskId(app.id_number)],
+              ["Date of birth", app.date_of_birth], ["Gender", app.gender], ["Nationality", app.nationality], ["Home language", app.home_language]]],
+            ["Contact details", [["Cellphone", app.phone], ["Alternative number", app.alternative_phone], ["Email", app.email],
+              ["Address", [app.address_line1, app.address_line2, app.city, app.province, app.postal_code].filter(Boolean).join(", ")]]],
+            ["Emergency contact", [["Name", app.emergency_contact_name], ["Relationship", app.emergency_contact_relationship], ["Phone", app.emergency_contact_phone]]],
+            ["Education", [["Highest grade passed", app.highest_grade], ["School", app.school_name]]],
+            ["Documents received", docsReceived.length ? docsReceived.map((d: string) => ["✔", d] as [string, unknown]) : [["", "No documents were received – please send them to our office."]]],
+          ])}
+          ${owing > 0 ? `<p>Our records show the registration fee is still to be confirmed. If you have not paid yet, please pay using these details and send us the proof of payment:</p>${bankDetails}` : ""}
           <p>We will review your application and let you know the outcome by email.</p>`;
         break;
       case "under_review":
         subject = `Your application is being reviewed – ${app.reference_number}`;
         body = `<p>Dear ${name},</p>
           <p>Your application (<strong>${ref}</strong>) for ${programme} is now <strong>being reviewed</strong> by our admissions team.</p>
-          <p>We will contact you if we need anything further, and you will receive another email once a decision has been made.</p>`;
+          <p>We will contact you if we need anything further, and you will receive another email once a decision has been made.</p>
+          ${trackButton}`;
         break;
       case "approved":
         subject = `Congratulations – your application has been approved`;
         body = `<p>Dear ${name},</p>
           <p>We are pleased to inform you that your application (<strong>${ref}</strong>) for ${programme} has been <strong style="color:${GREEN}">approved</strong>.</p>
           ${owing > 0 ? `<p>To complete your registration, please pay the outstanding registration fee:</p>${bankDetails}` : ""}
-          <p>Our office will be in touch with the next steps for your enrolment.</p>`;
+          <p>Our office will be in touch with the next steps for your enrolment.</p>
+          ${trackButton}`;
         break;
       case "rejected":
         subject = `Your application to ${institution}`;
@@ -144,7 +193,8 @@ Deno.serve(async (req) => {
         body = `<p>Dear ${name},</p>
           <p>Welcome! You are now <strong style="color:${GREEN}">enrolled</strong> for ${programme}.</p>
           ${student?.student_number ? box(`Your student number:<br><span style="font-size:22px;font-weight:700;color:${GREEN};font-family:monospace">${esc(student.student_number)}</span>`) : ""}
-          <p>Please use your student number in all communication with us. Our office will share your timetable and class details.</p>`;
+          <p>Please use your student number in all communication with us. Our office will share your timetable and class details.</p>
+          ${trackButton}`;
         break;
     }
 

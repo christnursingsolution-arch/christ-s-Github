@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { CheckCircle2, FileUp, Send } from "lucide-react";
 import { Alert, Button, Field, Input, Select, Textarea } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import { LogoMark } from "@/components/layout/Logo";
+import { PublicHeader } from "@/components/layout/PublicHeader";
 import { notifyApplicant, supabase } from "@/lib/supabase";
 import type { InstitutionSettings, Qualification } from "@/lib/types";
 import {
@@ -83,6 +83,7 @@ export default function Apply() {
   const [files, setFiles] = useState<Record<string, File | undefined>>({});
   const [consent, setConsent] = useState(false);
   const [showMissing, setShowMissing] = useState(false);
+  const navigate = useNavigate();
   const [qualifications, setQualifications] = useState<Qualification[]>([]);
   const [settings, setSettings] = useState<InstitutionSettings | null>(null);
   const [busy, setBusy] = useState(false);
@@ -152,15 +153,7 @@ export default function Apply() {
 
   return (
     <div className="min-h-screen bg-brand-50">
-      <header className="bg-gradient-to-r from-brand-900 via-brand-800 to-brand-700 text-white">
-        <div className="mx-auto flex max-w-3xl items-center gap-4 px-5 py-6">
-          <LogoMark className="h-20 w-20 shrink-0 shadow-lg ring-4" />
-          <div>
-            <div className="font-bold tracking-wide">CHRIST NURSING SOLUTION ACADEMY</div>
-            <div className="text-sm text-gold-300">Online application</div>
-          </div>
-        </div>
-      </header>
+      <PublicHeader subtitle="Online application" />
 
       <main className="mx-auto max-w-3xl px-4 py-8 sm:px-5">
         {done ? (
@@ -173,6 +166,10 @@ export default function Apply() {
               <div className="mt-1 font-mono text-2xl font-bold text-brand-900">{done.reference}</div>
             </div>
             <p className="mt-4 text-sm text-slate-500">Please save this number (take a screenshot). If you gave an email address, a confirmation has been sent to it, and you will be emailed about the outcome of your application.</p>
+            <Button className="mt-5" variant="gold" onClick={() => navigate("/applicationstatus", { state: { reference: done.reference, idNumber: done.idNumber } })}>
+              Track my application
+            </Button>
+            <p className="mt-2 text-xs text-slate-500">You can check your progress any time at <strong>{window.location.origin}/applicationstatus</strong> with your reference number and ID number.</p>
             {done.fee > 0 && !done.paidProof && (
               <div className="mt-6 text-left">
                 <h2 className="mb-2 font-semibold text-brand-900">Next step: pay the registration fee</h2>

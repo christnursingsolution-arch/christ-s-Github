@@ -133,6 +133,9 @@ export default function Login() {
           <Link to={APPLICATION_FORM_PATH} className="mt-4 block rounded-xl border border-gold-300 bg-gold-100 px-4 py-3 text-center text-sm font-medium text-brand-900 hover:bg-gold-200">
             Want to study with us? <span className="underline">Apply online</span>
           </Link>
+          <Link to="/applicationstatus" className="mt-2 block text-center text-sm text-brand-700 hover:underline">
+            Already applied? Check your application status
+          </Link>
         </div>
       </div>
     </div>

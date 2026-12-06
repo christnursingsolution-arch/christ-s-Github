@@ -16,6 +16,7 @@ import StudentForm from "@/pages/students/StudentForm";
 import StudentProfile from "@/pages/students/StudentProfile";
 import Settings from "@/pages/settings/Settings";
 import Apply from "@/pages/Apply";
+import ApplicationStatus from "@/pages/ApplicationStatus";
 import AdmissionsList from "@/pages/admissions/AdmissionsList";
 import ApplicationDetail from "@/pages/admissions/ApplicationDetail";
 import DocumentsOverview from "@/pages/DocumentsOverview";
@@ -57,6 +58,7 @@ export default function App() {
             <Route path="/login" element={<Login />} />
             <Route path="/cnsregistrationform" element={<Apply />} />
             <Route path="/apply" element={<Apply />} />
+            <Route path="/applicationstatus" element={<ApplicationStatus />} />
             <Route element={<Protected><AppLayout /></Protected>}>
               <Route index element={<RequireRole roles={STAFF}><Dashboard /></RequireRole>} />
               <Route path="my-file" element={<RequireRole roles={["student"]}><MyProfile /></RequireRole>} />

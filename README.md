@@ -56,6 +56,9 @@ status changes (under review, approved, not successful, enrolled with student nu
 Never sends the same status twice; every email is logged on the application.
 Secrets: `BREVO_API_KEY`, `EMAIL_FROM` (verified sender), optional `EMAIL_FROM_NAME`, `SITE_URL`.
 Deploy with **JWT verification turned off** (the public form calls it).
+The "received" email repeats the applicant's details and documents for confirmation. Every email has a
+**Track my application** link to `/applicationstatus` (migration 007; applicants can also look up with
+reference number + ID number).
 
 ## Setting up
 1. **Database:** in Supabase open **SQL Editor → New query**, paste the contents of each file in

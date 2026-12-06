@@ -1,0 +1,196 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { Check, Circle, Search, X } from "lucide-react";
+import { Alert, Button, Field, Input, Spinner } from "@/components/ui";
+import { PublicHeader } from "@/components/layout/PublicHeader";
+import { supabase } from "@/lib/supabase";
+import type { ApplicationStatus as Status, InstitutionSettings, LearningMode } from "@/lib/types";
+import { APPLICATION_FORM_PATH, cn, formatDate, formatRand, friendlyError, MODE_LABELS } from "@/lib/utils";
+
+export const APPLICATION_STATUS_PATH = "/applicationstatus";
+
+interface Tracked {
+  reference_number: string;
+  first_names: string;
+  surname: string;
+  course: string | null;
+  learning_mode: LearningMode;
+  status: Status;
+  submitted_at: string;
+  reviewed_at: string | null;
+  registration_fee_due: number;
+  amount_paid: number;
+  student_number: string | null;
+  documents: string[];
+}
+
+const DOCS: [string, string][] = [
+  ["id-copy", "Certified copy of ID / passport"],
+  ["school-certificate", "School certificate / latest report"],
+  ["proof-of-residence", "Proof of residence"],
+  ["proof-of-payment", "Proof of payment"],
+];
+
+type StepState = "done" | "current" | "todo" | "failed";
+
+function Step({ state, title, children, last }: { state: StepState; title: string; children?: React.ReactNode; last?: boolean }) {
+  return (
+    <li className="relative flex gap-4 pb-6">
+      {!last && <span className={cn("absolute left-4 top-9 h-[calc(100%-2rem)] w-0.5", state === "done" ? "bg-brand-500" : "bg-slate-200")} />}
+      <span className={cn("relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2",
+        state === "done" && "border-brand-600 bg-brand-600 text-white",
+        state === "current" && "border-gold-500 bg-gold-100 text-gold-700",
+        state === "todo" && "border-slate-300 bg-white text-slate-300",
+        state === "failed" && "border-red-500 bg-red-500 text-white")}>
+        {state === "done" ? <Check className="h-4 w-4" /> : state === "failed" ? <X className="h-4 w-4" /> : <Circle className="h-3 w-3 fill-current" />}
+      </span>
+      <div className="pt-1">
+        <div className={cn("font-semibold", state === "todo" ? "text-slate-400" : "text-brand-900")}>{title}</div>
+        {children && <div className="mt-1 text-sm text-slate-600">{children}</div>}
+      </div>
+    </li>
+  );
+}
+
+function Progress({ app, settings }: { app: Tracked; settings: InstitutionSettings | null }) {
+  const fee = Number(app.registration_fee_due);
+  const owing = Math.max(0, fee - Number(app.amount_paid));
+  const s = app.status;
+  const reviewedOrLater = ["under_review", "approved", "rejected", "enrolled"].includes(s);
+  const decided = ["approved", "rejected", "enrolled"].includes(s);
+
+  return (
+    <div className="space-y-6">
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <p className="text-slate-600">Hello <strong className="text-brand-900">{app.first_names}</strong>, here is the progress of your application.</p>
+        <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+          <div><dt className="text-slate-500">Reference number</dt><dd className="font-mono text-lg font-bold text-brand-900">{app.reference_number}</dd></div>
+          <div><dt className="text-slate-500">Course</dt><dd className="font-medium text-slate-800">{app.course ?? "—"}</dd></div>
+          <div><dt className="text-slate-500">Learning mode</dt><dd className="text-slate-800">{MODE_LABELS[app.learning_mode]}</dd></div>
+          <div><dt className="text-slate-500">Applied on</dt><dd className="text-slate-800">{formatDate(app.submitted_at)}</dd></div>
+        </dl>
+      </div>
+
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 className="mb-5 font-semibold text-brand-900">Application progress</h2>
+        <ol>
+          <Step state="done" title="Application submitted">Received on {formatDate(app.submitted_at)}.</Step>
+          {fee > 0 && (
+            <Step state={owing === 0 ? "done" : "current"} title="Registration fee">
+              {owing === 0 ? <>Payment of {formatRand(fee)} confirmed by our office.</> : (
+                <>
+                  {formatRand(owing)} still to be confirmed (non-refundable).{" "}
+                  {app.documents.includes("proof-of-payment") ? "We have your proof of payment and will confirm it soon." : "Please pay and send us your proof of payment."}
+                  {settings?.account_number && (
+                    <span className="mt-1 block text-xs text-slate-500">
+                      {settings.bank_name} · {settings.account_name} · Acc {settings.account_number} · Branch {settings.branch_code} · Reference: your ID number
+                    </span>
+                  )}
+                </>
+              )}
+            </Step>
+          )}
+          <Step state={reviewedOrLater ? (s === "under_review" ? "current" : "done") : "todo"} title="Being reviewed">
+            {s === "submitted" ? "Our admissions team will review your application soon." : s === "under_review" ? "Our admissions team is reviewing your application now." : "Review completed."}
+          </Step>
+          <Step state={s === "rejected" ? "failed" : decided ? "done" : "todo"} title={s === "rejected" ? "Not successful" : "Decision"}>
+            {s === "rejected" ? "Unfortunately your application was not successful this time. You are welcome to contact us or apply again for a future intake."
+              : decided ? <>Congratulations, your application was <strong className="text-brand-700">approved</strong>{app.reviewed_at ? ` on ${formatDate(app.reviewed_at)}` : ""}.</>
+              : "You will be emailed as soon as a decision is made."}
+          </Step>
+          {s !== "rejected" && (
+            <Step last state={s === "enrolled" ? "done" : s === "approved" ? "current" : "todo"} title="Enrolled">
+              {s === "enrolled" ? <>Welcome! Your student number is <strong className="font-mono text-brand-900">{app.student_number}</strong>.</>
+                : s === "approved" ? "Our office will contact you with the next steps for enrolment." : null}
+            </Step>
+          )}
+        </ol>
+      </div>
+
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 className="mb-3 font-semibold text-brand-900">Documents we received</h2>
+        <ul className="space-y-2 text-sm">
+          {DOCS.filter(([k]) => k !== "proof-of-payment" || fee > 0 || app.documents.includes(k)).map(([k, label]) => {
+            const got = app.documents.includes(k);
+            return (
+              <li key={k} className="flex items-center gap-2">
+                {got ? <Check className="h-4 w-4 text-brand-600" /> : <X className="h-4 w-4 text-red-500" />}
+                <span className={got ? "text-slate-700" : "text-red-600"}>{label}{!got && " — not received, please send it to our office"}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      {(settings?.contact_phone || settings?.contact_email) && (
+        <p className="text-center text-sm text-slate-500">
+          Questions? Contact us{settings.contact_phone && <> on <strong>{settings.contact_phone}</strong></>}{settings.contact_email && <> or <strong>{settings.contact_email}</strong></>} and quote {app.reference_number}.
+        </p>
+      )}
+    </div>
+  );
+}
+
+export default function ApplicationStatus() {
+  const [params] = useSearchParams();
+  const token = params.get("t");
+  const state = useLocation().state as { reference?: string; idNumber?: string } | null;
+  const [reference, setReference] = useState(state?.reference ?? params.get("ref") ?? "");
+  const [idNumber, setIdNumber] = useState(state?.idNumber ?? "");
+  const [app, setApp] = useState<Tracked | null>(null);
+  const [settings, setSettings] = useState<InstitutionSettings | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function lookUp(args: { p_token?: string; p_reference?: string; p_id_number?: string }) {
+    setBusy(true);
+    setError("");
+    const { data, error } = await supabase.rpc("track_application", args);
+    setBusy(false);
+    if (error) return setError(friendlyError(error));
+    if (!data) return setError(args.p_token
+      ? "This tracking link is not valid any more. Please enter your reference number and ID number below."
+      : "We could not find an application with that reference number and ID number. Please check both and try again.");
+    setApp(data as Tracked);
+  }
+
+  useEffect(() => {
+    supabase.from("institution_settings").select("*").maybeSingle().then(({ data }) => setSettings((data as InstitutionSettings | null) ?? null));
+    if (token && /^[0-9a-f-]{36}$/i.test(token)) lookUp({ p_token: token });
+    else if (state?.reference && state?.idNumber) lookUp({ p_reference: state.reference, p_id_number: state.idNumber });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    lookUp({ p_reference: reference.trim(), p_id_number: idNumber.trim() });
+  }
+
+  return (
+    <div className="min-h-screen bg-brand-50">
+      <PublicHeader subtitle="Application status" />
+      <main className="mx-auto max-w-3xl px-4 py-8 sm:px-5">
+        {app ? (
+          <>
+            <Progress app={app} settings={settings} />
+            <div className="mt-6 text-center">
+              <Button variant="outline" onClick={() => lookUp(token ? { p_token: token } : { p_reference: app.reference_number, p_id_number: idNumber })} loading={busy}>Refresh</Button>
+            </div>
+          </>
+        ) : busy && !error ? <Spinner /> : (
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h1 className="text-xl font-bold text-brand-900">Check your application status</h1>
+            <p className="mt-1 text-sm text-slate-600">Enter the reference number from your confirmation email (for example APP2026-0001) and your ID or passport number.</p>
+            <form onSubmit={submit} className="mt-5 grid gap-4 sm:grid-cols-2">
+              <Field label="Reference number" required><Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="APP2026-0001" required /></Field>
+              <Field label="ID / passport number" required><Input value={idNumber} onChange={(e) => setIdNumber(e.target.value)} required /></Field>
+              {error && <div className="sm:col-span-2"><Alert>{error}</Alert></div>}
+              <div className="sm:col-span-2"><Button type="submit" variant="gold" loading={busy}><Search className="h-4 w-4" /> Check status</Button></div>
+            </form>
+            <p className="mt-6 text-sm text-slate-500">Haven't applied yet? <Link to={APPLICATION_FORM_PATH} className="font-medium text-brand-700 hover:underline">Apply online</Link></p>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
