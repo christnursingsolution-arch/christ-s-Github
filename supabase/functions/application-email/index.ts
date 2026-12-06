@@ -115,7 +115,7 @@ Deno.serve(async (req) => {
 
     const [{ data: settings }, { data: qual }, { data: student }, { data: paid }, { data: files }] = await Promise.all([
       db.from("institution_settings").select("*").maybeSingle(),
-      app.qualification_id ? db.from("qualifications").select("title").eq("id", app.qualification_id).maybeSingle() : Promise.resolve({ data: null }),
+      app.qualification_id ? db.from("qualifications").select("*").eq("id", app.qualification_id).maybeSingle() : Promise.resolve({ data: null }),
       app.student_id ? db.from("students").select("student_number, group_id").eq("id", app.student_id).maybeSingle() : Promise.resolve({ data: null }),
       db.from("payments").select("amount").eq("application_id", app.id).eq("category", "registration_fee"),
       db.storage.from("application-files").list(app.id),
@@ -154,7 +154,9 @@ Deno.serve(async (req) => {
           <p style="margin-top:24px"><strong>Please check the details you sent us.</strong> If anything is wrong, contact our office and quote your reference number.</p>
           ${detailsTable([
             ["Course", [["Course applied for", qual?.title], ["Learning mode", MODES[app.learning_mode] ?? app.learning_mode],
-              ["Registration fee", Number(app.registration_fee_due) > 0 ? `${rand(app.registration_fee_due)} (non-refundable)` : null]]],
+              ["Registration fee", Number(app.registration_fee_due) > 0 ? `${rand(app.registration_fee_due)} (non-refundable)` : null],
+              ["Full tuition fee", Number(qual?.course_fee) > 0 ? rand(qual.course_fee) : null],
+              ["Monthly fee option", Number(qual?.monthly_fee) > 0 ? `${rand(qual.monthly_fee)} per month${qual.monthly_payments ? ` for ${qual.monthly_payments} months` : ""}` : null]]],
             ["Personal details", [["Full names", app.first_names], ["Surname", app.surname], ["ID / passport number", maskId(app.id_number)],
               ["Date of birth", app.date_of_birth], ["Gender", app.gender], ["Nationality", app.nationality], ["Home language", app.home_language]]],
             ["Contact details", [["Cellphone", app.phone], ["Alternative number", app.alternative_phone], ["Email", app.email],

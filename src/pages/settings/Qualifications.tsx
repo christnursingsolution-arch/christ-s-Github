@@ -8,7 +8,7 @@ import type { Qualification } from "@/lib/types";
 import { formatRand, friendlyError } from "@/lib/utils";
 
 const TEXT = ["title", "saqa_id", "qcto_code"] as const;
-const NUM = ["registration_fee", "course_fee", "nqf_level", "credits", "notional_hours", "knowledge_hours", "practical_hours", "work_experience_hours"] as const;
+const NUM = ["registration_fee", "course_fee", "monthly_fee", "monthly_payments", "nqf_level", "credits", "notional_hours", "knowledge_hours", "practical_hours", "work_experience_hours"] as const;
 type Values = Record<(typeof TEXT)[number] | (typeof NUM)[number], string>;
 const EMPTY = Object.fromEntries([...TEXT, ...NUM].map((k) => [k, ""])) as Values;
 
@@ -37,6 +37,7 @@ export default function Qualifications() {
     NUM.forEach((k) => (payload[k] = values[k] === "" ? null : Number(values[k])));
     payload.registration_fee = Number(values.registration_fee || 0);
     payload.course_fee = Number(values.course_fee || 0);
+    payload.monthly_fee = Number(values.monthly_fee || 0);
     const { error } = editing === "new"
       ? await supabase.from("qualifications").insert(payload as never)
       : await supabase.from("qualifications").update(payload as never).eq("id", (editing as Qualification).id);
@@ -59,10 +60,21 @@ export default function Qualifications() {
             <Field label="Registration fee (R)" hint="Paid WITH the application (non-refundable). Applicants must upload proof of payment. 0 = no fee.">
               <Input type="number" min={0} step="0.01" value={values.registration_fee} onChange={set("registration_fee")} />
             </Field>
-            <Field label="Course fee (R)" hint="The full tuition fee for the course. Shown to applicants for information.">
+            <Field label="Full tuition fee (R)" hint="The full price of the course if paid in full.">
               <Input type="number" min={0} step="0.01" value={values.course_fee} onChange={set("course_fee")} />
             </Field>
-            <div className="hidden lg:block" />
+            <Field label="Monthly fee (R)" hint="If students may pay per month. 0 = no monthly option.">
+              <Input type="number" min={0} step="0.01" value={values.monthly_fee} onChange={set("monthly_fee")} />
+            </Field>
+            <Field label="Number of monthly payments" hint="How many months, e.g. 12.">
+              <Input type="number" min={1} max={60} value={values.monthly_payments} onChange={set("monthly_payments")} />
+            </Field>
+            {Number(values.monthly_fee) > 0 && Number(values.monthly_payments) > 0 && (
+              <div className="text-sm text-slate-600 sm:col-span-2 lg:col-span-3">
+                Monthly option total: {formatRand(Number(values.monthly_fee) * Number(values.monthly_payments))}
+                {Number(values.course_fee) > 0 && ` (full tuition fee: ${formatRand(Number(values.course_fee))})`}
+              </div>
+            )}
             <Field label="SAQA ID"><Input value={values.saqa_id} onChange={set("saqa_id")} /></Field>
             <Field label="QCTO curriculum code"><Input value={values.qcto_code} onChange={set("qcto_code")} /></Field>
             <Field label="NQF level"><Input type="number" min={1} max={10} value={values.nqf_level} onChange={set("nqf_level")} /></Field>
@@ -87,7 +99,7 @@ export default function Qualifications() {
         <Alert tone="gold">Your banking details are not captured yet, so applicants can't see where to pay. Add them under the <strong>Institution &amp; banking</strong> tab.</Alert>
       )}
       <Card>
-        <CardHeader title="Courses & fees" description="The courses you offer, with their registration fee and course fee. Click Edit to set the fees."
+        <CardHeader title="Courses & fees" description="The courses you offer, with their registration fee, full tuition fee and monthly fee. Click Edit to set the fees."
           action={!editing && <Button size="sm" variant="gold" onClick={() => open("new")}><Plus className="h-4 w-4" /> Add</Button>} />
         {quals.isLoading ? <Spinner /> : (
           <ul className="divide-y divide-slate-100">
@@ -97,7 +109,8 @@ export default function Qualifications() {
                   <div className="font-medium text-slate-800">{q.title}</div>
                   <div className="mt-1 flex flex-wrap gap-1.5 text-xs">
                     <Badge tone={Number(q.registration_fee) > 0 ? "gold" : "red"}>Registration fee {Number(q.registration_fee) > 0 ? formatRand(q.registration_fee) : "not set"}</Badge>
-                    <Badge tone={Number(q.course_fee) > 0 ? "gold" : "slate"}>Course fee {Number(q.course_fee) > 0 ? formatRand(q.course_fee) : "not set"}</Badge>
+                    <Badge tone={Number(q.course_fee) > 0 ? "gold" : "slate"}>Full tuition {Number(q.course_fee) > 0 ? formatRand(q.course_fee) : "not set"}</Badge>
+                    {Number(q.monthly_fee) > 0 && <Badge tone="gold">Monthly {formatRand(q.monthly_fee)}{q.monthly_payments ? ` × ${q.monthly_payments}` : ""}</Badge>}
                     {q.qcto_code && <Badge tone="green">QCTO {q.qcto_code}</Badge>}
                     {q.saqa_id && <Badge>SAQA {q.saqa_id}</Badge>}
                     {q.nqf_level && <Badge>NQF {q.nqf_level}</Badge>}

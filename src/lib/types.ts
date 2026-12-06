@@ -25,6 +25,8 @@ export interface Qualification {
   work_experience_hours: number | null;
   registration_fee: number;
   course_fee: number;
+  monthly_fee: number;
+  monthly_payments: number | null;
   is_active: boolean;
 }
 

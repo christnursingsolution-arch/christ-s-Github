@@ -208,8 +208,12 @@ export default function Apply() {
                   ) : (
                     <>There is no registration fee for this programme.</>
                   )}
-                  {Number(selected.course_fee) > 0 && (
-                    <div className="mt-1">Course fee: <strong className="text-brand-900">{formatRand(selected.course_fee)}</strong> <span className="text-slate-600">(our office will explain payment options once you are accepted)</span>.</div>
+                  {(Number(selected.course_fee) > 0 || Number(selected.monthly_fee) > 0) && (
+                    <div className="mt-2 border-t border-gold-300 pt-2">
+                      <div className="font-medium text-brand-900">Course fees (paid after you are accepted)</div>
+                      {Number(selected.course_fee) > 0 && <div>Full tuition fee: <strong className="text-brand-900">{formatRand(selected.course_fee)}</strong></div>}
+                      {Number(selected.monthly_fee) > 0 && <div>Or monthly: <strong className="text-brand-900">{formatRand(selected.monthly_fee)}</strong> per month{selected.monthly_payments ? ` for ${selected.monthly_payments} months` : ""}</div>}
+                    </div>
                   )}
                 </div>
               )}
