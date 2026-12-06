@@ -5,7 +5,7 @@ import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, Selec
 import { useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
 import type { FeePlanType, FeeScheduleRow, InstalmentStatus, Student, StudentFeePlan } from "@/lib/types";
-import { formatDate, formatRand, friendlyError } from "@/lib/utils";
+import { cn, formatDate, formatRand, friendlyError } from "@/lib/utils";
 
 export const INSTALMENT_STATUS: Record<InstalmentStatus, { label: string; tone: BadgeTone }> = {
   paid: { label: "Paid", tone: "green" },
@@ -146,14 +146,21 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {rows.map((r) => (
-                  <tr key={r.instalment} className={r.status === "overdue" ? "bg-red-50/50" : undefined}>
+                  <tr key={r.instalment} className={r.status === "overdue" ? "bg-red-50" : undefined}>
                     <td className="px-4 py-2 text-slate-500">{r.instalment}</td>
                     <td className="whitespace-nowrap px-4 py-2">{formatDate(r.window_opens)} – {formatDate(r.due_date)}</td>
                     <td className="whitespace-nowrap px-4 py-2 text-right">{formatRand(r.amount)}</td>
                     <td className="whitespace-nowrap px-4 py-2 text-right">{Number(r.penalty) > 0 ? <span className="font-medium text-red-700">{formatRand(r.penalty)}</span> : <span className="text-slate-300">—</span>}</td>
                     <td className="whitespace-nowrap px-4 py-2 text-right">{formatRand(r.paid)}</td>
-                    <td className="whitespace-nowrap px-4 py-2 text-right font-medium">{formatRand(r.balance)}</td>
-                    <td className="whitespace-nowrap px-4 py-2"><Badge tone={INSTALMENT_STATUS[r.status].tone}>{INSTALMENT_STATUS[r.status].label}</Badge></td>
+                    <td className={cn("whitespace-nowrap px-4 py-2 text-right font-semibold", r.status === "overdue" ? "text-red-700" : r.status === "open" && Number(r.paid) > 0 ? "text-gold-700" : "")}>
+                      {formatRand(r.balance)}
+                      {r.status === "overdue" && Number(r.paid) > 0 && <div className="text-xs font-normal text-red-600">only {formatRand(r.paid)} paid</div>}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-2">
+                      {r.status === "open" && Number(r.paid) > 0
+                        ? <Badge tone="gold">Partly paid – rest due {formatDate(r.due_date)}</Badge>
+                        : <Badge tone={INSTALMENT_STATUS[r.status].tone}>{INSTALMENT_STATUS[r.status].label}</Badge>}
+                    </td>
                   </tr>
                 ))}
               </tbody>
