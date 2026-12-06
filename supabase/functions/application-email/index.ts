@@ -472,7 +472,7 @@ async function handlePayfastItn(req: Request) {
   const { data: pay, error: payErr } = await db.from("payments").insert({
     application_id: rec.application_id, student_id: studentId, category: rec.kind, amount: Number(data.amount_gross),
     payment_date: saToday(), method: "payfast", reference: data.pf_payment_id || null,
-    notes: `Paid online with PayFast${data.amount_fee ? ` (PayFast fee R${Math.abs(Number(data.amount_fee)).toFixed(2)})` : ""}`, recorded_by: null,
+    notes: `${cfg.live ? "" : "TEST ONLY – PayFast sandbox, no real money. "}Paid online with PayFast${data.amount_fee ? ` (PayFast fee R${Math.abs(Number(data.amount_fee)).toFixed(2)})` : ""}`, recorded_by: null,
   }).select("id").single();
   if (payErr) return fail(`Payment could not be recorded: ${payErr.message}`);
   await db.from("payfast_payments").update({
