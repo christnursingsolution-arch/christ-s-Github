@@ -182,6 +182,9 @@ export interface InstitutionSettings {
   late_penalty_percent: number;
   payment_reminders_enabled: boolean;
   accreditation_body: string;
+  company_registration_number?: string | null;
+  uif_reference_number?: string | null;
+  paye_reference_number?: string | null;
   accreditation_type: string | null;
   accreditation_start_date: string | null;
   accreditation_expiry_date: string | null;

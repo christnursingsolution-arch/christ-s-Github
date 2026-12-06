@@ -101,6 +101,9 @@ export default function PayslipPrint() {
               <div className="text-lg font-bold text-brand-900">{(st?.institution_name || "Christ Nursing Solution Academy").toUpperCase()}</div>
               {st?.physical_address && <div className="text-slate-600">{st.physical_address}</div>}
               <div className="text-slate-600">{[st?.contact_phone, st?.contact_email].filter(Boolean).join(" · ")}</div>
+              <div className="text-xs text-slate-600">
+                {[st?.company_registration_number && `Company reg. no. ${st.company_registration_number}`, st?.uif_reference_number && `UIF ref. ${st.uif_reference_number}`, st?.paye_reference_number && `PAYE ref. ${st.paye_reference_number}`].filter(Boolean).join(" · ")}
+              </div>
             </div>
           </div>
           <div className="text-right">

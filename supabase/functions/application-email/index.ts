@@ -441,6 +441,7 @@ Deno.serve(async (req) => {
       const head = (t: string) => `<tr style="background:#14532d;color:#fff;text-align:left"><th style="padding:6px 8px">${t}</th><th style="padding:6px 8px;text-align:right">Amount</th></tr>`;
       const html = layout(institution, logoUrl, `<p>Dear ${esc(String(sn.name ?? "").split(" ")[0] || "colleague")},</p>
         <p>${p.paid ? `Your pay for <strong>${esc(month)}</strong> was paid on <strong>${esc(fmtDate(p.payment_date))}</strong>.` : `Here is your payslip for <strong>${esc(month)}</strong>.`} Your payslip is below.</p>
+        <p style="margin:0 0 8px;font-size:13px;color:#475569">${esc(institution)}${[settings?.company_registration_number && `Company reg. no. ${settings.company_registration_number}`, settings?.uif_reference_number && `UIF ref. ${settings.uif_reference_number}`, settings?.paye_reference_number && `PAYE ref. ${settings.paye_reference_number}`].filter(Boolean).map((x) => ` · ${esc(x as string)}`).join("")}</p>
         <p style="margin:0"><strong>Payslip ${esc(p.payslip_number)}</strong> · ${esc(fmtDate(p.period_start))} – ${esc(fmtDate(p.period_end))}${p.pay_type === "hourly" ? ` · ${Number(p.hours)} hours at ${rand(p.rate)} per hour` : ""}</p>
         <table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:12px">${head("Earnings")}${earnings.map(row).join("")}
           <tr><td style="padding:5px 8px;font-weight:bold">Gross pay</td><td style="padding:5px 8px;text-align:right;font-weight:bold">${rand(p.gross_pay)}</td></tr></table>

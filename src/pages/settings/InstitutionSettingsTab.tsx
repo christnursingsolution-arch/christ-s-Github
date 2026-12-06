@@ -6,7 +6,7 @@ import { supabase } from "@/lib/supabase";
 import type { InstitutionSettings } from "@/lib/types";
 import { friendlyError } from "@/lib/utils";
 
-const TEXT_FIELDS = ["institution_name", "contact_phone", "contact_email", "bank_name", "account_name", "account_number", "branch_code", "account_type", "payment_instructions", "physical_address", "accreditation_number"] as const;
+const TEXT_FIELDS = ["institution_name", "contact_phone", "contact_email", "bank_name", "account_name", "account_number", "branch_code", "account_type", "payment_instructions", "physical_address", "accreditation_number", "company_registration_number", "uif_reference_number", "paye_reference_number"] as const;
 type Values = Record<(typeof TEXT_FIELDS)[number], string> & { require_fee_before_enrolment: boolean; minimum_attendance_percent: string; payment_window_start_day: string; payment_due_day: string; late_penalty_percent: string; payment_reminders_enabled: boolean; default_pass_mark_percent: string };
 
 export default function InstitutionSettingsTab() {
@@ -51,7 +51,8 @@ export default function InstitutionSettingsTab() {
     };
     // Only once migration 014 (assessments) has been run.
     if (hasPassMark) payload.default_pass_mark_percent = Math.min(100, Math.max(0, Number(values!.default_pass_mark_percent || 50)));
-    TEXT_FIELDS.forEach((k) => (payload[k] = values![k].trim() || null));
+    // Only fields that exist in the database (newer ones need their migration first).
+    TEXT_FIELDS.forEach((k) => { if (settings.data && k in settings.data) payload[k] = values![k].trim() || null; });
     payload.institution_name = values!.institution_name.trim() || "Christ Nursing Solution";
     const { error } = await supabase.from("institution_settings").update(payload).eq("id", true);
     setSaving(false);
@@ -70,6 +71,13 @@ export default function InstitutionSettingsTab() {
           <Field label="Office email"><Input type="email" value={values.contact_email} onChange={set("contact_email")} /></Field>
           <Field label="Physical address" className="sm:col-span-2" hint="Printed on invoices."><Input value={values.physical_address} onChange={set("physical_address")} /></Field>
           <Field label="Accreditation / registration number" hint="Printed on invoices (optional)."><Input value={values.accreditation_number} onChange={set("accreditation_number")} /></Field>
+          {settings.data && "uif_reference_number" in settings.data && (
+            <>
+              <Field label="Company registration number" hint="Printed on payslips."><Input value={values.company_registration_number} onChange={set("company_registration_number")} placeholder="e.g. 2019/069752/07" /></Field>
+              <Field label="UIF reference number" hint="Your employer UIF number – printed on payslips."><Input value={values.uif_reference_number} onChange={set("uif_reference_number")} /></Field>
+              <Field label="PAYE reference number" hint="Optional – printed on payslips if filled in."><Input value={values.paye_reference_number} onChange={set("paye_reference_number")} placeholder="e.g. 7xxxxxxxxx" /></Field>
+            </>
+          )}
         </div>
       </Card>
       <Card>
