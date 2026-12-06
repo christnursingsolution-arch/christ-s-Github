@@ -9,6 +9,7 @@ import { supabase } from "@/lib/supabase";
 import type { EmploymentType, Profile, StaffMember } from "@/lib/types";
 import { formatDate, friendlyError, MODULE_TYPE_LABELS } from "@/lib/utils";
 import { ComplianceStatusBadge, openComplianceFile, uploadComplianceFile } from "@/pages/qcto/Compliance";
+import { StaffPayPanel, WorkRegisterCard } from "./StaffPayPanel";
 import { documentStatus, EMPLOYMENT_LABELS, registrations, STAFF_DOC_CATEGORIES, STAFF_ROLE_LABELS, useStaff, useStaffDocuments } from "./staffShared";
 
 // ---------------------------------------------------------------------
@@ -37,6 +38,13 @@ function StaffForm({ current, onDone }: { current: StaffMember | null; onDone: (
     emergency_contact: current?.emergency_contact ?? "", notes: current?.notes ?? "",
   });
   const [roles, setRoles] = useState<string[]>(current?.staff_roles ?? ["facilitator"]);
+  const [newRole, setNewRole] = useState("");
+  const knownRoles = [...new Set([...Object.keys(STAFF_ROLE_LABELS), ...(staff.data ?? []).flatMap((s) => s.staff_roles), ...roles])];
+  function addRole() {
+    const r = newRole.trim();
+    if (r && !roles.includes(r)) setRoles((x) => [...x, r]);
+    setNewRole("");
+  }
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -99,12 +107,17 @@ function StaffForm({ current, onDone }: { current: StaffMember | null; onDone: (
           <div className="sm:col-span-2 lg:col-span-3">
             <div className="mb-2 text-sm font-medium text-slate-700">Roles</div>
             <div className="flex flex-wrap gap-4">
-              {Object.entries(STAFF_ROLE_LABELS).map(([v, l]) => (
+              {knownRoles.map((v) => (
                 <label key={v} className="flex items-center gap-2 text-sm text-slate-700">
                   <input type="checkbox" className="h-4 w-4 accent-brand-700" checked={roles.includes(v)}
-                    onChange={(e) => setRoles((r) => (e.target.checked ? [...r, v] : r.filter((x) => x !== v)))} /> {l}
+                    onChange={(e) => setRoles((r) => (e.target.checked ? [...r, v] : r.filter((x) => x !== v)))} /> {STAFF_ROLE_LABELS[v] ?? v}
                 </label>
               ))}
+            </div>
+            <div className="mt-3 flex max-w-sm gap-2">
+              <Input className="h-9" placeholder="Add another role, e.g. Receptionist" value={newRole} onChange={(e) => setNewRole(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addRole(); } }} />
+              <Button type="button" size="sm" variant="outline" onClick={addRole}><Plus className="h-4 w-4" /> Add</Button>
             </div>
           </div>
           <label className="flex items-center gap-2 text-sm text-slate-700">
@@ -368,7 +381,7 @@ export default function StaffProfile() {
           <Card>
             <CardHeader title="Details" />
             <div className="grid gap-4 p-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
-              <Info label="Roles"><div className="flex flex-wrap gap-1">{s.staff_roles.map((r) => <Badge key={r} tone="green">{STAFF_ROLE_LABELS[r] ?? r}</Badge>)}</div></Info>
+              <Info label="Roles"><div className="flex flex-wrap gap-1">{s.staff_roles.map((r) => <Badge key={r} tone={STAFF_ROLE_LABELS[r] ? "green" : "slate"}>{STAFF_ROLE_LABELS[r] ?? r}</Badge>)}</div></Info>
               <Info label="Phone">{s.phone}</Info>
               <Info label="Email">{s.email}</Info>
               <Info label="ID / passport">{s.id_number}</Info>
@@ -396,6 +409,8 @@ export default function StaffProfile() {
             )}
           </Card>
           <DocumentsCard staff={s} warnDays={warn} />
+          <WorkRegisterCard staff={s} />
+          {hasRole("super_admin") && <StaffPayPanel staff={s} />}
           {s.user_id && <TeachingLoad userId={s.user_id} />}
         </>
       )}

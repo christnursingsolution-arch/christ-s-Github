@@ -28,8 +28,17 @@ export const EMAIL_FUNCTION = (import.meta.env.VITE_EMAIL_FUNCTION as string | u
  */
 /** Result of asking the email function to send, in plain words for the office. */
 export async function sendApplicantEmail(applicationId: string, force = false): Promise<{ ok: boolean; message: string }> {
+  return invokeEmailFunction({ application_id: applicationId, force });
+}
+
+/** Email a payslip to the staff member (Super Administrators only). */
+export function sendPayslipEmail(payslipId: string) {
+  return invokeEmailFunction({ run: "payslip", payslip_id: payslipId });
+}
+
+async function invokeEmailFunction(body: Record<string, unknown>): Promise<{ ok: boolean; message: string }> {
   try {
-    const { data, error } = await supabase.functions.invoke(EMAIL_FUNCTION, { body: { application_id: applicationId, force } });
+    const { data, error } = await supabase.functions.invoke(EMAIL_FUNCTION, { body });
     if (error) {
       let detail = error.message;
       const ctx = (error as { context?: Response }).context;

@@ -443,3 +443,54 @@ export interface StaffDocument {
   notes: string | null;
   uploaded_at: string;
 }
+
+export type StaffDayStatus = "worked" | "absent" | "leave" | "sick";
+
+export interface StaffTimesheet {
+  id: string;
+  staff_id: string;
+  work_date: string;
+  status: StaffDayStatus;
+  start_time: string | null;
+  end_time: string | null;
+  break_minutes: number;
+  hours: number;
+  work_done: string | null;
+}
+
+export interface StaffPay {
+  staff_id: string;
+  pay_type: "hourly" | "monthly";
+  hourly_rate: number | null;
+  monthly_salary: number | null;
+  tax_number: string | null;
+  bank_name: string | null;
+  account_holder: string | null;
+  account_number: string | null;
+  branch_code: string | null;
+  deduct_uif: boolean;
+}
+
+export interface PayslipLine { kind: "earning" | "deduction"; description: string; amount: number }
+
+export interface Payslip {
+  id: string;
+  payslip_number: string;
+  staff_id: string | null;
+  staff_snapshot: Record<string, string | null>;
+  period_start: string;
+  period_end: string;
+  pay_type: "hourly" | "monthly";
+  hours: number;
+  rate: number;
+  lines: PayslipLine[];
+  gross_pay: number;
+  total_deductions: number;
+  net_pay: number;
+  payment_date: string | null;
+  paid: boolean;
+  emailed_at: string | null;
+  emailed_to: string | null;
+  notes: string | null;
+  created_at: string;
+}

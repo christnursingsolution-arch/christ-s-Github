@@ -409,6 +409,57 @@ Deno.serve(async (req) => {
     const logoUrl = siteUrl ? `${siteUrl}/logo.png` : null;
 
     // ------------------------------------------------------------------
+    // Payslip email (Super Administrators only)
+    // ------------------------------------------------------------------
+    if (run === "payslip") {
+      const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+      const { data: who } = token ? await db.auth.getUser(token).catch(() => ({ data: { user: null } })) : { data: { user: null } };
+      const { data: roles } = who?.user ? await db.from("user_roles").select("role").eq("user_id", who.user.id) : { data: [] };
+      if (!(roles ?? []).some((r: { role: string }) => r.role === "super_admin")) return json({ error: "Only a Super Administrator can email payslips." }, 403);
+      const payslipId = (input as { payslip_id?: unknown }).payslip_id;
+      if (typeof payslipId !== "string" || !/^[0-9a-f-]{36}$/i.test(payslipId)) return json({ error: "payslip_id is required" }, 400);
+
+      const [{ data: p, error: pErr }, { data: settings }] = await Promise.all([
+        db.from("payslips").select("*").eq("id", payslipId).maybeSingle(),
+        db.from("institution_settings").select("*").maybeSingle(),
+      ]);
+      if (pErr) throw pErr;
+      if (!p) return json({ error: "Payslip not found" }, 404);
+      let to: string | null = p.staff_snapshot?.email ?? null;
+      if (p.staff_id) {
+        const { data: m } = await db.from("staff_members").select("email").eq("id", p.staff_id).maybeSingle();
+        to = m?.email || to;
+      }
+      if (!to) return json({ skipped: "This staff member has no email address. Add it on their staff file." });
+
+      const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
+      const sn = p.staff_snapshot ?? {};
+      const month = new Date(p.period_start + "T00:00:00Z").toLocaleDateString("en-ZA", { month: "long", year: "numeric", timeZone: "UTC" });
+      const row = (l: { description: string; amount: number }) => `<tr><td style="padding:5px 8px;border-bottom:1px solid #e5e7eb">${esc(l.description)}</td><td style="padding:5px 8px;border-bottom:1px solid #e5e7eb;text-align:right;white-space:nowrap">${rand(l.amount)}</td></tr>`;
+      const earnings = (p.lines ?? []).filter((l: any) => l.kind === "earning");
+      const deductions = (p.lines ?? []).filter((l: any) => l.kind === "deduction");
+      const head = (t: string) => `<tr style="background:#14532d;color:#fff;text-align:left"><th style="padding:6px 8px">${t}</th><th style="padding:6px 8px;text-align:right">Amount</th></tr>`;
+      const html = layout(institution, logoUrl, `<p>Dear ${esc(String(sn.name ?? "").split(" ")[0] || "colleague")},</p>
+        <p>${p.paid ? `Your pay for <strong>${esc(month)}</strong> was paid on <strong>${esc(fmtDate(p.payment_date))}</strong>.` : `Here is your payslip for <strong>${esc(month)}</strong>.`} Your payslip is below.</p>
+        <p style="margin:0"><strong>Payslip ${esc(p.payslip_number)}</strong> · ${esc(fmtDate(p.period_start))} – ${esc(fmtDate(p.period_end))}${p.pay_type === "hourly" ? ` · ${Number(p.hours)} hours at ${rand(p.rate)} per hour` : ""}</p>
+        <table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:12px">${head("Earnings")}${earnings.map(row).join("")}
+          <tr><td style="padding:5px 8px;font-weight:bold">Gross pay</td><td style="padding:5px 8px;text-align:right;font-weight:bold">${rand(p.gross_pay)}</td></tr></table>
+        <table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:12px">${head("Deductions")}${deductions.length ? deductions.map(row).join("") : `<tr><td style="padding:5px 8px" colspan="2">None</td></tr>`}
+          <tr><td style="padding:5px 8px;font-weight:bold">Total deductions</td><td style="padding:5px 8px;text-align:right;font-weight:bold">${rand(p.total_deductions)}</td></tr></table>
+        ${box(`<strong>Net pay: ${rand(p.net_pay)}</strong>${sn.account_number ? `<br>Paid into: ${esc(sn.bank_name)} · ${esc(sn.account_number)}` : ""}`)}
+        ${p.notes ? `<p>${esc(p.notes)}</p>` : ""}
+        <p>Please keep this email for your records. If anything is wrong, contact the office.</p>`,
+        `${esc(institution)} · payslip ${esc(p.payslip_number)} · confidential`);
+      const subject = `Payslip ${month} – ${institution}`;
+      const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
+        { email: to, name: String(sn.name ?? "") }, settings?.contact_email ?? null, subject, html);
+      await db.from("email_log").insert({ application_id: null, student_id: null, email_type: "payslip", to_email: to, subject: `${subject} (${p.payslip_number})`, success: r.ok, error: r.error });
+      if (!r.ok) return json({ error: "Email could not be sent", detail: r.error }, 502);
+      await db.from("payslips").update({ emailed_at: new Date().toISOString(), emailed_to: to }).eq("id", p.id);
+      return json({ sent: to });
+    }
+
+    // ------------------------------------------------------------------
     // Daily reminders for signed onboarding documents
     // ------------------------------------------------------------------
     if (run === "reminders") {

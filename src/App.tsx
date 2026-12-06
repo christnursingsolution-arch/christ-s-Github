@@ -30,6 +30,8 @@ import AssessmentList from "@/pages/assessments/AssessmentList";
 import Marksheet from "@/pages/assessments/Marksheet";
 import StaffList from "@/pages/staff/StaffList";
 import StaffProfile from "@/pages/staff/StaffProfile";
+import StaffRegister from "@/pages/staff/StaffRegister";
+import PayslipPrint from "@/pages/staff/PayslipPrint";
 import { AwaitingAccess, SetupRequired } from "@/pages/StatusScreens";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } } });
@@ -69,6 +71,7 @@ export default function App() {
             {/* Links sent while SITE_URL had a page on the end, e.g. /admissions/applicationstatus */}
             <Route path="/admissions/applicationstatus" element={<ApplicationStatus />} />
             <Route path="/:page/applicationstatus" element={<ApplicationStatus />} />
+            <Route path="/payslips/:id" element={<Protected><PayslipPrint /></Protected>} />
             <Route path="/invoices/:id" element={<Protected><InvoicePrint /></Protected>} />
             <Route element={<Protected><AppLayout /></Protected>}>
               <Route index element={<RequireRole roles={STAFF}><Dashboard /></RequireRole>} />
@@ -87,6 +90,7 @@ export default function App() {
               <Route path="assessments/new" element={<RequireRole roles={STAFF}><Marksheet /></RequireRole>} />
               <Route path="assessments/:id" element={<RequireRole roles={STAFF}><Marksheet /></RequireRole>} />
               <Route path="facilitators" element={<RequireRole roles={ADMIN}><StaffList /></RequireRole>} />
+              <Route path="facilitators/register" element={<RequireRole roles={ADMIN}><StaffRegister /></RequireRole>} />
               <Route path="facilitators/new" element={<RequireRole roles={ADMIN}><StaffProfile /></RequireRole>} />
               <Route path="facilitators/:id" element={<RequireRole roles={ADMIN}><StaffProfile /></RequireRole>} />
               <Route path="qcto" element={<RequireRole roles={ADMIN}><Compliance /></RequireRole>} />

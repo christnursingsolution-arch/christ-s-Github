@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, UserCheck } from "lucide-react";
+import { CalendarDays, Plus, UserCheck } from "lucide-react";
 import { Alert, Badge, Button, Card, EmptyState, Input, PageHeader, Select, Spinner } from "@/components/ui";
 import { useInstitutionSettings } from "@/hooks/useReferenceData";
 import { friendlyError } from "@/lib/utils";
@@ -24,12 +24,12 @@ export default function StaffList() {
   return (
     <div>
       <PageHeader title="Facilitator & Staff" description="Staff register with registrations, documents and teaching load – what QCTO checks for facilitators, assessors and moderators."
-        actions={<Link to="/facilitators/new"><Button variant="gold"><Plus className="h-4 w-4" /> Add staff member</Button></Link>} />
+        actions={<><Link to="/facilitators/register"><Button variant="outline"><CalendarDays className="h-4 w-4" /> Staff register</Button></Link><Link to="/facilitators/new"><Button variant="gold"><Plus className="h-4 w-4" /> Add staff member</Button></Link></>} />
       <div className="mb-6 flex flex-wrap gap-3">
         <Input className="w-full max-w-xs" placeholder="Search name, email or job title…" value={search} onChange={(e) => setSearch(e.target.value)} />
         <Select className="w-full max-w-[14rem]" value={role} onChange={(e) => setRole(e.target.value)}>
           <option value="">All roles</option>
-          {Object.entries(STAFF_ROLE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          {[...new Set([...Object.keys(STAFF_ROLE_LABELS), ...(staff.data ?? []).flatMap((s) => s.staff_roles)])].map((v) => <option key={v} value={v}>{STAFF_ROLE_LABELS[v] ?? v}</option>)}
         </Select>
         <Select className="w-full max-w-[12rem]" value={show} onChange={(e) => setShow(e.target.value as typeof show)}>
           <option value="active">Current staff</option>

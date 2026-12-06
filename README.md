@@ -48,7 +48,7 @@ React 19 + TypeScript + Vite · Tailwind CSS · Supabase (database, sign-in, fil
 | 3 | ✅ Academics & Attendance, ✅ Assessments · next: Facilitators & Staff, Timetables |
 | 4 | ✅ QCTO Compliance (accreditation & documents) · next: learner progress & PoE, staff registrations, Practical Training |
 | 5 | Financial Management |
-| 6 | Graduation, Inventory & Uniforms, Reports, Communication, Learner portal extras |
+| 6 | Graduation, Inventory & Uniforms, Reports, Communication, Learner portal extras, **Staff portal** (own login, messages with the office, upload their work) |
 
 ## Automatic application emails ✅
 Edge Function `supabase/functions/application-email` emails applicants when they apply and whenever their
@@ -109,6 +109,14 @@ All invoices are listed under Financial Management → Invoices; learners see th
 - **Publish results**: learners only see results once published, on their learner file.
 - **Internal moderation**: an administrator signs off with notes; a moderated mark sheet is locked for facilitators.
 - Facilitators only see and mark assessments for classes they teach. Results show on the learner file grouped by module. Print any mark sheet.
+
+## Facilitator & Staff ✅ (migrations 015 and 016)
+
+- **Staff register** (list): facilitators, assessors, moderators and office staff, with or without a CNS-IMS login; standard roles plus your own (e.g. Receptionist, Driver).
+- **Registrations**: professional (e.g. SANC), assessor and moderator numbers with expiry dates; **staff documents** (CV, ID, certificates, contract, police clearance …) with expiry dates. Expiries are included in the daily compliance email to the office.
+- **Teaching load** for staff with a login: classes, module allocations, registers taken, hours facilitated, assessments.
+- **Daily staff register**: worked / absent / leave / sick, time in and out, break, hours (calculated) and what they covered. "Fill from class registers" copies facilitators' times and topics from the attendance registers of that day. Monthly work register on each staff file.
+- **Pay & payslips** (Super Administrators only): rate per hour or monthly salary, tax number, bank details, UIF (1%, max R177.12). Create a monthly payslip from the register hours, add earnings (bonus, travel …) and deductions (PAYE, advances …), print / save as PDF, then **Mark as paid & email** – the staff member receives the payslip by email. Paid payslips can't be changed.
 
 ## Setting up
 1. **Database:** in Supabase open **SQL Editor → New query**, paste the contents of each file in

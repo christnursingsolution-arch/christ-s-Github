@@ -32,21 +32,24 @@ export const Button = forwardRef<
 ));
 Button.displayName = "Button";
 
+/** Full width unless the caller gives its own width (e.g. "w-32", "w-auto"). */
+const width = (className?: string) => (className && /(^|\s)w-/.test(className) ? "" : "w-full");
+
 const fieldBase =
-  "w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 disabled:bg-slate-50";
+  "rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 disabled:bg-slate-50";
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(({ className, ...props }, ref) => (
-  <input ref={ref} className={cn(fieldBase, "h-10", className)} {...props} />
+  <input ref={ref} className={cn(fieldBase, width(className), "h-10", className)} {...props} />
 ));
 Input.displayName = "Input";
 
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(({ className, ...props }, ref) => (
-  <select ref={ref} className={cn(fieldBase, "h-10", className)} {...props} />
+  <select ref={ref} className={cn(fieldBase, width(className), "h-10", className)} {...props} />
 ));
 Select.displayName = "Select";
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(({ className, ...props }, ref) => (
-  <textarea ref={ref} className={cn(fieldBase, "min-h-[88px] py-2", className)} {...props} />
+  <textarea ref={ref} className={cn(fieldBase, width(className), "min-h-[88px] py-2", className)} {...props} />
 ));
 Textarea.displayName = "Textarea";
 
