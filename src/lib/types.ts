@@ -511,3 +511,18 @@ export interface TimetableSlot {
   valid_to: string | null;
   notes: string | null;
 }
+
+export type TimetableEventKind = "event" | "assessment" | "practical" | "no_class";
+
+export interface TimetableEvent {
+  id: string;
+  group_id: string | null;
+  event_date: string;
+  start_time: string | null;
+  end_time: string | null;
+  title: string;
+  kind: TimetableEventKind;
+  venue: string | null;
+  facilitator_id: string | null;
+  notes: string | null;
+}

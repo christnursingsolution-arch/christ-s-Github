@@ -409,6 +409,102 @@ Deno.serve(async (req) => {
     const logoUrl = siteUrl ? `${siteUrl}/logo.png` : null;
 
     // ------------------------------------------------------------------
+    // Timetable email to a class's learners and / or facilitators (admins)
+    // ------------------------------------------------------------------
+    if (run === "timetable") {
+      if (!(await callerIsAdmin())) return json({ error: "Only administrators can send timetables." }, 403);
+      const t = input as { group_id?: unknown; period?: unknown; start?: unknown; to_learners?: unknown; to_facilitators?: unknown; message?: unknown };
+      const groupId = typeof t.group_id === "string" && /^[0-9a-f-]{36}$/i.test(t.group_id) ? t.group_id : null;
+      const period = t.period === "month" ? "month" : "week";
+      const startRaw = typeof t.start === "string" && /^\d{4}-\d{2}-\d{2}$/.test(t.start) ? t.start : null;
+      if (!groupId || !startRaw) return json({ error: "group_id and start are required" }, 400);
+      if (!t.to_learners && !t.to_facilitators) return json({ error: "Choose learners and / or facilitators." }, 400);
+      const message = typeof t.message === "string" ? t.message.trim().slice(0, 2000) : "";
+
+      // Period: Monday–Sunday of that week, or the 1st to the last day of that month.
+      const dow = (iso: string) => ((new Date(iso + "T00:00:00Z").getUTCDay() + 6) % 7) + 1;
+      const from = period === "week" ? addDays(startRaw, 1 - dow(startRaw)) : startRaw.slice(0, 8) + "01";
+      const to = period === "week" ? addDays(from, 6) : (() => { const d = new Date(from + "T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() + 1); d.setUTCDate(0); return d.toISOString().slice(0, 10); })();
+
+      const [{ data: group }, { data: settings }, { data: slots }, { data: events }, { data: gms }] = await Promise.all([
+        db.from("learner_groups").select("*").eq("id", groupId).maybeSingle(),
+        db.from("institution_settings").select("*").maybeSingle(),
+        db.from("timetable_slots").select("*").eq("group_id", groupId),
+        db.from("timetable_events").select("*").gte("event_date", from).lte("event_date", to),
+        db.from("group_modules").select("facilitator_id").eq("group_id", groupId),
+      ]);
+      if (!group) return json({ error: "Class not found" }, 404);
+      const evs = ((events ?? []) as any[]).filter((e) => !e.group_id || e.group_id === groupId);
+      const sl = (slots ?? []) as any[];
+      const modIds = [...new Set(sl.map((s) => s.module_id).filter(Boolean))];
+      const facIds = [...new Set([...sl.map((s) => s.facilitator_id), ...evs.map((e) => e.facilitator_id), group.facilitator_id, ...((gms ?? []) as any[]).map((g) => g.facilitator_id)].filter(Boolean))] as string[];
+      const [{ data: mods }, { data: profs }] = await Promise.all([
+        modIds.length ? db.from("modules").select("id, code, title").in("id", modIds) : Promise.resolve({ data: [] }),
+        facIds.length ? db.from("profiles").select("id, full_name, email").in("id", facIds) : Promise.resolve({ data: [] }),
+      ]);
+      const modMap = new Map(((mods ?? []) as any[]).map((m) => [m.id, m]));
+      const profMap = new Map(((profs ?? []) as any[]).map((p) => [p.id, p]));
+      const active = (s: any, iso: string) => (!s.valid_from || String(s.valid_from) <= iso) && (!s.valid_to || String(s.valid_to) >= iso);
+      const KIND: Record<string, string> = { event: "Event", assessment: "Assessment", practical: "Practical", no_class: "No class" };
+
+      // One row per item, date by date.
+      const td = "padding:5px 8px;border-bottom:1px solid #e5e7eb;vertical-align:top";
+      let rows = "";
+      let count = 0;
+      for (let d = from; d <= to; d = addDays(d, 1)) {
+        const dayEvents = evs.filter((e) => String(e.event_date).slice(0, 10) === d);
+        const noClass = dayEvents.some((e) => e.kind === "no_class");
+        const items: { time: string; what: string; who: string; venue: string; style?: string }[] = [];
+        if (!noClass) for (const s of sl.filter((s) => s.day_of_week === dow(d) && active(s, d))) {
+          const m = s.module_id ? modMap.get(s.module_id) : null;
+          items.push({ time: `${fmtTime(s.start_time)}–${fmtTime(s.end_time)}`, what: esc(m ? `${m.code ? m.code + " · " : ""}${m.title}` : "Class"), who: profMap.get(s.facilitator_id)?.full_name ?? "", venue: s.venue ?? "" });
+        }
+        for (const e of dayEvents) items.push({
+          time: e.start_time ? `${fmtTime(e.start_time)}${e.end_time ? "–" + fmtTime(e.end_time) : ""}` : "All day",
+          what: `<strong>${esc(KIND[e.kind] ?? "Event")}:</strong> ${esc(e.title)}${e.notes ? `<br><span style="color:#64748b">${esc(e.notes)}</span>` : ""}`,
+          who: profMap.get(e.facilitator_id)?.full_name ?? "", venue: e.venue ?? "", style: e.kind === "no_class" ? "background:#fef2f2" : "background:#fefce8",
+        });
+        if (!items.length) continue;
+        items.sort((a, b) => a.time.localeCompare(b.time));
+        count += items.length;
+        rows += items.map((it, i) => `<tr style="${it.style ?? ""}">${i === 0 ? `<td rowspan="${items.length}" style="${td};font-weight:bold;background:#f0fdf4">${esc(fmtDate(d))}</td>` : ""}<td style="${td};white-space:nowrap">${esc(it.time)}</td><td style="${td}">${it.what}</td><td style="${td}">${esc(it.who)}</td><td style="${td}">${esc(it.venue)}</td></tr>`).join("");
+      }
+      if (!count) return json({ skipped: "There is nothing on the timetable for this class in that period." });
+
+      const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
+      const label = period === "week" ? `week of ${fmtDate(from)}` : new Date(from + "T00:00:00Z").toLocaleDateString("en-ZA", { month: "long", year: "numeric", timeZone: "UTC" });
+      const table = `<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:12px"><tr style="background:${GREEN};color:#fff;text-align:left"><th style="padding:6px 8px">Date</th><th style="padding:6px 8px">Time</th><th style="padding:6px 8px">What</th><th style="padding:6px 8px">Facilitator</th><th style="padding:6px 8px">Venue</th></tr>${rows}</table>`;
+      const subject = `Timetable: ${group.name} – ${label}`;
+
+      const recipients: { email: string; name: string; student_id: string | null }[] = [];
+      if (t.to_learners) {
+        const { data: sts } = await db.from("students").select("id, first_name, last_name, email, status").eq("group_id", groupId).in("status", ["active", "pending"]);
+        for (const s of (sts ?? []) as any[]) if (s.email) recipients.push({ email: s.email, name: `${s.first_name ?? ""} ${s.last_name ?? ""}`.trim(), student_id: s.id });
+      }
+      if (t.to_facilitators) for (const id of facIds) { const p = profMap.get(id); if (p?.email) recipients.push({ email: p.email, name: p.full_name ?? "", student_id: null }); }
+      const seen = new Set<string>();
+      const list = recipients.filter((r) => { const k = r.email.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+      if (!list.length) return json({ skipped: "Nobody to send to – the learners / facilitators of this class have no email addresses." });
+
+      let sent = 0;
+      let failed = 0;
+      for (const r of list) {
+        const html = layout(institution, logoUrl, `<p>Dear ${esc(r.name.split(" ")[0] || (r.student_id ? "learner" : "colleague"))},</p>
+          <p>Here is the timetable for <strong>${esc(group.name)}</strong> for the <strong>${esc(label)}</strong> (${esc(fmtDate(from))} – ${esc(fmtDate(to))}).</p>
+          ${message ? box(esc(message).replace(/\n/g, "<br>")) : ""}
+          ${table}
+          <p>If anything changes we will let you know. Please contact the office if you have any questions.</p>
+          ${siteUrl ? button(`${siteUrl}/${r.student_id ? "my-file" : "timetables"}`, "Open CNS-IMS") : ""}`,
+          `${esc(institution)} · timetable`);
+        const res = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution }, { email: r.email, name: r.name }, settings?.contact_email ?? null, subject, html);
+        await db.from("email_log").insert({ application_id: null, student_id: r.student_id, email_type: "timetable", to_email: r.email, subject, success: res.ok, error: res.error });
+        if (res.ok) sent++; else failed++;
+      }
+      if (!sent) return json({ error: "No emails could be sent", detail: `${failed} failed` }, 502);
+      return json({ sent: `${sent} email${sent === 1 ? "" : "s"}`, failed, total: list.length });
+    }
+
+    // ------------------------------------------------------------------
     // Payslip email (Super Administrators only)
     // ------------------------------------------------------------------
     if (run === "payslip") {

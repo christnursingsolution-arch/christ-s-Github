@@ -118,13 +118,16 @@ All invoices are listed under Financial Management → Invoices; learners see th
 - **Daily staff register**: worked / absent / leave / sick, time in and out, break, hours (calculated) and what they covered. "Fill from class registers" copies facilitators' times and topics from the attendance registers of that day. Monthly work register on each staff file.
 - **Pay & payslips** (Super Administrators only): rate per hour or monthly salary, tax number, bank details, UIF (1%, max R177.12). Create a monthly payslip from the register hours, add earnings (bonus, travel …) and deductions (PAYE, advances …), print / save as PDF, then **Mark as paid & email** – the staff member receives the payslip by email. Paid payslips can't be changed.
 
-## Timetable Management ✅ (migration 018)
+## Timetable Management ✅ (migrations 018 and 019)
 
 - Weekly periods per class: day(s), start / end time, module, facilitator, venue, from / until dates (default: the class's start and end dates). Add the same period to several days at once.
 - **Clash check** in the database: the same class, facilitator or venue can't be booked at overlapping times on the same day (for overlapping date ranges).
 - View **by class, by facilitator or by venue**, for any week; periods not running that week are greyed out. Print.
 - **Take register** on today's periods opens the attendance register prefilled with class, module, times and venue.
-- Facilitators see their own timetable; learners see their class timetable on their learner file.
+- **Week or month** layout: the monthly calendar shows every class period and event; click a date to open that week.
+- **One-off events** (migration 019) for one class or all classes: event, assessment, practical, or **No class** (e.g. a public holiday), which crosses out the classes that day.
+- **Send timetable**: email a class's weekly or monthly timetable (with an optional message) to its learners and / or facilitators. Logged in the email log.
+- Facilitators see their own timetable; learners see their class timetable and upcoming events on their learner file.
 
 ## Setting up
 1. **Database:** in Supabase open **SQL Editor → New query**, paste the contents of each file in

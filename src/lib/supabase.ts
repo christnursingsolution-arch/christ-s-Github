@@ -36,6 +36,11 @@ export function sendPayslipEmail(payslipId: string) {
   return invokeEmailFunction({ run: "payslip", payslip_id: payslipId });
 }
 
+/** Email a class's weekly or monthly timetable to its learners and / or facilitators (admins). */
+export async function sendTimetableEmail(body: { group_id: string; period: "week" | "month"; start: string; to_learners: boolean; to_facilitators: boolean; message: string }) {
+  return invokeEmailFunction({ run: "timetable", ...body });
+}
+
 async function invokeEmailFunction(body: Record<string, unknown>): Promise<{ ok: boolean; message: string }> {
   try {
     const { data, error } = await supabase.functions.invoke(EMAIL_FUNCTION, { body });
@@ -53,7 +58,7 @@ async function invokeEmailFunction(body: Record<string, unknown>): Promise<{ ok:
       return { ok: false, message: detail };
     }
     const d = (data ?? {}) as { sent?: string; skipped?: string; error?: string; detail?: string };
-    if (d.sent) return { ok: true, message: "Email sent." };
+    if (d.sent) return { ok: true, message: d.sent.includes("email") ? `Sent ${d.sent}.` : "Email sent." };
     if (d.skipped) return { ok: false, message: d.skipped };
     return { ok: false, message: [d.error, d.detail].filter(Boolean).join(": ") || "Unknown response" };
   } catch (err) {
