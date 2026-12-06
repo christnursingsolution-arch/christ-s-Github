@@ -28,6 +28,8 @@ import Register from "@/pages/attendance/Register";
 import Compliance from "@/pages/qcto/Compliance";
 import AssessmentList from "@/pages/assessments/AssessmentList";
 import Marksheet from "@/pages/assessments/Marksheet";
+import StaffList from "@/pages/staff/StaffList";
+import StaffProfile from "@/pages/staff/StaffProfile";
 import { AwaitingAccess, SetupRequired } from "@/pages/StatusScreens";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } } });
@@ -84,6 +86,9 @@ export default function App() {
               <Route path="assessments" element={<RequireRole roles={STAFF}><AssessmentList /></RequireRole>} />
               <Route path="assessments/new" element={<RequireRole roles={STAFF}><Marksheet /></RequireRole>} />
               <Route path="assessments/:id" element={<RequireRole roles={STAFF}><Marksheet /></RequireRole>} />
+              <Route path="facilitators" element={<RequireRole roles={ADMIN}><StaffList /></RequireRole>} />
+              <Route path="facilitators/new" element={<RequireRole roles={ADMIN}><StaffProfile /></RequireRole>} />
+              <Route path="facilitators/:id" element={<RequireRole roles={ADMIN}><StaffProfile /></RequireRole>} />
               <Route path="qcto" element={<RequireRole roles={ADMIN}><Compliance /></RequireRole>} />
               <Route path="documents" element={<RequireRole roles={ADMIN}><DocumentsOverview /></RequireRole>} />
               <Route path="finance" element={<RequireRole roles={ADMIN}><Finance /></RequireRole>} />

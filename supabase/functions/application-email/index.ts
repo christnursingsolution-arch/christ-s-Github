@@ -320,6 +320,25 @@ async function sendComplianceAlerts(db: Db, apiKey: string, fromEmail: string, s
     if (q?.is_active !== false) consider(`Course accreditation: ${q?.title ?? "course"}`, a.expiry_date);
   }
   for (const d of docs ?? []) consider(d.title, d.expiry_date);
+
+  // Staff registrations and documents (migration 015).
+  const [{ data: staff, error: stErr }, { data: staffDocs }] = await Promise.all([
+    db.from("staff_members").select("*").eq("is_active", true),
+    db.from("staff_documents").select("staff_id, title, expiry_date"),
+  ]);
+  if (!stErr) {
+    const names = new Map<string, string>();
+    for (const m of staff ?? []) {
+      const who = `${m.first_names} ${m.surname}`;
+      names.set(m.id, who);
+      if (m.professional_reg_number) consider(`${who}: ${m.professional_body || "professional"} registration`, m.professional_reg_expiry);
+      if (m.assessor_reg_number) consider(`${who}: assessor registration`, m.assessor_reg_expiry);
+      if (m.moderator_reg_number) consider(`${who}: moderator registration`, m.moderator_reg_expiry);
+    }
+    for (const d of staffDocs ?? []) {
+      if (names.has(d.staff_id)) consider(`${names.get(d.staff_id)}: ${d.title}`, d.expiry_date);
+    }
+  }
   out.due = items.length;
   if (!items.length) return out;
 

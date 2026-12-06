@@ -402,3 +402,44 @@ export interface AssessmentResult {
   feedback: string | null;
   updated_at: string;
 }
+
+export type EmploymentType = "full_time" | "part_time" | "contract" | "sessional" | "volunteer";
+
+export interface StaffMember {
+  id: string;
+  user_id: string | null;
+  first_names: string;
+  surname: string;
+  id_number: string | null;
+  email: string | null;
+  phone: string | null;
+  job_title: string | null;
+  staff_roles: string[];
+  employment_type: EmploymentType;
+  start_date: string | null;
+  end_date: string | null;
+  is_active: boolean;
+  highest_qualification: string | null;
+  professional_body: string | null;
+  professional_reg_number: string | null;
+  professional_reg_expiry: string | null;
+  assessor_reg_number: string | null;
+  assessor_reg_expiry: string | null;
+  moderator_reg_number: string | null;
+  moderator_reg_expiry: string | null;
+  emergency_contact: string | null;
+  notes: string | null;
+}
+
+export interface StaffDocument {
+  id: string;
+  staff_id: string;
+  category: string;
+  title: string;
+  file_path: string | null;
+  file_name: string | null;
+  issue_date: string | null;
+  expiry_date: string | null;
+  notes: string | null;
+  uploaded_at: string;
+}

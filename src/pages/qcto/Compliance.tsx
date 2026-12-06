@@ -37,7 +37,7 @@ export function complianceStatus(o: { hasFile: boolean; required: boolean; expir
   return "valid";
 }
 
-function StatusBadge({ status, expiry, hasExpiry }: { status: ComplianceStatus; expiry?: string | null; hasExpiry?: boolean }) {
+export function ComplianceStatusBadge({ status, expiry, hasExpiry }: { status: ComplianceStatus; expiry?: string | null; hasExpiry?: boolean }) {
   let label = STATUS[status].label;
   if (status === "expiring" && hasExpiry && !expiry) label = "No expiry date";
   else if ((status === "expiring" || status === "expired") && expiry) {
@@ -47,13 +47,13 @@ function StatusBadge({ status, expiry, hasExpiry }: { status: ComplianceStatus; 
   return <Badge tone={STATUS[status].tone}>{label}</Badge>;
 }
 
-async function openFile(path: string) {
+export async function openComplianceFile(path: string) {
   const { data, error } = await supabase.storage.from(COMPLIANCE_BUCKET).createSignedUrl(path, 120);
   if (error) return alert(friendlyError(error));
   window.open(data.signedUrl, "_blank", "noopener");
 }
 
-async function uploadFile(folder: string, label: string, file: File) {
+export async function uploadComplianceFile(folder: string, label: string, file: File) {
   if (file.size > 20 * 1024 * 1024) throw new Error("The file is larger than 20 MB.");
   const ext = file.name.split(".").pop()?.toLowerCase() || "pdf";
   const safe = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "document";
@@ -77,7 +77,7 @@ function FilePicker({ label, file, setFile, current }: { label: string; file: Fi
 
 function ViewButton({ path }: { path: string | null }) {
   if (!path) return null;
-  return <Button type="button" size="sm" variant="outline" className="print:hidden" onClick={() => openFile(path)}><Download className="h-3.5 w-3.5" /> View</Button>;
+  return <Button type="button" size="sm" variant="outline" className="print:hidden" onClick={() => openComplianceFile(path)}><Download className="h-3.5 w-3.5" /> View</Button>;
 }
 
 // ---------------------------------------------------------------------
@@ -130,7 +130,7 @@ function ProviderCard({ warnDays }: { warnDays: number }) {
     setSaving(true);
     setError("");
     try {
-      const letter = file ? await uploadFile("accreditation", "provider-accreditation-letter", file) : st?.accreditation_letter_path ?? null;
+      const letter = file ? await uploadComplianceFile("accreditation", "provider-accreditation-letter", file) : st?.accreditation_letter_path ?? null;
       const { error } = await supabase.from("institution_settings").update({
         accreditation_body: form.body.trim() || "QCTO", accreditation_type: form.type.trim() || null, accreditation_number: form.number.trim() || null,
         accreditation_start_date: form.start || null, accreditation_expiry_date: form.expiry || null, accreditation_letter_path: letter,
@@ -181,7 +181,7 @@ function ProviderCard({ warnDays }: { warnDays: number }) {
           <Info label="Valid">{st?.accreditation_start_date || st?.accreditation_expiry_date ? `${formatDate(st?.accreditation_start_date)} – ${formatDate(st?.accreditation_expiry_date)}` : <span className="text-red-600">Dates not captured</span>}</Info>
           <Info label="Letter & status">
             <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge status={status} expiry={st?.accreditation_expiry_date} hasExpiry />
+              <ComplianceStatusBadge status={status} expiry={st?.accreditation_expiry_date} hasExpiry />
               <ViewButton path={st?.accreditation_letter_path ?? null} />
             </div>
           </Info>
@@ -219,7 +219,7 @@ function CourseForm({ qualificationId, title, current, onDone }: { qualification
     setSaving(true);
     setError("");
     try {
-      const letter = file ? await uploadFile("accreditation", `course-${title}`, file) : current?.letter_path ?? null;
+      const letter = file ? await uploadComplianceFile("accreditation", `course-${title}`, file) : current?.letter_path ?? null;
       const { error } = await supabase.from("qualification_accreditations").upsert({
         qualification_id: qualificationId, accreditation_number: form.number.trim() || null, start_date: form.start || null,
         expiry_date: form.expiry || null, learner_capacity: form.capacity ? Number(form.capacity) : null,
@@ -289,7 +289,7 @@ function CoursesCard({ warnDays }: { warnDays: number }) {
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <StatusBadge status={status} expiry={a?.expiry_date} hasExpiry />
+                    <ComplianceStatusBadge status={status} expiry={a?.expiry_date} hasExpiry />
                     <ViewButton path={letter} />
                     {editing !== q.id && <Button size="sm" variant="outline" className="print:hidden" onClick={() => setEditing(q.id)}><Pencil className="h-3.5 w-3.5" /> {a ? "Edit" : "Add accreditation"}</Button>}
                   </div>
@@ -324,7 +324,7 @@ function DocumentForm({ doc, onDone }: { doc: ComplianceDocument | null; onDone:
     setSaving(true);
     setError("");
     try {
-      const upload = file ? { file_path: await uploadFile("documents", form.title, file), file_name: file.name, uploaded_at: new Date().toISOString(), uploaded_by: (await supabase.auth.getUser()).data.user?.id ?? null } : {};
+      const upload = file ? { file_path: await uploadComplianceFile("documents", form.title, file), file_name: file.name, uploaded_at: new Date().toISOString(), uploaded_by: (await supabase.auth.getUser()).data.user?.id ?? null } : {};
       const payload = {
         title: form.title.trim(), category: form.category, description: form.description.trim() || null,
         issue_date: form.issue || null, expiry_date: form.hasExpiry ? form.expiry || null : null, notes: form.notes.trim() || null,
@@ -422,7 +422,7 @@ function DocumentsCard({ docs, warnDays }: { docs: ComplianceDocument[]; warnDay
                     {d.notes && <div className="text-xs text-slate-400">{d.notes}</div>}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <StatusBadge status={status} expiry={d.expiry_date} hasExpiry={d.has_expiry} />
+                    <ComplianceStatusBadge status={status} expiry={d.expiry_date} hasExpiry={d.has_expiry} />
                     <ViewButton path={d.file_path} />
                     {editing !== d.id && (
                       <Button size="sm" variant={d.file_path ? "outline" : "gold"} className="print:hidden" onClick={() => setEditing(d.id)}>
