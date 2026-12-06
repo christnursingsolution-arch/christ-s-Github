@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
-import type { WebsiteCourse, WebsiteCourseCategory, WebsiteFaq, WebsitePhoto, WebsitePost, WebsitePostKind, WebsiteSettings, WebsiteTestimonial } from "@/lib/types";
+import type { WebsiteCourse, WebsiteCourseCategory, WebsiteFaq, WebsiteLayout, WebsitePhoto, WebsitePost, WebsitePostKind, WebsiteSettings, WebsiteTestimonial } from "@/lib/types";
 
 export const WEBSITE_BUCKET = "website";
 
@@ -8,6 +8,12 @@ export const POST_KINDS: Record<WebsitePostKind, string> = {
   advert: "Advert / special",
   news: "News",
   event: "Event / open day",
+};
+
+export const LAYOUTS: Record<WebsiteLayout, { name: string; description: string }> = {
+  classic: { name: "Classic", description: "Green top with your photo next to the heading – the original design." },
+  photo: { name: "Big photo", description: "Your photo fills the whole top of the page with the heading on it – bold and eye-catching." },
+  light: { name: "Light & fresh", description: "Soft light colours, a rounded photo and green text – calm and modern." },
 };
 
 export const COURSE_CATEGORIES: Record<WebsiteCourseCategory, string> = {
@@ -193,7 +199,7 @@ export function safeUrl(url: string | null | undefined) {
 
 export function websiteError(err: unknown) {
   const m = (err as { message?: string })?.message ?? String(err);
-  if (/(site_name|category|website_faqs|website_testimonials|website_gallery|gallery_title)/.test(m) && /(does not exist|schema cache|column)/i.test(m))
+  if (/(site_name|category|website_faqs|website_testimonials|website_gallery|gallery_title|layout)/.test(m) && /(does not exist|schema cache|column)/i.test(m))
     return "The new website parts are not set up yet. Run migration 024 in Supabase (see the README).";
   if (/website_(settings|courses|posts|enquiries)/.test(m) && /(does not exist|schema cache|relation)/i.test(m))
     return "The website tables are not set up yet. Run migration 023 in Supabase (see the README).";

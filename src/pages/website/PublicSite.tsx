@@ -4,10 +4,10 @@ import { ArrowLeft, ArrowRight, CalendarDays, CheckCircle2, Clock, Mail, MapPin,
 import { Alert, Spinner } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
-import type { WebsiteCourse, WebsiteCourseCategory, WebsitePost, WebsiteSettings } from "@/lib/types";
+import type { WebsiteCourse, WebsiteCourseCategory, WebsiteLayout, WebsitePost, WebsiteSettings } from "@/lib/types";
 import { APPLICATION_FORM_PATH, cn, formatDate } from "@/lib/utils";
 import {
-  COURSE_CATEGORIES, imageUrl, parseLines, parseModules, parsePairs, POST_KINDS, postIsLive, safeUrl, telLink, useWebsiteCourses,
+  COURSE_CATEGORIES, imageUrl, LAYOUTS, parseLines, parseModules, parsePairs, POST_KINDS, postIsLive, safeUrl, telLink, useWebsiteCourses,
   useWebsiteFaqs, useWebsiteGallery, useWebsitePosts, useWebsiteSettings, useWebsiteTestimonials, websiteError, whatsappLink,
 } from "./websiteShared";
 
@@ -232,34 +232,18 @@ export function PublicHome() {
   const guide = imageUrl(s?.guide_path);
   const applyOpen = s?.applications_open !== false;
 
+  const wanted = new URLSearchParams(location.search).get("layout");
+  const layoutPreview = Boolean(wanted && wanted in LAYOUTS && wanted !== (s?.layout ?? "classic"));
+  const layout: WebsiteLayout = layoutPreview ? (wanted as WebsiteLayout) : s?.layout && s.layout in LAYOUTS ? s.layout : "classic";
+
   return (
     <SiteShell s={s} preview={preview}>
-      {/* hero */}
-      <section id="top" className="bg-site-green text-white">
-        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-12 px-6 py-12 sm:py-16">
-          <div className="flex min-w-0 flex-[1_1_480px] flex-col gap-5">
-            {applyOpen && s?.applications_note && (
-              <span className={cn(H, "self-start rounded bg-site-gold px-3.5 py-[7px] text-[13px] uppercase tracking-[.14em] text-site-dark")}>{s.applications_note}</span>
-            )}
-            <h1 className={cn(H, "text-[40px] leading-[1.04] tracking-[-.02em] sm:text-[54px]")}>
-              {titleLines.map((l, i) => (
-                <span key={i} className={cn("block", i === titleLines.length - 1 && titleLines.length > 1 && "text-site-gold")}>{l}</span>
-              ))}
-            </h1>
-            {s?.hero_subtitle && <p className="max-w-[540px] text-lg leading-relaxed text-site-soft">{s.hero_subtitle}</p>}
-            <div className="mt-1.5 flex flex-wrap gap-3">
-              {applyOpen && <Link to={APPLICATION_FORM_PATH} className={BTN_ORANGE}>Apply online</Link>}
-              <Link to="/home#programmes" className="inline-flex items-center rounded-lg bg-white px-6 py-3.5 font-bold text-site-green hover:bg-site-mint">View programmes</Link>
-              {prospectus && <a href={prospectus} target="_blank" rel="noopener noreferrer" className="inline-flex items-center rounded-lg border-2 border-site-gold px-6 py-3 font-bold text-site-gold hover:bg-white/5">Download prospectus</a>}
-            </div>
-          </div>
-          {imageUrl(s?.hero_image_path) && (
-            <div className="min-w-0 flex-[1_1_420px]">
-              <img src={imageUrl(s?.hero_image_path)!} alt={`${s?.site_name ?? ""} learners`} className="block h-[260px] w-full rounded-[14px] object-cover sm:h-[380px]" />
-            </div>
-          )}
+      {layoutPreview && (
+        <div className="bg-site-cream px-4 py-2 text-center text-sm font-medium text-[#6B4A00]">
+          You are previewing the “{LAYOUTS[layout].name}” layout. To use it, choose it in the system under Website → Home page & contact → Website layout.
         </div>
-      </section>
+      )}
+      <Hero layout={layout} s={s} titleLines={titleLines} applyOpen={applyOpen} prospectus={prospectus} />
 
       {/* trust strip */}
       {highlights.length > 0 && (
@@ -477,6 +461,66 @@ export function PublicHome() {
         </div>
       </section>
     </SiteShell>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Top of the home page – one of three layouts (Website → Home page → Website layout)
+// ---------------------------------------------------------------------
+function Hero({ layout, s, titleLines, applyOpen, prospectus }: {
+  layout: WebsiteLayout; s: WebsiteSettings | null | undefined; titleLines: string[]; applyOpen: boolean; prospectus: string | null;
+}) {
+  const img = imageUrl(s?.hero_image_path);
+  const dark = layout !== "light";
+  const badge = applyOpen && s?.applications_note && (
+    <span className={cn(H, "rounded px-3.5 py-[7px] text-[13px] uppercase tracking-[.14em]", dark ? "bg-site-gold text-site-dark" : "bg-site-green text-white", layout === "photo" ? "self-center" : "self-start")}>{s.applications_note}</span>
+  );
+  const title = (
+    <h1 className={cn(H, "leading-[1.04] tracking-[-.02em]", layout === "photo" ? "text-[42px] sm:text-[64px]" : "text-[40px] sm:text-[54px]", !dark && "text-site-green")}>
+      {titleLines.map((l, i) => (
+        <span key={i} className={cn("block", i === titleLines.length - 1 && titleLines.length > 1 && (dark ? "text-site-gold" : "text-site-orange"))}>{l}</span>
+      ))}
+    </h1>
+  );
+  const subtitle = s?.hero_subtitle && (
+    <p className={cn("max-w-[560px] text-lg leading-relaxed", layout === "photo" ? "mx-auto text-white/90" : dark ? "text-site-soft" : "text-site-text")}>{s.hero_subtitle}</p>
+  );
+  const buttons = (
+    <div className={cn("mt-1.5 flex flex-wrap gap-3", layout === "photo" && "justify-center")}>
+      {applyOpen && <Link to={APPLICATION_FORM_PATH} className={BTN_ORANGE}>Apply online</Link>}
+      <Link to="/home#programmes" className={cn("inline-flex items-center rounded-lg px-6 py-3.5 font-bold", dark ? "bg-white text-site-green hover:bg-site-mint" : "bg-site-green text-white hover:bg-site-mid")}>View programmes</Link>
+      {prospectus && (
+        <a href={prospectus} target="_blank" rel="noopener noreferrer"
+          className={cn("inline-flex items-center rounded-lg border-2 px-6 py-3 font-bold", dark ? "border-site-gold text-site-gold hover:bg-white/5" : "border-site-green text-site-green hover:bg-white")}>Download prospectus</a>
+      )}
+    </div>
+  );
+
+  if (layout === "photo") {
+    return (
+      <section id="top" className="relative overflow-hidden bg-site-dark text-white">
+        {img && <img src={img} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+        <div className="absolute inset-0 bg-gradient-to-b from-site-dark/80 via-site-dark/65 to-site-dark/90" />
+        <div className="relative mx-auto flex min-h-[520px] max-w-[900px] flex-col items-center justify-center gap-5 px-6 py-20 text-center sm:min-h-[600px]">
+          {badge}{title}{subtitle}{buttons}
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section id="top" className={dark ? "bg-site-green text-white" : "bg-gradient-to-br from-site-mint via-white to-site-cream"}>
+      <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-12 px-6 py-12 sm:py-16">
+        <div className="flex min-w-0 flex-[1_1_480px] flex-col gap-5">{badge}{title}{subtitle}{buttons}</div>
+        {img && (
+          <div className="relative min-w-0 flex-[1_1_420px]">
+            {!dark && <div aria-hidden className="absolute -right-3 -top-3 h-full w-full rounded-[28px] bg-site-gold/40" />}
+            <img src={img} alt={`${s?.site_name ?? ""} learners`}
+              className={cn("relative block w-full object-cover", dark ? "h-[260px] rounded-[14px] sm:h-[380px]" : "h-[280px] rounded-[28px] shadow-xl sm:h-[420px]")} />
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
 

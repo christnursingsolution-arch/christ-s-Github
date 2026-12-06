@@ -162,6 +162,7 @@ All invoices are listed under Financial Management → Invoices; learners see th
 - Pictures go in the public bucket `website` and are made smaller automatically.
 - **Migration 024** gives the website the Christ Nursing Solutions design: a contact bar, a highlights strip, programme tabs, "How to apply" steps, fees, prospectus and guide PDFs, FAQ, learner reviews and detailed programme pages (SAQA ID, accreditation, what you will learn, modules, fees). It also fills in the design's content wherever nothing has been entered yet. The design's photos are in `public/site/`.
 - **Migration 025** adds a photo gallery at the bottom of the website. Manage it under **Website → Photos**: add several photos at once, add captions, change the order, or hide photos. It starts with two graduation photos.
+- **Migration 026** adds three more photos to the gallery. **Migration 027** adds a website layout chooser under **Website → Home page & contact → Website layout**: Classic, Big photo or Light & fresh. "Preview" opens the website with that layout in a new tab; "Use this layout" switches the live website.
 
 ## Setting up
 1. **Database:** in Supabase open **SQL Editor → New query**, paste the contents of each file in

@@ -5,10 +5,10 @@ import { ExternalLink, FileText, ImagePlus, Inbox, Mail, MessageCircle, Pencil, 
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Spinner, Textarea, type BadgeTone } from "@/components/ui";
 import { useQualifications } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
-import type { WebsitePhoto, WebsiteCourse, WebsiteCourseCategory, WebsiteEnquiry, WebsiteFaq, WebsiteTestimonial, WebsiteEnquiryStatus, WebsitePost, WebsitePostKind, WebsiteSettings } from "@/lib/types";
+import type { WebsiteLayout, WebsitePhoto, WebsiteCourse, WebsiteCourseCategory, WebsiteEnquiry, WebsiteFaq, WebsiteTestimonial, WebsiteEnquiryStatus, WebsitePost, WebsitePostKind, WebsiteSettings } from "@/lib/types";
 import { cn, formatDate, formatRand } from "@/lib/utils";
 import {
-  COURSE_CATEGORIES, imageUrl, POST_KINDS, postIsLive, removeWebsiteImage, telLink, uploadWebsiteImage, uploadWebsitePdf, useWebsiteCourses,
+  COURSE_CATEGORIES, imageUrl, LAYOUTS, POST_KINDS, postIsLive, removeWebsiteImage, telLink, uploadWebsiteImage, uploadWebsitePdf, useWebsiteCourses,
   useWebsiteFaqs, useWebsiteGallery, useWebsitePosts, useWebsiteSettings, useWebsiteTestimonials,
   websiteError, whatsappLink,
 } from "./websiteShared";
@@ -95,6 +95,65 @@ function ImageInput({ path, onChange, folder, label = "Picture" }: { path: strin
   );
 }
 
+/** Small drawing of each layout, so it is easy to see the difference. */
+function LayoutSketch({ layout }: { layout: WebsiteLayout }) {
+  const bar = (w: string, c: string) => <div className={cn("h-1.5 rounded-full", w, c)} />;
+  if (layout === "photo") return (
+    <div className="relative h-28 overflow-hidden rounded-lg bg-[url('/site/hero.jpg')] bg-cover bg-center">
+      <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-[#123A22]/70">
+        {bar("w-24", "bg-white")}{bar("w-16", "bg-[#F2C21B]")}
+        <div className="mt-1 flex gap-1"><div className="h-3 w-8 rounded bg-[#E2661C]" /><div className="h-3 w-8 rounded bg-white" /></div>
+      </div>
+    </div>
+  );
+  const light = layout === "light";
+  return (
+    <div className={cn("flex h-28 items-center gap-2 overflow-hidden rounded-lg p-3", light ? "bg-gradient-to-br from-[#F3F8F4] to-[#FFF6D6]" : "bg-[#174A2B]")}>
+      <div className="flex flex-1 flex-col gap-1.5">
+        {bar("w-20", light ? "bg-[#174A2B]" : "bg-white")}{bar("w-14", light ? "bg-[#E2661C]" : "bg-[#F2C21B]")}
+        <div className="mt-1 flex gap-1"><div className="h-3 w-7 rounded bg-[#E2661C]" /><div className={cn("h-3 w-7 rounded", light ? "bg-[#174A2B]" : "bg-white")} /></div>
+      </div>
+      <div className={cn("h-20 w-24 bg-[url('/site/hero.jpg')] bg-cover bg-center", light ? "rounded-2xl shadow-md ring-4 ring-[#F2C21B]/40" : "rounded-md")} />
+    </div>
+  );
+}
+
+function LayoutChooser({ current }: { current: WebsiteLayout }) {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState<WebsiteLayout | null>(null);
+  const [msg, setMsg] = useState<Msg>(null);
+  async function choose(l: WebsiteLayout) {
+    setBusy(l);
+    setMsg(null);
+    const { error } = await supabase.from("website_settings").update({ layout: l } as never).eq("id", true);
+    setBusy(null);
+    if (error) return setMsg({ tone: "red", text: websiteError(error) });
+    queryClient.invalidateQueries({ queryKey: ["website_settings"] });
+    setMsg({ tone: "green", text: `Your website now uses the “${LAYOUTS[l].name}” layout.` });
+  }
+  return (
+    <Card>
+      <CardHeader title="Website layout" description="Choose how the top of your website looks. Click “Preview” to see it with your own content first – nothing changes until you click “Use this layout”." />
+      <div className="grid gap-4 p-5 md:grid-cols-3">
+        {(Object.keys(LAYOUTS) as WebsiteLayout[]).map((l) => (
+          <div key={l} className={cn("flex flex-col gap-3 rounded-xl border-2 p-3", current === l ? "border-brand-700 bg-brand-50" : "border-slate-200")}>
+            <LayoutSketch layout={l} />
+            <div>
+              <div className="flex items-center gap-2 font-semibold text-brand-900">{LAYOUTS[l].name}{current === l && <Badge tone="green">In use</Badge>}</div>
+              <p className="mt-1 text-sm text-slate-600">{LAYOUTS[l].description}</p>
+            </div>
+            <div className="mt-auto flex gap-2">
+              <a href={`/home?layout=${l}`} target="_blank" rel="noopener noreferrer" className="flex-1"><Button type="button" size="sm" variant="outline" className="w-full"><ExternalLink className="h-4 w-4" /> Preview</Button></a>
+              {current !== l && <Button type="button" size="sm" variant="gold" className="flex-1" loading={busy === l} onClick={() => choose(l)}>Use this layout</Button>}
+            </div>
+          </div>
+        ))}
+      </div>
+      {msg && <div className="px-5 pb-5"><Alert tone={msg.tone}>{msg.text}</Alert></div>}
+    </Card>
+  );
+}
+
 function PdfInput({ path, onChange, label }: { path: string | null; onChange: (p: string | null) => void; label: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -143,7 +202,7 @@ function HomeSettings({ s }: { s: WebsiteSettings }) {
     e.preventDefault();
     setBusy(true);
     setMsg(null);
-    const { id: _id, updated_at: _u, ...rest } = v;
+    const { id: _id, updated_at: _u, layout: _l, ...rest } = v;
     const clean = Object.fromEntries(Object.entries(rest).map(([k, val]) => [k, typeof val === "string" && k !== "hero_title" && k !== "site_name" ? val.trim() || null : val]));
     const { error } = await supabase.from("website_settings").update(clean as never).eq("id", true);
     setBusy(false);
@@ -157,6 +216,7 @@ function HomeSettings({ s }: { s: WebsiteSettings }) {
 
   return (
     <form onSubmit={save} className="space-y-6">
+      <LayoutChooser current={s.layout ?? "classic"} />
       <Card>
         <CardHeader title="Name" description="Shown next to the logo at the top of every page." />
         <div className="grid gap-4 p-5 sm:grid-cols-2">

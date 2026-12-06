@@ -677,8 +677,11 @@ export interface WebsiteSettings {
   prospectus_path: string | null;
   guide_path: string | null;
   gallery_title: string | null;
+  layout: WebsiteLayout;
   updated_at: string;
 }
+
+export type WebsiteLayout = "classic" | "photo" | "light";
 
 export interface WebsitePhoto {
   id: string;
