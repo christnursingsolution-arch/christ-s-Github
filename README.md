@@ -81,6 +81,16 @@ All invoices are listed under Financial Management → Invoices; learners see th
 - Optional SMS through Brevo: set the `SMS_SENDER` secret (needs Brevo SMS credits).
 - Settings → Classes & intakes (joining details) and Settings → New students (documents, uniform, deadline).
 
+## Payment reminders ✅ (migration 012)
+
+- The same daily 08:00 job also emails (and SMSes, if SMS is on) learners on a payment plan whose month is **not fully paid in the system**:
+  - on the **23rd** – "payments open on the 25th";
+  - on the **25th** – "your monthly payment is now due";
+  - on the **7th** – "today is the last day to pay; the late fee applies from tomorrow".
+- Each reminder shows the amount for the month, any overdue amount from earlier months (with penalties), the bank details and the student number as reference.
+- Learners who have paid, and learners who are withdrawn or completed, get nothing. A learner never gets more than one payment reminder a day.
+- Switch it on or off in **Settings → Institution & banking → Monthly tuition payments**. Reminders sent show under **Tuition fees** on the learner file.
+
 ## Setting up
 1. **Database:** in Supabase open **SQL Editor → New query**, paste the contents of each file in
    `supabase/migrations/` **in date order**, and click **Run** — once per file, never twice.

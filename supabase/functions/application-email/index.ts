@@ -8,8 +8,9 @@
 // the application's CURRENT status, only to the applicant's own email address,
 // and never twice for the same status.
 //
-// It also sends REMINDERS to approved applicants who have not yet returned their
-// signed onboarding documents: call it with { "run": "reminders" } once a day
+// It also sends REMINDERS – to approved applicants who have not yet returned their
+// signed onboarding documents, and to learners whose monthly tuition is not yet
+// paid (2 days before the payment window, when it opens, and on the last day): call it with { "run": "reminders" } once a day
 // (Supabase Cron), with the header  x-cron-secret: <REMINDER_SECRET>,
 // or as a logged-in administrator.
 //
@@ -193,6 +194,97 @@ function classDetails(ctx: Awaited<ReturnType<typeof loadContext>>) {
   ]]]);
 }
 
+
+// ------------------------------------------------------------------
+// Tuition payment reminders (monthly plans): 2 days before the payment
+// window opens, the day it opens, and the last day to pay – only for a
+// month that is not yet fully paid in the system.
+// ------------------------------------------------------------------
+const addDays = (iso: string, n: number) => {
+  const d = new Date(iso.slice(0, 10) + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, siteUrl: string, logoUrl: string | null, today: string) {
+  const out = { checked: 0, sent: 0, failed: 0, details: [] as string[] };
+  const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
+  if (settings && settings.payment_reminders_enabled === false) return out;
+  const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
+  const pct = Number(settings?.late_penalty_percent ?? 33);
+
+  const { data: plans } = await db.from("student_fee_plans")
+    .select("*, students(id, first_names, surname, email, phone, student_number, status)");
+  for (const plan of plans ?? []) {
+    const st = plan.students;
+    if (!st || !["pending", "active"].includes(st.status)) continue;
+    const { data: rows, error } = await db.rpc("student_fee_schedule", { _student_id: st.id });
+    if (error) { out.failed++; out.details.push(`${st.student_number}: ${error.message}`); continue; }
+    const schedule = (rows ?? []) as any[];
+    const unpaid = schedule.filter((r) => Number(r.balance) > 0);
+    let kind: "upcoming" | "open" | "last-day" | null = null;
+    let row: any = null;
+    for (const r of unpaid) {
+      const w = String(r.window_opens).slice(0, 10);
+      const d = String(r.due_date).slice(0, 10);
+      if (today === addDays(w, -2)) { kind = "upcoming"; row = r; break; }
+      if (today === w) { kind = "open"; row = r; break; }
+      if (today === d) { kind = "last-day"; row = r; break; }
+    }
+    if (!kind || !row) continue;
+    out.checked++;
+    if (!st.email && !st.phone) continue;
+
+    const { data: already } = await db.from("email_log").select("id").eq("student_id", st.id)
+      .eq("email_type", "payment-reminder").gte("created_at", `${today}T00:00:00Z`).limit(1);
+    if (already?.length) continue;
+
+    const overdue = schedule.filter((r) => r.status === "overdue" && r.instalment !== row.instalment)
+      .reduce((sum, r) => sum + Number(r.balance), 0);
+    const thisMonth = Number(row.balance);
+    const total = thisMonth + overdue;
+    const due = String(row.due_date).slice(0, 10);
+    const monthly = plan.plan === "monthly";
+    const headline = kind === "upcoming"
+      ? `Your payment window opens on ${fmtDate(row.window_opens)}`
+      : kind === "open" ? "Your monthly payment is now due" : "Today is the last day to pay";
+    const subject = kind === "last-day"
+      ? `Last day to pay – ${rand(total)} due today`
+      : kind === "open" ? `Payment due: ${rand(total)} by ${fmtDate(due)}` : `Reminder: payment of ${rand(total)} from ${fmtDate(row.window_opens)}`;
+    const bank = settings?.account_number ? box(`<strong>Amount to pay: ${rand(total)}</strong><br>
+      Bank: ${esc(settings.bank_name)}<br>Account name: ${esc(settings.account_name)}<br>
+      Account number: ${esc(settings.account_number)}<br>Branch code: ${esc(settings.branch_code)}<br>
+      Reference: <strong>${esc(st.student_number)}</strong>`) : box(`<strong>Amount to pay: ${rand(total)}</strong><br>Reference: <strong>${esc(st.student_number)}</strong>`);
+    const html = layout(institution, logoUrl, `<p>Dear ${esc(st.first_names)},</p>
+      <p><strong>${esc(headline)}.</strong> ${kind === "upcoming" ? "This is a friendly reminder so that you can plan ahead." : ""}</p>
+      ${detailsTable([["Your tuition", [
+        [monthly ? `Month ${row.instalment} fee` : "Tuition fee", rand(thisMonth)],
+        ["Overdue from earlier months", overdue > 0 ? rand(overdue) : null],
+        ["Pay between", `${fmtDate(row.window_opens)} and ${fmtDate(due)}`],
+      ]]])}
+      ${bank}
+      ${monthly && pct > 0 ? `<p>Please note: if this month is not paid in full by <strong>${esc(fmtDate(due))}</strong>, a late fee of <strong>${pct}%</strong> of the monthly fee will be added to your account.</p>` : ""}
+      <p>If you have already paid, please send your proof of payment to our office so that we can capture it. Thank you.</p>
+      ${siteUrl ? button(`${siteUrl}/login`, "View my account") : ""}`,
+      `${esc(institution)} · automatic payment reminder for student ${esc(st.student_number)}`);
+
+    let ok = false;
+    let err: string | null = "No email address";
+    if (st.email) {
+      const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
+        { email: st.email, name: `${st.first_names} ${st.surname}` }, settings?.contact_email ?? null, subject, html);
+      ok = r.ok;
+      err = r.error;
+      await db.from("email_log").insert({ application_id: null, student_id: st.id, email_type: "payment-reminder", to_email: st.email, subject, success: ok, error: err });
+    }
+    await sendSms(db, apiKey, { id: null, student_id: st.id, phone: st.phone }, "payment-reminder",
+      `${institution}: Hi ${st.first_names}, ${kind === "last-day" ? `today is the last day to pay ${rand(total)}` : `please pay ${rand(total)} between ${fmtDate(row.window_opens)} and ${fmtDate(due)}`}. Ref: ${st.student_number}.${monthly && pct > 0 ? ` A ${pct}% late fee applies after the due date.` : ""}`);
+    if (ok) out.sent++; else out.failed++;
+    out.details.push(`${st.student_number} (${kind}): ${ok ? "sent" : err}`);
+  }
+  return out;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const json = (body: unknown, status = 200) =>
@@ -236,7 +328,8 @@ Deno.serve(async (req) => {
       const okCron = Boolean(secret) && req.headers.get("x-cron-secret") === secret;
       if (!okCron && !(await callerIsAdmin())) return json({ error: "Not allowed" }, 403);
 
-      const today = new Date().toISOString().slice(0, 10);
+      // Today's date in South Africa (UTC+2), so the job always uses the local day.
+      const today = new Date(Date.now() + 2 * 3600 * 1000).toISOString().slice(0, 10);
       const { data: apps } = await db.from("applications").select("*").in("status", ["approved", "enrolled"]);
       const result = { checked: 0, sent: 0, failed: 0, details: [] as string[] };
 
@@ -278,7 +371,8 @@ Deno.serve(async (req) => {
         if (ok) result.sent++; else result.failed++;
         result.details.push(`${app.reference_number}: ${ok ? "sent" : err}`);
       }
-      return json(result);
+      const payments = await sendPaymentReminders(db, apiKey, fromEmail, siteUrl, logoUrl, today);
+      return json({ documents: result, payments });
     }
 
     // ------------------------------------------------------------------

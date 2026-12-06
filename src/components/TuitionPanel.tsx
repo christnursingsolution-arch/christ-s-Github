@@ -100,11 +100,27 @@ function PlanForm({ student, plan, onDone }: { student: Student; plan: StudentFe
 }
 
 /** Tuition plan and month-by-month schedule. Admins can set up / change the plan. */
+/** Payment reminders the daily job sent to this learner (only staff admins can read the log). */
+function usePaymentReminders(studentId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["payment_reminders", studentId],
+    enabled,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("email_log").select("id, email_type, to_email, subject, success, created_at")
+        .eq("student_id", studentId).in("email_type", ["payment-reminder", "sms:payment-reminder"])
+        .order("created_at", { ascending: false }).limit(10);
+      if (error) throw error;
+      return (data ?? []) as { id: string; email_type: string; to_email: string; subject: string; success: boolean; created_at: string }[];
+    },
+  });
+}
+
 export function TuitionPanel({ student, editable }: { student: Student; editable: boolean }) {
   const plan = useFeePlan(student.id);
   const schedule = useFeeSchedule(student.id, Boolean(plan.data));
   const settings = useInstitutionSettings();
   const [editing, setEditing] = useState(false);
+  const reminders = usePaymentReminders(student.id, editable && Boolean(plan.data));
   const rows = schedule.data ?? [];
   const outstanding = rows.reduce((s, r) => s + Number(r.balance), 0);
   const overdue = rows.filter((r) => r.status === "overdue").reduce((s, r) => s + Number(r.balance), 0);
@@ -167,6 +183,20 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
             </table>
           </div>
           {editable && <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">Record payments below with the category <strong>Tuition</strong>. They are applied to the oldest month first, and the payment date decides whether a month was paid on time.</p>}
+          {editable && (reminders.data?.length ?? 0) > 0 && (
+            <div className="border-t border-slate-100 px-5 py-3 text-sm">
+              <div className="mb-1 font-medium text-slate-700">Payment reminders sent</div>
+              <ul className="space-y-1 text-slate-600">
+                {reminders.data!.map((r) => (
+                  <li key={r.id} className="flex flex-wrap gap-x-2">
+                    <span className="whitespace-nowrap text-slate-500">{formatDate(r.created_at)}</span>
+                    <span>{r.email_type.startsWith("sms:") ? "SMS" : "Email"} to {r.to_email}: {r.subject}</span>
+                    {!r.success && <Badge tone="red">Not delivered</Badge>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </>
       )}
     </Card>

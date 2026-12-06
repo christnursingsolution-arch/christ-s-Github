@@ -7,7 +7,7 @@ import type { InstitutionSettings } from "@/lib/types";
 import { friendlyError } from "@/lib/utils";
 
 const TEXT_FIELDS = ["institution_name", "contact_phone", "contact_email", "bank_name", "account_name", "account_number", "branch_code", "account_type", "payment_instructions", "physical_address", "accreditation_number"] as const;
-type Values = Record<(typeof TEXT_FIELDS)[number], string> & { require_fee_before_enrolment: boolean; minimum_attendance_percent: string; payment_window_start_day: string; payment_due_day: string; late_penalty_percent: string };
+type Values = Record<(typeof TEXT_FIELDS)[number], string> & { require_fee_before_enrolment: boolean; minimum_attendance_percent: string; payment_window_start_day: string; payment_due_day: string; late_penalty_percent: string; payment_reminders_enabled: boolean };
 
 export default function InstitutionSettingsTab() {
   const settings = useInstitutionSettings();
@@ -26,6 +26,7 @@ export default function InstitutionSettingsTab() {
         payment_window_start_day: String(s.payment_window_start_day ?? 25),
         payment_due_day: String(s.payment_due_day ?? 7),
         late_penalty_percent: String(s.late_penalty_percent ?? 33),
+        payment_reminders_enabled: s.payment_reminders_enabled ?? true,
       });
     }
   }, [settings.data]);
@@ -44,6 +45,7 @@ export default function InstitutionSettingsTab() {
       payment_window_start_day: Math.min(28, Math.max(1, Number(values!.payment_window_start_day || 25))),
       payment_due_day: Math.min(28, Math.max(1, Number(values!.payment_due_day || 7))),
       late_penalty_percent: Math.min(100, Math.max(0, Number(values!.late_penalty_percent || 0))),
+      payment_reminders_enabled: values!.payment_reminders_enabled,
     };
     TEXT_FIELDS.forEach((k) => (payload[k] = values![k].trim() || null));
     payload.institution_name = values!.institution_name.trim() || "Christ Nursing Solution";
@@ -113,6 +115,17 @@ export default function InstitutionSettingsTab() {
               onChange={(e) => setValues((v) => v && { ...v, late_penalty_percent: e.target.value })} />
           </Field>
         </div>
+        <label className="flex items-start gap-3 border-t border-slate-100 px-5 py-4 text-sm">
+          <input type="checkbox" className="mt-0.5 h-5 w-5 accent-brand-700" checked={values.payment_reminders_enabled}
+            onChange={(e) => setValues((v) => v && { ...v, payment_reminders_enabled: e.target.checked })} />
+          <span>
+            <span className="font-medium text-slate-800">Send automatic payment reminders</span>
+            <span className="block text-slate-500">
+              Learners who have not paid (or whose payment is not yet captured) get an email – and an SMS if SMS is switched on – 2 days before payments open,
+              on the day payments open, and on the last day to pay. Learners who have paid in full for the month get nothing.
+            </span>
+          </span>
+        </label>
       </Card>
       {message && <Alert tone={message.tone}>{message.text}</Alert>}
       <Button type="submit" variant="gold" loading={saving}>Save settings</Button>

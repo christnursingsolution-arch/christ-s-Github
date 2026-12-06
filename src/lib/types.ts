@@ -180,6 +180,7 @@ export interface InstitutionSettings {
   payment_window_start_day: number;
   payment_due_day: number;
   late_penalty_percent: number;
+  payment_reminders_enabled: boolean;
 }
 
 export type ModuleType = "knowledge" | "practical" | "work_experience";
