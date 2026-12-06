@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BookOpen, Building2, FileText, Layers, ShieldCheck } from "lucide-react";
+import { BookOpen, Building2, ClipboardSignature, FileText, Layers, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import UsersRoles from "./UsersRoles";
@@ -7,12 +7,14 @@ import Qualifications from "./Qualifications";
 import Groups from "./Groups";
 import DocumentTypes from "./DocumentTypes";
 import InstitutionSettingsTab from "./InstitutionSettingsTab";
+import OnboardingTab from "./OnboardingTab";
 
 const TABS = [
   { key: "users", label: "Users & roles", icon: ShieldCheck, el: <UsersRoles /> },
   { key: "institution", label: "Institution & banking", icon: Building2, el: <InstitutionSettingsTab /> },
   { key: "qualifications", label: "Courses & fees", icon: BookOpen, el: <Qualifications /> },
-  { key: "groups", label: "Groups & cohorts", icon: Layers, el: <Groups /> },
+  { key: "groups", label: "Classes & intakes", icon: Layers, el: <Groups /> },
+  { key: "onboarding", label: "New students", icon: ClipboardSignature, el: <OnboardingTab /> },
   { key: "documents", label: "Document types", icon: FileText, el: <DocumentTypes /> },
 ];
 

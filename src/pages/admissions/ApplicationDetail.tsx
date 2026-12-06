@@ -6,6 +6,7 @@ import { Alert, Button, Card, CardHeader, Field, PageHeader, Select, Spinner, Te
 import { ApplicationStatusBadge } from "@/components/StatusBadges";
 import { PaymentsPanel, usePayments } from "@/components/PaymentsPanel";
 import { useGroups, useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
+import { useOnboardingDocuments } from "@/pages/settings/OnboardingTab";
 import { notifyApplicant, sendApplicantEmail, supabase } from "@/lib/supabase";
 import type { Application, ApplicationStatus } from "@/lib/types";
 import { formatDate, formatRand, friendlyError, fullName, MODE_LABELS } from "@/lib/utils";
@@ -19,6 +20,18 @@ const FILE_LABELS: Record<string, string> = {
   "proof-of-residence": "Proof of residence",
   "proof-of-payment": "Proof of payment",
 };
+
+/** n business days (Mon–Fri) before an ISO date. Matches business_days_before() in the database. */
+function businessDaysBefore(iso: string, n: number) {
+  const d = new Date(iso + "T00:00:00");
+  let left = n;
+  while (left > 0) {
+    d.setDate(d.getDate() - 1);
+    const day = d.getDay();
+    if (day !== 0 && day !== 6) left--;
+  }
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
 
 function Detail({ label, value }: { label: string; value: ReactNode }) {
   return (
@@ -39,6 +52,9 @@ export default function ApplicationDetail() {
   const payments = usePayments({ applicationId: id });
   const [notes, setNotes] = useState("");
   const [groupId, setGroupId] = useState("");
+  const [reason, setReason] = useState("");
+  const [askReason, setAskReason] = useState(false);
+  const onboardingDocs = useOnboardingDocuments();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
 
@@ -97,10 +113,17 @@ export default function ApplicationDetail() {
   useEffect(() => {
     if (app.data) {
       setNotes(app.data.review_notes ?? "");
-      const match = groups.data?.find((g) => g.qualification_id === app.data!.qualification_id && g.is_active);
-      if (match && !groupId) setGroupId(match.id);
+      setReason(app.data.decision_reason ?? "");
+      const match = app.data.group_id ?? groups.data?.find((g) => g.qualification_id === app.data!.qualification_id && g.is_active)?.id;
+      if (match && !groupId) setGroupId(match);
     }
   }, [app.data, groups.data]);
+
+  const groupStart = (gid: string) => {
+    const g = groups.data?.find((x) => x.id === gid);
+    if (!g) return undefined;
+    return g.start_date ? `Starts ${formatDate(g.start_date)}${g.orientation_date ? ` · orientation ${formatDate(g.orientation_date)}` : " · no orientation date set yet"}` : "No start date set for this class yet.";
+  };
 
   if (app.isLoading) return <Spinner label="Opening application…" />;
   if (app.error || !app.data) return <Alert>{app.error ? friendlyError(app.error) : "Application not found."}</Alert>;
@@ -110,6 +133,8 @@ export default function ApplicationDetail() {
   const regPaid = (payments.data ?? []).filter((p) => p.category === "registration_fee").reduce((sum, p) => sum + Number(p.amount), 0);
   const owing = Math.max(0, Number(a.registration_fee_due) - regPaid);
   const feeBlocks = (settings.data?.require_fee_before_enrolment ?? true) && owing > 0;
+  const offered = groups.data?.find((g) => g.id === (a.group_id ?? groupId));
+  const signedDeadline = offered?.start_date ? businessDaysBefore(offered.start_date, settings.data?.onboarding_lead_business_days ?? 5) : null;
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ["application", id] });
@@ -122,9 +147,15 @@ export default function ApplicationDetail() {
     setError("");
     setBusy(status);
     const { data: user } = await supabase.auth.getUser();
-    const { error } = await supabase.from("applications")
-      .update({ status, review_notes: notes.trim() || null, reviewed_by: user.user?.id, reviewed_at: new Date().toISOString() })
-      .eq("id", a.id);
+    if (status === "rejected" && !reason.trim()) {
+      setBusy(null);
+      setAskReason(true);
+      return setError("Please type the reason the applicant will receive, then click “Confirm: not successful”.");
+    }
+    const update: Record<string, unknown> = { status, review_notes: notes.trim() || null, reviewed_by: user.user?.id, reviewed_at: new Date().toISOString() };
+    if (status === "approved") update.group_id = groupId || null;
+    if (status === "rejected") update.decision_reason = reason.trim();
+    const { error } = await supabase.from("applications").update(update as never).eq("id", a.id);
     setBusy(null);
     if (error) return setError(friendlyError(error));
     await notifyApplicant(a.id);
@@ -240,14 +271,36 @@ export default function ApplicationDetail() {
                 </Button>
               )}
               {(a.status === "submitted" || a.status === "under_review" || a.status === "rejected") && (
-                <div className="grid grid-cols-2 gap-2">
-                  <Button variant="primary" onClick={() => setStatus("approved")} loading={busy === "approved"}>
-                    <CheckCircle2 className="h-4 w-4" /> Approve
-                  </Button>
-                  {a.status !== "rejected" && (
-                    <Button variant="outline" className="text-red-600 hover:bg-red-50" onClick={() => setStatus("rejected")} loading={busy === "rejected"}>
-                      <XCircle className="h-4 w-4" /> Not successful
+                <div className="space-y-3">
+                  <Field label="Class offered (sent to the applicant when approved)" hint={groupStart(groupId)}>
+                    <Select value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+                      <option value="">No class yet – details will follow</option>
+                      {groups.data?.filter((g) => g.is_active).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                    </Select>
+                  </Field>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button variant="primary" onClick={() => setStatus("approved")} loading={busy === "approved"}>
+                      <CheckCircle2 className="h-4 w-4" /> Approve
                     </Button>
+                    {a.status !== "rejected" && !askReason && (
+                      <Button variant="outline" className="text-red-600 hover:bg-red-50" onClick={() => { setAskReason(true); setError(""); }}>
+                        <XCircle className="h-4 w-4" /> Not successful
+                      </Button>
+                    )}
+                  </div>
+                  {askReason && a.status !== "rejected" && (
+                    <div className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-3">
+                      <Field label="Reason (sent to the applicant)" required>
+                        <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. A Grade 12 certificate is required for this programme." />
+                      </Field>
+                      <div className="flex gap-2">
+                        <Button size="sm" variant="outline" className="text-red-700" onClick={() => setStatus("rejected")} loading={busy === "rejected"}>Confirm: not successful</Button>
+                        <Button size="sm" variant="ghost" onClick={() => setAskReason(false)}>Cancel</Button>
+                      </div>
+                    </div>
+                  )}
+                  {a.status === "rejected" && a.decision_reason && (
+                    <p className="text-xs text-slate-600">Reason sent: <em>{a.decision_reason}</em></p>
                   )}
                 </div>
               )}
@@ -284,6 +337,26 @@ export default function ApplicationDetail() {
             <p className="px-1 text-xs text-slate-500">Payments for this applicant are now on their learner file.</p>
           )}
 
+          {(a.status === "approved" || a.status === "enrolled") && (
+            <Card>
+              <CardHeader title="Signed documents" description={signedDeadline ? `Due ${formatDate(signedDeadline)} (uploaded by the applicant on their status page)` : "Choose a class with a start date to set the deadline."} />
+              <ul className="divide-y divide-slate-100">
+                {(onboardingDocs.data ?? []).filter((d) => d.is_active && d.requires_signature).map((d) => {
+                  const f = files.data?.find((x) => x.name.startsWith(`signed-${d.id}.`));
+                  return (
+                    <li key={d.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
+                      <span className="flex items-center gap-2">
+                        {f ? <CheckCircle2 className="h-4 w-4 text-brand-600" /> : <XCircle className="h-4 w-4 text-red-500" />}
+                        <span className={f ? "text-slate-700" : "text-red-700"}>{d.title}{!f && " – not received"}</span>
+                      </span>
+                      {f && <Button size="sm" variant="ghost" onClick={() => openFile(f.name)}><Download className="h-4 w-4" /></Button>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </Card>
+          )}
+
           <Card>
             <CardHeader title="Emails to applicant" description={a.email ? `Sent automatically to ${a.email}` : "No email address on this application"}
               action={a.email && <Button size="sm" variant="outline" loading={sending} onClick={resendEmail}><Mail className="h-3.5 w-3.5" /> Send email now</Button>} />
@@ -312,7 +385,7 @@ export default function ApplicationDetail() {
               <p className="px-5 py-6 text-sm text-slate-500">No documents were uploaded with this application.</p>
             ) : (
               <ul className="divide-y divide-slate-100">
-                {files.data.map((f) => (
+                {files.data.filter((f) => !f.name.startsWith("signed-")).map((f) => (
                   <li key={f.name} className="flex items-center justify-between gap-3 px-5 py-3">
                     <span className="flex items-center gap-2 text-sm text-slate-700">
                       <FileText className="h-4 w-4 text-brand-600" /> {FILE_LABELS[f.name.replace(/\.[^.]+$/, "")] ?? f.name}

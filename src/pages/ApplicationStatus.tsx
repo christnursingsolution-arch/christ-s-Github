@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { Check, Circle, Search, X } from "lucide-react";
+import { Check, Circle, Download, FileUp, Search, X } from "lucide-react";
 import { Alert, Button, Field, Input, Spinner } from "@/components/ui";
 import { PublicHeader } from "@/components/layout/PublicHeader";
 import { supabase } from "@/lib/supabase";
 import type { ApplicationStatus as Status, InstitutionSettings, LearningMode } from "@/lib/types";
-import { APPLICATION_FORM_PATH, cn, formatDate, formatRand, friendlyError, MODE_LABELS } from "@/lib/utils";
+import { APPLICATION_FORM_PATH, cn, formatDate, formatRand, friendlyError, MODE_LABELS, shortTime } from "@/lib/utils";
+import { institutionFileUrl } from "@/pages/settings/OnboardingTab";
 
 export const APPLICATION_STATUS_PATH = "/applicationstatus";
 
@@ -22,6 +23,23 @@ interface Tracked {
   amount_paid: number;
   student_number: string | null;
   documents: string[];
+  decision_reason: string | null;
+  onboarding: Onboarding | null;
+}
+
+interface Onboarding {
+  upload_key: string;
+  class_name: string | null;
+  start_date: string | null;
+  orientation_date: string | null;
+  orientation_time: string | null;
+  class_start_time: string | null;
+  class_end_time: string | null;
+  class_days: string | null;
+  venue_address: string | null;
+  uniform_info: string | null;
+  deadline: string | null;
+  documents: { id: string; title: string; description: string | null; file_path: string | null; requires_signature: boolean; submitted: boolean }[];
 }
 
 const DOCS: [string, string][] = [
@@ -52,7 +70,96 @@ function Step({ state, title, children, last }: { state: StepState; title: strin
   );
 }
 
-function Progress({ app, settings }: { app: Tracked; settings: InstitutionSettings | null }) {
+function Detail({ label, value }: { label: string; value: React.ReactNode }) {
+  if (!value) return null;
+  return <div><dt className="text-slate-500">{label}</dt><dd className="font-medium text-slate-800">{value}</dd></div>;
+}
+
+function NextSteps({ ob, onUploaded }: { ob: Onboarding; onUploaded: () => void }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const toSign = ob.documents.filter((d) => d.requires_signature);
+  const outstanding = toSign.filter((d) => !d.submitted).length;
+
+  async function upload(docId: string, file: File | undefined) {
+    if (!file) return;
+    setError("");
+    if (file.size > 5 * 1024 * 1024) return setError(`"${file.name}" is larger than 5 MB. Please upload a smaller file or a photo.`);
+    setBusy(docId);
+    const ext = (file.name.split(".").pop() || "pdf").toLowerCase();
+    const { error } = await supabase.storage.from("application-files").upload(`${ob.upload_key}/signed-${docId}.${ext}`, file);
+    setBusy(null);
+    if (error) return setError(/exists|duplicate/i.test(error.message) ? "This document was already received. Contact our office if you need to replace it." : friendlyError(error));
+    onUploaded();
+  }
+
+  const time = (a: string | null, b: string | null) => (a ? `${shortTime(a)}${b ? ` – ${shortTime(b)}` : ""}` : null);
+  return (
+    <>
+      <div className="rounded-2xl border-2 border-brand-300 bg-white p-6 shadow-sm">
+        <h2 className="font-semibold text-brand-900">Your class details</h2>
+        {ob.class_name || ob.start_date ? (
+          <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+            <Detail label="Class" value={ob.class_name} />
+            <Detail label="Classes start" value={ob.start_date && formatDate(ob.start_date)} />
+            <Detail label="Orientation" value={ob.orientation_date && `${formatDate(ob.orientation_date)}${ob.orientation_time ? ` at ${shortTime(ob.orientation_time)}` : ""}`} />
+            <Detail label="Class times" value={[ob.class_days, time(ob.class_start_time, ob.class_end_time)].filter(Boolean).join(", ")} />
+            <div className="sm:col-span-2"><Detail label="Venue" value={ob.venue_address} /></div>
+          </dl>
+        ) : <p className="mt-2 text-sm text-slate-600">Our office will send you your class, orientation date and venue soon.</p>}
+        {ob.uniform_info && (
+          <div className="mt-4 rounded-xl bg-gold-100 p-4 text-sm">
+            <div className="font-semibold text-brand-900">Compulsory uniform</div>
+            <p className="mt-1 whitespace-pre-line text-slate-700">{ob.uniform_info}</p>
+          </div>
+        )}
+      </div>
+
+      {ob.documents.length > 0 && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <h2 className="font-semibold text-brand-900">Documents to sign and return</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Download each document, read it, sign it and upload the signed copy here (PDF or a clear photo).
+            {ob.deadline && <> Please submit everything by <strong className="text-brand-900">{formatDate(ob.deadline)}</strong>.</>}
+          </p>
+          {outstanding > 0 ? <p className="mt-2 text-sm font-medium text-red-700">{outstanding} still to submit. You will receive reminders until we have them.</p>
+            : toSign.length > 0 && <p className="mt-2 text-sm font-medium text-brand-700">Thank you – all signed documents received.</p>}
+          {error && <div className="mt-3"><Alert>{error}</Alert></div>}
+          <ul className="mt-4 space-y-3">
+            {ob.documents.map((d) => (
+              <li key={d.id} className="rounded-xl border border-slate-200 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="font-medium text-slate-800">{d.title}</div>
+                    {d.description && <div className="text-xs text-slate-500">{d.description}</div>}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {d.file_path && (
+                      <a href={institutionFileUrl(d.file_path)} target="_blank" rel="noopener">
+                        <Button size="sm" variant="outline"><Download className="h-4 w-4" /> Download</Button>
+                      </a>
+                    )}
+                    {d.requires_signature && (d.submitted ? (
+                      <span className="flex items-center gap-1 rounded-lg bg-brand-100 px-3 py-1.5 text-sm font-medium text-brand-800"><Check className="h-4 w-4" /> Signed copy received</span>
+                    ) : (
+                      <label className={cn("flex cursor-pointer items-center gap-2 rounded-lg bg-gold-400 px-3 py-1.5 text-sm font-semibold text-brand-950 hover:bg-gold-300", busy && "pointer-events-none opacity-60")}>
+                        <FileUp className="h-4 w-4" /> {busy === d.id ? "Uploading…" : "Upload signed copy"}
+                        <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic" className="hidden" onChange={(e) => upload(d.id, e.target.files?.[0])} />
+                      </label>
+                    ))}
+                  </div>
+                </div>
+                {!d.file_path && <p className="mt-2 text-xs text-slate-500">This document will be available here soon.</p>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  );
+}
+
+function Progress({ app, settings, onRefresh }: { app: Tracked; settings: InstitutionSettings | null; onRefresh: () => void }) {
   const fee = Number(app.registration_fee_due);
   const owing = Math.max(0, fee - Number(app.amount_paid));
   const s = app.status;
@@ -94,7 +201,7 @@ function Progress({ app, settings }: { app: Tracked; settings: InstitutionSettin
             {s === "submitted" ? "Our admissions team will review your application soon." : s === "under_review" ? "Our admissions team is reviewing your application now." : "Review completed."}
           </Step>
           <Step state={s === "rejected" ? "failed" : decided ? "done" : "todo"} title={s === "rejected" ? "Not successful" : "Decision"}>
-            {s === "rejected" ? "Unfortunately your application was not successful this time. You are welcome to contact us or apply again for a future intake."
+            {s === "rejected" ? <>Unfortunately your application was not successful this time.{app.decision_reason && <> <strong>Reason:</strong> {app.decision_reason}</>} You are welcome to contact us or apply again for a future intake.</>
               : decided ? <>Congratulations, your application was <strong className="text-brand-700">approved</strong>{app.reviewed_at ? ` on ${formatDate(app.reviewed_at)}` : ""}.</>
               : "You will be emailed as soon as a decision is made."}
           </Step>
@@ -106,6 +213,8 @@ function Progress({ app, settings }: { app: Tracked; settings: InstitutionSettin
           )}
         </ol>
       </div>
+
+      {app.onboarding && <NextSteps ob={app.onboarding} onUploaded={onRefresh} />}
 
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="mb-3 font-semibold text-brand-900">Documents we received</h2>
@@ -161,6 +270,8 @@ export default function ApplicationStatus() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const refresh = () => lookUp(token ? { p_token: token } : { p_reference: app?.reference_number ?? reference, p_id_number: idNumber });
+
   function submit(e: FormEvent) {
     e.preventDefault();
     lookUp({ p_reference: reference.trim(), p_id_number: idNumber.trim() });
@@ -172,9 +283,9 @@ export default function ApplicationStatus() {
       <main className="mx-auto max-w-3xl px-4 py-8 sm:px-5">
         {app ? (
           <>
-            <Progress app={app} settings={settings} />
+            <Progress app={app} settings={settings} onRefresh={refresh} />
             <div className="mt-6 text-center">
-              <Button variant="outline" onClick={() => lookUp(token ? { p_token: token } : { p_reference: app.reference_number, p_id_number: idNumber })} loading={busy}>Refresh</Button>
+              <Button variant="outline" onClick={refresh} loading={busy}>Refresh</Button>
             </div>
           </>
         ) : busy && !error ? <Spinner /> : (

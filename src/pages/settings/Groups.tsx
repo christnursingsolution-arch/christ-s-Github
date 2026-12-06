@@ -7,9 +7,12 @@ import { supabase } from "@/lib/supabase";
 import type { LearnerGroup } from "@/lib/types";
 import { formatDate, friendlyError, MODE_LABELS } from "@/lib/utils";
 
-const FIELDS = ["name", "qualification_id", "facilitator_id", "learning_mode", "start_date", "end_date"] as const;
+const FIELDS = ["name", "qualification_id", "facilitator_id", "learning_mode", "start_date", "end_date",
+  "orientation_date", "orientation_time", "class_start_time", "class_end_time", "class_days", "venue_address"] as const;
 type Values = Record<(typeof FIELDS)[number], string>;
-const EMPTY: Values = { name: "", qualification_id: "", facilitator_id: "", learning_mode: "face_to_face", start_date: "", end_date: "" };
+const EMPTY: Values = { name: "", qualification_id: "", facilitator_id: "", learning_mode: "face_to_face", start_date: "", end_date: "",
+  orientation_date: "", orientation_time: "", class_start_time: "", class_end_time: "", class_days: "Monday to Friday", venue_address: "" };
+const TIMES = ["orientation_time", "class_start_time", "class_end_time"];
 
 export default function Groups() {
   const groups = useGroups();
@@ -26,7 +29,10 @@ export default function Groups() {
   function open(g: LearnerGroup | "new") {
     setError("");
     setEditing(g);
-    setValues(g === "new" ? EMPTY : (Object.fromEntries(FIELDS.map((k) => [k, (g[k] as string | null) ?? ""])) as Values));
+    setValues(g === "new" ? EMPTY : (Object.fromEntries(FIELDS.map((k) => {
+      const v = (g[k] as string | null) ?? "";
+      return [k, TIMES.includes(k) ? v.slice(0, 5) : v];
+    })) as Values));
   }
 
   async function save(e: FormEvent) {
@@ -71,6 +77,17 @@ export default function Groups() {
             </Field>
             <Field label="Start date"><Input type="date" value={values.start_date} onChange={set("start_date")} /></Field>
             <Field label="End date"><Input type="date" value={values.end_date} onChange={set("end_date")} /></Field>
+            <div className="border-t border-slate-100 pt-3 text-sm font-semibold text-brand-900 sm:col-span-2 lg:col-span-3">
+              Joining details <span className="font-normal text-slate-500">– sent to applicants when they are approved for this class</span>
+            </div>
+            <Field label="Orientation date"><Input type="date" value={values.orientation_date} onChange={set("orientation_date")} /></Field>
+            <Field label="Orientation time"><Input type="time" value={values.orientation_time} onChange={set("orientation_time")} /></Field>
+            <Field label="Class days"><Input value={values.class_days} onChange={set("class_days")} placeholder="e.g. Monday to Friday" /></Field>
+            <Field label="Classes start at"><Input type="time" value={values.class_start_time} onChange={set("class_start_time")} /></Field>
+            <Field label="Classes end at"><Input type="time" value={values.class_end_time} onChange={set("class_end_time")} /></Field>
+            <Field label="Venue address" hint="Leave empty to use the institution's address." className="lg:col-span-1">
+              <Input value={values.venue_address} onChange={set("venue_address")} />
+            </Field>
             {error && <div className="sm:col-span-2 lg:col-span-3"><Alert>{error}</Alert></div>}
             <div className="flex gap-2 sm:col-span-2 lg:col-span-3">
               <Button type="submit" variant="gold" loading={saving}>Save</Button>
@@ -80,7 +97,7 @@ export default function Groups() {
         </Card>
       )}
       <Card>
-        <CardHeader title="Groups & cohorts" description="Learner groups, their qualification and responsible facilitator."
+        <CardHeader title="Classes (groups & intakes)" description="Each class has its course, facilitator, dates, orientation and venue. Approved applicants receive these details by email."
           action={!editing && <Button size="sm" variant="gold" onClick={() => open("new")}><Plus className="h-4 w-4" /> Add</Button>} />
         {groups.isLoading ? <Spinner /> : !groups.data?.length ? (
           <EmptyState icon={<Layers className="h-6 w-6" />} title="No groups yet" description="Create a group to allocate learners and a facilitator together." />
@@ -95,6 +112,7 @@ export default function Groups() {
                     <Badge>{MODE_LABELS[g.learning_mode]}</Badge>
                     <Badge tone="blue">{facMap.get(g.facilitator_id ?? "")?.full_name ?? "No facilitator"}</Badge>
                     {(g.start_date || g.end_date) && <Badge tone="gold">{formatDate(g.start_date)} – {formatDate(g.end_date)}</Badge>}
+                    {g.orientation_date ? <Badge tone="blue">Orientation {formatDate(g.orientation_date)}</Badge> : <Badge tone="red">No orientation date</Badge>}
                   </div>
                 </div>
                 <Button size="sm" variant="outline" onClick={() => open(g)}><Pencil className="h-3.5 w-3.5" /> Edit</Button>

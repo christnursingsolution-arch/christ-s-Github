@@ -8,11 +8,18 @@
 // the application's CURRENT status, only to the applicant's own email address,
 // and never twice for the same status.
 //
+// It also sends REMINDERS to approved applicants who have not yet returned their
+// signed onboarding documents: call it with { "run": "reminders" } once a day
+// (Supabase Cron), with the header  x-cron-secret: <REMINDER_SECRET>,
+// or as a logged-in administrator.
+//
 // Secrets (Supabase dashboard -> Edge Functions -> Secrets):
 //   BREVO_API_KEY     API key from brevo.com (SMTP & API -> API keys)
 //   EMAIL_FROM        a sender address verified in Brevo, e.g. admissions@example.com
 //   EMAIL_FROM_NAME   optional, defaults to the institution name
 //   SITE_URL          optional, your CNS-IMS address, e.g. https://cns-ims.vercel.app (used for the logo)
+//   REMINDER_SECRET   optional, any long random text; the daily reminder job sends it
+//   SMS_SENDER        optional, turns on SMS via Brevo (needs SMS credits), e.g. CNSAcademy (max 11 letters)
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase automatically.
 //
 // Administrators can send the current email again with { "application_id": "...", "force": true }.
@@ -87,16 +94,113 @@ const button = (href: string, label: string) =>
 const box = (inner: string) =>
   `<div style="margin:18px 0;padding:14px 16px;border-radius:12px;background:#fef9d4;border:1px dashed #e0c200">${inner}</div>`;
 
+
+type Db = ReturnType<typeof createClient>;
+
+const fmtDate = (iso: string | null | undefined) => {
+  if (!iso) return "";
+  const d = new Date(String(iso).slice(0, 10) + "T00:00:00Z");
+  return d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+};
+const fmtTime = (t: string | null | undefined) => (t ? String(t).slice(0, 5) : "");
+
+// n business days (Mon–Fri) before an ISO date. Same rule as business_days_before() in the database.
+function businessDaysBefore(iso: string, n: number) {
+  const d = new Date(iso.slice(0, 10) + "T00:00:00Z");
+  let left = n;
+  while (left > 0) {
+    d.setUTCDate(d.getUTCDate() - 1);
+    const day = d.getUTCDay();
+    if (day !== 0 && day !== 6) left--;
+  }
+  return d.toISOString().slice(0, 10);
+}
+
+// South African numbers: 082 123 4567 -> 27821234567
+function smsNumber(raw: string | null | undefined) {
+  let n = String(raw ?? "").replace(/\D/g, "");
+  if (n.startsWith("0") && n.length === 10) n = "27" + n.slice(1);
+  return n.length >= 11 && n.length <= 15 ? n : null;
+}
+
+async function sendEmail(apiKey: string, from: { email: string; name: string }, to: { email: string; name: string }, replyTo: string | null, subject: string, html: string) {
+  const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: { "api-key": apiKey, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ sender: from, to: [to], replyTo: replyTo ? { email: replyTo } : undefined, subject, htmlContent: html }),
+  });
+  return { ok: res.ok, error: res.ok ? null : (await res.text()).slice(0, 500) };
+}
+
+// Optional SMS (Brevo transactional SMS). Only used when SMS_SENDER is set.
+async function sendSms(db: Db, apiKey: string, app: Record<string, any>, type: string, text: string) {
+  const sender = Deno.env.get("SMS_SENDER");
+  const to = smsNumber(app.phone);
+  if (!sender || !to) return;
+  const res = await fetch("https://api.brevo.com/v3/transactionalSMS/sms", {
+    method: "POST",
+    headers: { "api-key": apiKey, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ sender: sender.slice(0, 11), recipient: to, content: text.slice(0, 600), type: "transactional" }),
+  });
+  await db.from("email_log").insert({
+    application_id: app.id, student_id: app.student_id, email_type: `sms:${type}`, to_email: to,
+    subject: text.slice(0, 120), success: res.ok, error: res.ok ? null : (await res.text()).slice(0, 500),
+  });
+}
+
+async function loadContext(db: Db, app: Record<string, any>) {
+  const [{ data: settings }, { data: qual }, { data: student }, { data: paid }, { data: files }, { data: docs }] = await Promise.all([
+    db.from("institution_settings").select("*").maybeSingle(),
+    app.qualification_id ? db.from("qualifications").select("*").eq("id", app.qualification_id).maybeSingle() : Promise.resolve({ data: null }),
+    app.student_id ? db.from("students").select("student_number, group_id").eq("id", app.student_id).maybeSingle() : Promise.resolve({ data: null }),
+    db.from("payments").select("amount").eq("application_id", app.id).eq("category", "registration_fee"),
+    db.storage.from("application-files").list(app.id),
+    db.from("onboarding_documents").select("*").eq("is_active", true).order("sort_order").order("title"),
+  ]);
+  const groupId = app.group_id ?? student?.group_id ?? null;
+  const { data: group } = groupId ? await db.from("learner_groups").select("*").eq("id", groupId).maybeSingle() : { data: null };
+  const fileNames: string[] = (files ?? []).map((f: { name: string }) => f.name);
+  const lead = Number(settings?.onboarding_lead_business_days ?? 5);
+  const deadline = group?.start_date ? businessDaysBefore(group.start_date, lead) : null;
+  const toSign = (docs ?? []).filter((d: any) => d.requires_signature);
+  const missing = toSign.filter((d: any) => !fileNames.some((n) => n.startsWith(`signed-${d.id}.`)));
+  return { settings, qual, student, paid, fileNames, docs: docs ?? [], group, deadline, missing };
+}
+
+function docLinks(docs: any[], fileNames: string[]) {
+  const base = (Deno.env.get("SUPABASE_URL") || "").replace(/\/$/, "");
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;margin:8px 0 14px">` +
+    docs.map((d: any) => {
+      const got = fileNames.some((n) => n.startsWith(`signed-${d.id}.`));
+      const link = d.file_path ? `<a href="${esc(`${base}/storage/v1/object/public/institution-files/${d.file_path}`)}" style="color:${GREEN};font-weight:700">Download</a>` : `<span style="color:#64748b">available soon</span>`;
+      const state = !d.requires_signature ? "for your information" : got ? `<span style="color:${GREEN}">✔ signed copy received</span>` : `<span style="color:#b91c1c">sign &amp; return</span>`;
+      return `<tr><td style="padding:6px 0;border-bottom:1px solid #e2e8f0"><strong>${esc(d.title)}</strong>${d.description ? `<br><span style="color:#64748b;font-size:12px">${esc(d.description)}</span>` : ""}</td>
+        <td style="padding:6px 0 6px 12px;border-bottom:1px solid #e2e8f0;text-align:right;white-space:nowrap">${link}<br><span style="font-size:12px">${state}</span></td></tr>`;
+    }).join("") + `</table>`;
+}
+
+function classDetails(ctx: Awaited<ReturnType<typeof loadContext>>) {
+  const g = ctx.group;
+  const venue = g?.venue_address || ctx.settings?.physical_address;
+  if (!g) return `<p>Our office will send you your class, orientation date and venue shortly.</p>`;
+  return detailsTable([["Your class", [
+    ["Class", g.name],
+    ["Orientation", g.orientation_date ? `${fmtDate(g.orientation_date)}${g.orientation_time ? ` at ${fmtTime(g.orientation_time)}` : ""}` : "Date to be confirmed"],
+    ["Classes start", g.start_date ? fmtDate(g.start_date) : "Date to be confirmed"],
+    ["Class days", g.class_days],
+    ["Class times", g.class_start_time ? `${fmtTime(g.class_start_time)}${g.class_end_time ? ` – ${fmtTime(g.class_end_time)}` : ""}` : null],
+    ["Venue", venue],
+  ]]]);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
   try {
-    const { application_id, force } = await req.json().catch(() => ({}));
-    if (typeof application_id !== "string" || !/^[0-9a-f-]{36}$/i.test(application_id)) {
-      return json({ error: "application_id is required" }, 400);
-    }
+    const input = await req.json().catch(() => ({}));
+    const { application_id, force, run } = input as { application_id?: unknown; force?: unknown; run?: unknown };
 
     const apiKey = Deno.env.get("BREVO_API_KEY");
     const fromEmail = Deno.env.get("EMAIL_FROM");
@@ -106,6 +210,78 @@ Deno.serve(async (req) => {
       auth: { persistSession: false },
     });
 
+    async function callerIsAdmin() {
+      const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+      if (!token) return false;
+      const { data: who } = await db.auth.getUser(token).catch(() => ({ data: { user: null } }));
+      if (!who?.user) return false;
+      const { data: roles } = await db.from("user_roles").select("role").eq("user_id", who.user.id);
+      return (roles ?? []).some((r: { role: string }) => r.role === "super_admin" || r.role === "admin");
+    }
+
+    const siteUrl = (Deno.env.get("SITE_URL") || "").replace(/\/$/, "");
+    const logoUrl = siteUrl ? `${siteUrl}/logo.png` : null;
+
+    // ------------------------------------------------------------------
+    // Daily reminders for signed onboarding documents
+    // ------------------------------------------------------------------
+    if (run === "reminders") {
+      const secret = Deno.env.get("REMINDER_SECRET");
+      const okCron = Boolean(secret) && req.headers.get("x-cron-secret") === secret;
+      if (!okCron && !(await callerIsAdmin())) return json({ error: "Not allowed" }, 403);
+
+      const today = new Date().toISOString().slice(0, 10);
+      const { data: apps } = await db.from("applications").select("*").in("status", ["approved", "enrolled"]);
+      const result = { checked: 0, sent: 0, failed: 0, details: [] as string[] };
+
+      for (const app of apps ?? []) {
+        const ctx = await loadContext(db, app);
+        const start = ctx.group?.start_date;
+        if (!start || !ctx.deadline || start < today) continue;
+        const missing = ctx.missing.filter((d: any) => d.file_path); // only documents they can download
+        if (!missing.length) continue;
+        result.checked++;
+        const daysLeft = Math.round((Date.parse(ctx.deadline) - Date.parse(today)) / 86400000);
+        const due = [7, 3, 1, 0].includes(daysLeft) || (daysLeft < 0 && daysLeft % 2 === 0);
+        if (!due) continue;
+        const { data: already } = await db.from("email_log").select("id").eq("application_id", app.id)
+          .eq("email_type", "reminder").gte("created_at", `${today}T00:00:00Z`).limit(1);
+        if (already?.length) continue;
+
+        const institution: string = ctx.settings?.institution_name || "Christ Nursing Solution Academy";
+        const trackUrl = siteUrl && app.tracking_token ? `${siteUrl}/applicationstatus?t=${app.tracking_token}` : null;
+        const when = daysLeft > 1 ? `in ${daysLeft} days` : daysLeft === 1 ? "tomorrow" : daysLeft === 0 ? "today" : `${-daysLeft} day${daysLeft === -1 ? "" : "s"} ago`;
+        const subject = daysLeft < 0 ? `Overdue: signed documents for ${institution}` : `Reminder: signed documents due ${daysLeft === 0 ? "today" : fmtDate(ctx.deadline)}`;
+        const html = layout(institution, logoUrl, `<p>Dear ${esc(app.first_names)},</p>
+          <p>${daysLeft < 0 ? "We have <strong>not yet received</strong>" : "This is a friendly reminder that we still need"} the following signed document${missing.length > 1 ? "s" : ""} before your classes start on <strong>${esc(fmtDate(start))}</strong>.
+          ${daysLeft < 0 ? `They were due ${when} (${esc(fmtDate(ctx.deadline))}).` : `They are due <strong>${when}</strong> (${esc(fmtDate(ctx.deadline))}).`}</p>
+          ${docLinks(missing, ctx.fileNames)}
+          ${trackUrl ? `<p>Download, sign and upload them on your application page:</p>${button(trackUrl, "Upload signed documents")}` : "<p>Please bring or send the signed copies to our office.</p>"}`,
+          `${esc(institution)} · automatic reminder for application ${esc(app.reference_number)}`);
+        let ok = false;
+        let err: string | null = "No email address";
+        if (app.email) {
+          const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
+            { email: app.email, name: `${app.first_names} ${app.surname}` }, ctx.settings?.contact_email ?? null, subject, html);
+          ok = r.ok;
+          err = r.error;
+          await db.from("email_log").insert({ application_id: app.id, student_id: app.student_id, email_type: "reminder", to_email: app.email, subject, success: ok, error: err });
+        }
+        await sendSms(db, apiKey, app, "reminder",
+          `${institution}: Hi ${app.first_names}, please submit your signed ${missing.map((d: any) => d.title).join(", ")} by ${fmtDate(ctx.deadline)}.${trackUrl ? ` Upload here: ${trackUrl}` : ""}`);
+        if (ok) result.sent++; else result.failed++;
+        result.details.push(`${app.reference_number}: ${ok ? "sent" : err}`);
+      }
+      return json(result);
+    }
+
+    // ------------------------------------------------------------------
+    // Status email for one application
+    // ------------------------------------------------------------------
+    if (typeof application_id !== "string" || !/^[0-9a-f-]{36}$/i.test(application_id)) {
+      return json({ error: "application_id is required" }, 400);
+    }
+
     const { data: app, error } = await db.from("applications").select("*").eq("id", application_id).maybeSingle();
     if (error) throw error;
     if (!app) return json({ error: "Application not found" }, 404);
@@ -113,12 +289,7 @@ Deno.serve(async (req) => {
     // "Send again" is only honoured for a logged-in administrator.
     let resend = false;
     if (force === true) {
-      const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-      const { data: who } = token ? await db.auth.getUser(token) : { data: { user: null } };
-      if (who?.user) {
-        const { data: roles } = await db.from("user_roles").select("role").eq("user_id", who.user.id);
-        resend = (roles ?? []).some((r: { role: string }) => r.role === "super_admin" || r.role === "admin");
-      }
+      resend = await callerIsAdmin();
       if (!resend) return json({ error: "Only administrators can resend emails." }, 403);
     }
 
@@ -127,17 +298,10 @@ Deno.serve(async (req) => {
     if (app.last_emailed_status === status && !resend) return json({ skipped: "Already emailed about this status." });
     if (status === "withdrawn") return json({ skipped: "No email for withdrawn applications." });
 
-    const [{ data: settings }, { data: qual }, { data: student }, { data: paid }, { data: files }] = await Promise.all([
-      db.from("institution_settings").select("*").maybeSingle(),
-      app.qualification_id ? db.from("qualifications").select("*").eq("id", app.qualification_id).maybeSingle() : Promise.resolve({ data: null }),
-      app.student_id ? db.from("students").select("student_number, group_id").eq("id", app.student_id).maybeSingle() : Promise.resolve({ data: null }),
-      db.from("payments").select("amount").eq("application_id", app.id).eq("category", "registration_fee"),
-      db.storage.from("application-files").list(app.id),
-    ]);
+    const ctx = await loadContext(db, app);
+    const { settings, qual, student, paid } = ctx;
 
     const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
-    const siteUrl = (Deno.env.get("SITE_URL") || "").replace(/\/$/, "");
-    const logoUrl = siteUrl ? `${siteUrl}/logo.png` : null;
     const programme = qual?.title ? `<strong>${esc(qual.title)}</strong>` : "your chosen programme";
     const name = esc(app.first_names);
     const ref = esc(app.reference_number);
@@ -146,8 +310,7 @@ Deno.serve(async (req) => {
 
     const trackUrl = siteUrl && app.tracking_token ? `${siteUrl}/applicationstatus?t=${app.tracking_token}` : null;
     const trackButton = trackUrl ? button(trackUrl, "Track my application") : "";
-    const docsReceived = (files ?? []).map((f: { name: string }) => DOC_LABELS[f.name.split(".")[0]] ?? f.name);
-
+    const docsReceived = ctx.fileNames.filter((n) => !n.startsWith("signed-")).map((n) => DOC_LABELS[n.split(".")[0]] ?? n);
     const bankDetails = settings?.account_number
       ? box(`<strong>Registration fee outstanding: ${rand(owing)}</strong> (non-refundable)<br>
           Bank: ${esc(settings.bank_name)}<br>Account name: ${esc(settings.account_name)}<br>
@@ -161,7 +324,7 @@ Deno.serve(async (req) => {
       case "submitted":
         subject = `Application received – ${app.reference_number}${qual?.title ? ` – ${qual.title}` : ""}`;
         body = `<p>Dear ${name},</p>
-          <p>Thank you for applying to <strong>${esc(institution)}</strong> for ${programme}. We have received your application.</p>
+          <p>Thank you for applying to <strong>${esc(institution)}</strong> for ${programme}. Your application has been <strong>received</strong> and is now <strong>in process</strong>.</p>
           ${box(`Your application reference number:<br><span style="font-size:22px;font-weight:700;color:${GREEN};font-family:monospace">${ref}</span>`)}
           <p>Please keep this number. Quote it whenever you contact us.</p>
           ${trackButton ? `<p>You can follow the progress of your application at any time:</p>${trackButton}` : ""}
@@ -189,19 +352,33 @@ Deno.serve(async (req) => {
           <p>We will contact you if we need anything further, and you will receive another email once a decision has been made.</p>
           ${trackButton}`;
         break;
-      case "approved":
-        subject = `Congratulations – your application has been approved`;
+      case "approved": {
+        subject = `Congratulations ${app.first_names} – your application has been approved`;
+        const lead = Number(settings?.onboarding_lead_business_days ?? 5);
         body = `<p>Dear ${name},</p>
-          <p>We are pleased to inform you that your application (<strong>${ref}</strong>) for ${programme} has been <strong style="color:${GREEN}">approved</strong>.</p>
-          ${owing > 0 ? `<p>To complete your registration, please pay the outstanding registration fee:</p>${bankDetails}` : ""}
-          <p>Our office will be in touch with the next steps for your enrolment.</p>
-          ${trackButton}`;
+          <p><strong style="color:${GREEN};font-size:17px">Congratulations!</strong> We are delighted to inform you that your application (<strong>${ref}</strong>) for ${programme} has been <strong style="color:${GREEN}">approved</strong>. Welcome to ${esc(institution)}!</p>
+          ${classDetails(ctx)}
+          ${settings?.uniform_info ? `<p style="margin-bottom:4px"><strong>Compulsory uniform</strong></p>${box(esc(settings.uniform_info).replace(/\n/g, "<br>"))}` : ""}
+          ${ctx.docs.length ? `<p style="margin-bottom:4px"><strong>Documents to read, sign and return</strong></p>
+            <p style="margin-top:0">Please download, read and sign the documents below and upload the signed copies on your application page${ctx.deadline ? ` by <strong>${esc(fmtDate(ctx.deadline))}</strong> (${lead} business days before classes start)` : ` at least ${lead} business days before classes start`}. You will receive reminders until we have received them.</p>
+            ${docLinks(ctx.docs, ctx.fileNames)}` : ""}
+          ${trackUrl ? button(trackUrl, "View class details & upload documents") : ""}
+          ${owing > 0 ? `<p>To complete your registration, please also pay the outstanding registration fee:</p>${bankDetails}` : ""}
+          ${qual ? detailsTable([["Course information", [
+            ["Course", qual.title], ["NQF level", qual.nqf_level], ["Credits", qual.credits],
+            ["Duration", qual.notional_hours ? `${qual.notional_hours} notional hours` : null],
+            ["Full tuition fee", Number(qual.course_fee) > 0 ? rand(qual.course_fee) : null],
+            ["Monthly fee option", Number(qual.monthly_fee) > 0 ? `${rand(qual.monthly_fee)} per month${qual.monthly_payments ? ` for ${qual.monthly_payments} months` : ""}` : null],
+          ]]]) : ""}
+          <p>We look forward to welcoming you. If you have any questions, please contact our office.</p>`;
         break;
+      }
       case "rejected":
         subject = `Your application to ${institution}`;
         body = `<p>Dear ${name},</p>
           <p>Thank you for your interest in ${programme} and for the time you took to apply (<strong>${ref}</strong>).</p>
           <p>After careful consideration, we regret to inform you that your application was <strong>not successful</strong> on this occasion.</p>
+          ${app.decision_reason ? box(`<strong>Reason:</strong> ${esc(app.decision_reason)}`) : ""}
           <p>You are welcome to contact our office if you have any questions, or to apply again for a future intake.</p>`;
         break;
       case "enrolled":
@@ -217,24 +394,24 @@ Deno.serve(async (req) => {
     const footer = `${esc(institution)}${contact ? ` · ${contact}` : ""}<br>This is an automatic message about application ${ref}.`;
     const html = layout(institution, logoUrl, body, footer);
 
-    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
-      method: "POST",
-      headers: { "api-key": apiKey, "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({
-        sender: { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
-        to: [{ email: app.email, name: `${app.first_names} ${app.surname}` }],
-        replyTo: settings?.contact_email ? { email: settings.contact_email } : undefined,
-        subject,
-        htmlContent: html,
-      }),
-    });
-    const ok = res.ok;
-    const errText = ok ? null : (await res.text()).slice(0, 500);
+    const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
+      { email: app.email, name: `${app.first_names} ${app.surname}` }, settings?.contact_email ?? null, subject, html);
+    const ok = r.ok;
+    const errText = r.error;
 
     await db.from("email_log").insert({
       application_id: app.id, student_id: app.student_id, email_type: status, to_email: app.email, subject, success: ok, error: errText,
     });
     if (ok) await db.from("applications").update({ last_emailed_status: status }).eq("id", app.id);
+
+    const smsText: Record<string, string> = {
+      submitted: `${institution}: Hi ${app.first_names}, we received your application ${app.reference_number}. It is now in process.${trackUrl ? ` Track it: ${trackUrl}` : ""}`,
+      under_review: `${institution}: Your application ${app.reference_number} is being reviewed.`,
+      approved: `${institution}: Congratulations ${app.first_names}! Your application ${app.reference_number} is approved. Check your email for class details and documents to sign.${trackUrl ? ` ${trackUrl}` : ""}`,
+      rejected: `${institution}: Your application ${app.reference_number} was not successful. Please check your email for details.`,
+      enrolled: `${institution}: Welcome! You are enrolled.${student?.student_number ? ` Student number: ${student.student_number}.` : ""}`,
+    };
+    if (smsText[status]) await sendSms(db, apiKey, app, status, smsText[status]);
 
     return json(ok ? { sent: status } : { error: "Email provider rejected the message", detail: errText }, ok ? 200 : 502);
   } catch (err) {

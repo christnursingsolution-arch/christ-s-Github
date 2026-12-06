@@ -72,6 +72,15 @@ fees and late fees due so far, less payments — and saves it permanently. Print
 page; every print is counted. Invoices cannot be edited or deleted, only cancelled (super admin, with a reason).
 All invoices are listed under Financial Management → Invoices; learners see their own in the portal.
 
+## Approval, onboarding & reminders ✅ (migration 011)
+- Approve: choose the class; the applicant is emailed congratulations, class, orientation, start date,
+  times, venue, compulsory uniform, course information and the documents to sign (with download links).
+- Not successful: a reason is required and is included in the email and on the status page.
+- Applicants upload signed copies on their status page; due N business days (default 5) before classes start.
+- Daily reminders: deploy `supabase/cron/daily_reminders.sql` (pg_cron) with the `REMINDER_SECRET` secret.
+- Optional SMS through Brevo: set the `SMS_SENDER` secret (needs Brevo SMS credits).
+- Settings → Classes & intakes (joining details) and Settings → New students (documents, uniform, deadline).
+
 ## Setting up
 1. **Database:** in Supabase open **SQL Editor → New query**, paste the contents of each file in
    `supabase/migrations/` **in date order**, and click **Run** — once per file, never twice.

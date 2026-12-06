@@ -39,6 +39,12 @@ export interface LearnerGroup {
   start_date: string | null;
   end_date: string | null;
   is_active: boolean;
+  orientation_date: string | null;
+  orientation_time: string | null;
+  class_start_time: string | null;
+  class_end_time: string | null;
+  class_days: string | null;
+  venue_address: string | null;
 }
 
 export interface Student extends LearnerDemographics {
@@ -131,6 +137,8 @@ export interface Application extends LearnerDemographics {
   motivation: string | null;
   status: ApplicationStatus;
   registration_fee_due: number;
+  group_id: string | null;
+  decision_reason: string | null;
   review_notes: string | null;
   reviewed_at: string | null;
   student_id: string | null;
@@ -163,6 +171,8 @@ export interface InstitutionSettings {
   branch_code: string | null;
   account_type: string | null;
   physical_address: string | null;
+  uniform_info: string | null;
+  onboarding_lead_business_days: number;
   accreditation_number: string | null;
   payment_instructions: string | null;
   require_fee_before_enrolment: boolean;
@@ -305,4 +315,14 @@ export interface Invoice {
   cancelled_reason: string | null;
   created_by: string | null;
   created_at: string;
+}
+
+export interface OnboardingDocument {
+  id: string;
+  title: string;
+  description: string | null;
+  file_path: string | null;
+  requires_signature: boolean;
+  is_active: boolean;
+  sort_order: number;
 }

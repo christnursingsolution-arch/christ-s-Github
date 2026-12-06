@@ -213,7 +213,7 @@ function Allocations({ qualificationId }: { qualificationId: string }) {
   }
 
   if (groups.isLoading || modules.isLoading) return <Spinner />;
-  if (!qualGroups.length) return <Card><EmptyState title="No groups for this qualification" description="Create a group under System Settings → Groups & cohorts first." /></Card>;
+  if (!qualGroups.length) return <Card><EmptyState title="No groups for this qualification" description="Create a group under System Settings → Classes & intakes first." /></Card>;
   if (!modules.data?.length) return <Card><EmptyState title="No modules yet" description="Capture the curriculum modules first, on the Curriculum tab." /></Card>;
 
   return (
