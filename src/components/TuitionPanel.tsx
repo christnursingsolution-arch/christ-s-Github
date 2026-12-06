@@ -121,7 +121,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
         <PlanForm student={student} plan={plan.data ?? null} onDone={() => setEditing(false)} />
       ) : !plan.data ? (
         <EmptyState icon={<Wallet className="h-6 w-6" />} title="No payment plan yet"
-          description={editable ? "Choose full tuition or monthly payments for this learner." : "The office has not set up your payment plan yet."}
+          description={editable ? "Choose full tuition or monthly payments for this learner. Tuition payments only show in Financial Management once a plan is set up." : "The office has not set up your payment plan yet."}
           action={editable && <Button variant="gold" size="sm" onClick={() => setEditing(true)}>Set up payment plan</Button>} />
       ) : schedule.isLoading ? <Spinner /> : schedule.error ? <div className="p-4"><Alert>{friendlyError(schedule.error)}</Alert></div> : (
         <>

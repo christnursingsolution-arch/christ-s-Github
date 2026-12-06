@@ -5,12 +5,12 @@ import { Wallet } from "lucide-react";
 import { Alert, Badge, Card, EmptyState, Input, PageHeader, Spinner } from "@/components/ui";
 import { useInstitutionSettings } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
-import type { FeeAccount, Student } from "@/lib/types";
-import { cn, formatDate, formatRand, friendlyError, fullName } from "@/lib/utils";
+import type { FeeAccount, Payment, Student } from "@/lib/types";
+import { cn, formatDate, formatRand, friendlyError, fullName, PAYMENT_CATEGORY_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/utils";
 
 export default function Finance() {
   const settings = useInstitutionSettings();
-  const [tab, setTab] = useState<"arrears" | "all">("arrears");
+  const [tab, setTab] = useState<"all" | "arrears" | "payments">("all");
   const [search, setSearch] = useState("");
 
   const accounts = useQuery({
@@ -24,6 +24,19 @@ export default function Finance() {
       if (e2) throw e2;
       const map = new Map((students as Student[]).map((s) => [s.id, s]));
       return rows.map((r) => ({ ...r, student: map.get(r.student_id) }));
+    },
+  });
+
+  const payments = useQuery({
+    queryKey: ["payments", "recent"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("payments").select("*, students(id, first_names, surname, student_number), applications(id, first_names, surname, reference_number)")
+        .order("payment_date", { ascending: false }).order("created_at", { ascending: false }).limit(200);
+      if (error) throw error;
+      return data as (Payment & {
+        students: Pick<Student, "id" | "first_names" | "surname" | "student_number"> | null;
+        applications: { id: string; first_names: string; surname: string; reference_number: string } | null;
+      })[];
     },
   });
 
@@ -60,17 +73,47 @@ export default function Finance() {
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-3">
           <div className="flex gap-1">
-            {(["arrears", "all"] as const).map((t) => (
+            {(["all", "arrears", "payments"] as const).map((t) => (
               <button key={t} onClick={() => setTab(t)} className={cn("rounded-lg px-3 py-1.5 text-sm font-medium", tab === t ? "bg-brand-800 text-white" : "text-slate-600 hover:bg-brand-50")}>
-                {t === "arrears" ? "In arrears" : "All accounts"}
+                {t === "arrears" ? `In arrears (${totals.inArrears})` : t === "all" ? `Tuition accounts (${all.length})` : "Recent payments"}
               </button>
             ))}
           </div>
           <Input className="w-full sm:w-72" placeholder="Search name or student number…" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-        {accounts.isLoading ? <Spinner /> : accounts.error ? <div className="p-4"><Alert>{friendlyError(accounts.error)}</Alert></div> : !rows.length ? (
+        {tab === "payments" ? (
+          payments.isLoading ? <Spinner /> : payments.error ? <div className="p-4"><Alert>{friendlyError(payments.error)}</Alert></div> : !payments.data?.length ? (
+            <EmptyState icon={<Wallet className="h-6 w-6" />} title="No payments recorded yet" />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-brand-50 text-xs uppercase tracking-wide text-brand-800">
+                  <tr><th className="px-4 py-3">Date</th><th className="px-4 py-3">Learner / applicant</th><th className="px-4 py-3">For</th>
+                    <th className="hidden px-4 py-3 md:table-cell">Method</th><th className="hidden px-4 py-3 md:table-cell">Reference</th><th className="px-4 py-3 text-right">Amount</th></tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {payments.data.map((p) => (
+                    <tr key={p.id} className="hover:bg-brand-50/50">
+                      <td className="whitespace-nowrap px-4 py-3">{formatDate(p.payment_date)}</td>
+                      <td className="px-4 py-3">
+                        {p.students ? <Link to={`/students/${p.students.id}`} className="font-medium text-slate-800 hover:text-brand-700">{fullName(p.students)}</Link>
+                          : p.applications ? <Link to={`/admissions/${p.applications.id}`} className="font-medium text-slate-800 hover:text-brand-700">{fullName(p.applications)}</Link> : "—"}
+                        <div className="text-xs text-slate-500">{p.students?.student_number ?? p.applications?.reference_number}</div>
+                      </td>
+                      <td className="px-4 py-3"><Badge tone={p.category === "tuition" ? "green" : p.category === "registration_fee" ? "gold" : "slate"}>{PAYMENT_CATEGORY_LABELS[p.category]}</Badge></td>
+                      <td className="hidden px-4 py-3 text-slate-600 md:table-cell">{PAYMENT_METHOD_LABELS[p.method]}</td>
+                      <td className="hidden px-4 py-3 text-slate-600 md:table-cell">{p.reference ?? "—"}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-medium">{formatRand(p.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">Only payments marked <strong>Tuition</strong> count towards a learner's monthly fees.</p>
+            </div>
+          )
+        ) : accounts.isLoading ? <Spinner /> : accounts.error ? <div className="p-4"><Alert>{friendlyError(accounts.error)}</Alert></div> : !rows.length ? (
           <EmptyState icon={<Wallet className="h-6 w-6" />} title={tab === "arrears" ? "No learners in arrears" : "No payment plans yet"}
-            description="Set up a payment plan on each learner's file (Student Management → open the learner → Tuition fees)." />
+            description={tab === "arrears" ? "Everyone with a payment plan is up to date. See “Tuition accounts” for all learners." : "A learner appears here once they have a payment plan: Student Management → open the learner → Tuition fees → Set up payment plan."} />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -86,7 +129,7 @@ export default function Finance() {
                       <div className="text-xs text-slate-500">{a.student?.student_number}</div>
                     </td>
                     <td className="px-4 py-3"><Badge tone={a.plan === "monthly" ? "gold" : "green"}>{a.plan === "monthly" ? "Monthly" : "Full"}</Badge></td>
-                    <td className="px-4 py-3 text-right">{Number(a.overdue_balance) > 0 ? <span className="font-semibold text-red-700">{formatRand(a.overdue_balance)}</span> : <span className="text-slate-400">—</span>}
+                    <td className="whitespace-nowrap px-4 py-3 text-right">{Number(a.overdue_balance) > 0 ? <span className="font-semibold text-red-700">{formatRand(a.overdue_balance)}</span> : <span className="text-slate-400">—</span>}
                       {a.months_overdue > 0 && <div className="text-xs text-red-600">{a.months_overdue} month{a.months_overdue > 1 ? "s" : ""} late</div>}</td>
                     <td className="hidden px-4 py-3 text-right md:table-cell">{Number(a.penalties) > 0 ? formatRand(a.penalties) : <span className="text-slate-400">—</span>}</td>
                     <td className="px-4 py-3 text-right font-medium">{formatRand(a.outstanding)}</td>
