@@ -4,7 +4,7 @@ import { CheckCircle2, FileUp, Send } from "lucide-react";
 import { Alert, Button, Field, Input, Select, Textarea } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { LogoMark } from "@/components/layout/Logo";
-import { supabase } from "@/lib/supabase";
+import { notifyApplicant, supabase } from "@/lib/supabase";
 import type { InstitutionSettings, Qualification } from "@/lib/types";
 import {
   DISABILITY_OPTIONS, EMPLOYMENT_OPTIONS, formatRand, friendlyError, fromSaId, HIGHEST_GRADE_OPTIONS, HOME_LANGUAGES,
@@ -140,6 +140,7 @@ export default function Apply() {
         const { error: upErr } = await supabase.storage.from("application-files").upload(`${row.id}/${u.key}.${ext}`, file);
         if (upErr) uploadProblems.push(u.label);
       }
+      notifyApplicant(row.id);
       setDone({ reference: row.reference_number, uploadProblems, fee, idNumber: values.id_number.trim(), paidProof: Boolean(files["proof-of-payment"]) && !uploadProblems.includes(UPLOADS[3].label) });
       window.scrollTo({ top: 0 });
     } catch (err) {
@@ -171,7 +172,7 @@ export default function Apply() {
               <div className="text-xs font-semibold uppercase tracking-wide text-gold-700">Your reference number</div>
               <div className="mt-1 font-mono text-2xl font-bold text-brand-900">{done.reference}</div>
             </div>
-            <p className="mt-4 text-sm text-slate-500">Please save this number (take a screenshot). Our office will contact you about the outcome of your application.</p>
+            <p className="mt-4 text-sm text-slate-500">Please save this number (take a screenshot). If you gave an email address, a confirmation has been sent to it, and you will be emailed about the outcome of your application.</p>
             {done.fee > 0 && !done.paidProof && (
               <div className="mt-6 text-left">
                 <h2 className="mb-2 font-semibold text-brand-900">Next step: pay the registration fee</h2>

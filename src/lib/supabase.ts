@@ -14,3 +14,15 @@ export const supabase: SupabaseClient = createClient(
 );
 
 export const STUDENT_FILES_BUCKET = "student-files";
+
+/**
+ * Ask the "application-email" Edge Function to email the applicant about their
+ * application's current status. Never throws: email problems must not block admissions.
+ */
+export async function notifyApplicant(applicationId: string) {
+  try {
+    await supabase.functions.invoke("application-email", { body: { application_id: applicationId } });
+  } catch {
+    /* ignored – see the Emails card on the application */
+  }
+}

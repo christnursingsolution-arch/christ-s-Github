@@ -50,6 +50,13 @@ React 19 + TypeScript + Vite · Tailwind CSS · Supabase (database, sign-in, fil
 | 5 | Financial Management |
 | 6 | Graduation, Inventory & Uniforms, Reports, Communication, Learner portal extras |
 
+## Automatic application emails ✅
+Edge Function `supabase/functions/application-email` emails applicants when they apply and whenever their
+status changes (under review, approved, not successful, enrolled with student number). Uses Brevo.
+Never sends the same status twice; every email is logged on the application.
+Secrets: `BREVO_API_KEY`, `EMAIL_FROM` (verified sender), optional `EMAIL_FROM_NAME`, `SITE_URL`.
+Deploy with **JWT verification turned off** (the public form calls it).
+
 ## Setting up
 1. **Database:** in Supabase open **SQL Editor → New query**, paste the contents of each file in
    `supabase/migrations/` **in date order**, and click **Run** — once per file, never twice.

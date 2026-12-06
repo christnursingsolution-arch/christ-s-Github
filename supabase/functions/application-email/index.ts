@@ -1,0 +1,177 @@
+// CNS-IMS · Edge Function "application-email"
+//
+// Emails an applicant about their application: received, under review,
+// approved, not successful, enrolled. Call it with { "application_id": "..." }
+// after an application is submitted or its status changes.
+//
+// Safe to call from the public form: it only ever sends the fixed CNS email for
+// the application's CURRENT status, only to the applicant's own email address,
+// and never twice for the same status.
+//
+// Secrets (Supabase dashboard -> Edge Functions -> Secrets):
+//   BREVO_API_KEY     API key from brevo.com (SMTP & API -> API keys)
+//   EMAIL_FROM        a sender address verified in Brevo, e.g. admissions@example.com
+//   EMAIL_FROM_NAME   optional, defaults to the institution name
+//   SITE_URL          optional, your CNS-IMS address, e.g. https://cns-ims.vercel.app (used for the logo)
+// SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase automatically.
+
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const GREEN = "#0A4502";
+const GOLD = "#F9DF06";
+
+type Status = "submitted" | "under_review" | "approved" | "rejected" | "enrolled" | "withdrawn";
+
+const esc = (v: unknown) =>
+  String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+
+// "R 1 500.00" – formatted by hand so it looks the same on every server.
+const rand = (n: number) => {
+  const [whole, cents] = Math.abs(Number(n)).toFixed(2).split(".");
+  return "R " + whole.replace(/\B(?=(\d{3})+(?!\d))/g, " ") + "." + cents;
+};
+
+function layout(institution: string, logoUrl: string | null, body: string, footer: string) {
+  return `<!doctype html><html><body style="margin:0;background:#f3fbf2;font-family:Segoe UI,Arial,sans-serif;color:#1e293b">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3fbf2;padding:24px 12px"><tr><td align="center">
+    <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0">
+      <tr><td style="background:${GREEN};padding:20px 24px;border-bottom:4px solid ${GOLD}">
+        <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+          ${logoUrl ? `<td style="padding-right:14px"><img src="${esc(logoUrl)}" width="56" height="56" alt="" style="border-radius:50%;background:#fff;display:block"></td>` : ""}
+          <td style="color:#ffffff;font-weight:700;font-size:16px;letter-spacing:.5px">${esc(institution.toUpperCase())}</td>
+        </tr></table>
+      </td></tr>
+      <tr><td style="padding:28px 24px;font-size:15px;line-height:1.6">${body}</td></tr>
+      <tr><td style="padding:16px 24px;background:#f8fafc;color:#64748b;font-size:12px;line-height:1.5">${footer}</td></tr>
+    </table>
+  </td></tr></table></body></html>`;
+}
+
+const box = (inner: string) =>
+  `<div style="margin:18px 0;padding:14px 16px;border-radius:12px;background:#fef9d4;border:1px dashed #e0c200">${inner}</div>`;
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+
+  try {
+    const { application_id } = await req.json().catch(() => ({}));
+    if (typeof application_id !== "string" || !/^[0-9a-f-]{36}$/i.test(application_id)) {
+      return json({ error: "application_id is required" }, 400);
+    }
+
+    const apiKey = Deno.env.get("BREVO_API_KEY");
+    const fromEmail = Deno.env.get("EMAIL_FROM");
+    if (!apiKey || !fromEmail) return json({ skipped: "Email is not configured yet (BREVO_API_KEY / EMAIL_FROM)." });
+
+    const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+      auth: { persistSession: false },
+    });
+
+    const { data: app, error } = await db.from("applications").select("*").eq("id", application_id).maybeSingle();
+    if (error) throw error;
+    if (!app) return json({ error: "Application not found" }, 404);
+
+    const status = app.status as Status;
+    if (!app.email) return json({ skipped: "Applicant has no email address." });
+    if (app.last_emailed_status === status) return json({ skipped: "Already emailed about this status." });
+    if (status === "withdrawn") return json({ skipped: "No email for withdrawn applications." });
+
+    const [{ data: settings }, { data: qual }, { data: student }, { data: paid }] = await Promise.all([
+      db.from("institution_settings").select("*").maybeSingle(),
+      app.qualification_id ? db.from("qualifications").select("title").eq("id", app.qualification_id).maybeSingle() : Promise.resolve({ data: null }),
+      app.student_id ? db.from("students").select("student_number, group_id").eq("id", app.student_id).maybeSingle() : Promise.resolve({ data: null }),
+      db.from("payments").select("amount").eq("application_id", app.id).eq("category", "registration_fee"),
+    ]);
+
+    const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
+    const siteUrl = (Deno.env.get("SITE_URL") || "").replace(/\/$/, "");
+    const logoUrl = siteUrl ? `${siteUrl}/logo.png` : null;
+    const programme = qual?.title ? `<strong>${esc(qual.title)}</strong>` : "your chosen programme";
+    const name = esc(app.first_names);
+    const ref = esc(app.reference_number);
+    const contact = [settings?.contact_phone, settings?.contact_email].filter(Boolean).map(esc).join(" · ");
+    const owing = Math.max(0, Number(app.registration_fee_due || 0) - (paid ?? []).reduce((s: number, p: { amount: number }) => s + Number(p.amount), 0));
+
+    const bankDetails = settings?.account_number
+      ? box(`<strong>Registration fee outstanding: ${rand(owing)}</strong> (non-refundable)<br>
+          Bank: ${esc(settings.bank_name)}<br>Account name: ${esc(settings.account_name)}<br>
+          Account number: ${esc(settings.account_number)}<br>Branch code: ${esc(settings.branch_code)}<br>
+          Reference: <strong>${esc(app.id_number)}</strong>`)
+      : "";
+
+    let subject = "";
+    let body = "";
+    switch (status) {
+      case "submitted":
+        subject = `Application received – ${app.reference_number}`;
+        body = `<p>Dear ${name},</p>
+          <p>Thank you for applying to <strong>${esc(institution)}</strong> for ${programme}. We have received your application.</p>
+          ${box(`Your application reference number:<br><span style="font-size:22px;font-weight:700;color:${GREEN};font-family:monospace">${ref}</span>`)}
+          <p>Please keep this number. Quote it whenever you contact us.</p>
+          ${owing > 0 ? `<p>Our records show the registration fee is still outstanding. If you have not paid yet, please pay using these details:</p>${bankDetails}` : ""}
+          <p>We will review your application and let you know the outcome by email.</p>`;
+        break;
+      case "under_review":
+        subject = `Your application is being reviewed – ${app.reference_number}`;
+        body = `<p>Dear ${name},</p>
+          <p>Your application (<strong>${ref}</strong>) for ${programme} is now <strong>being reviewed</strong> by our admissions team.</p>
+          <p>We will contact you if we need anything further, and you will receive another email once a decision has been made.</p>`;
+        break;
+      case "approved":
+        subject = `Congratulations – your application has been approved`;
+        body = `<p>Dear ${name},</p>
+          <p>We are pleased to inform you that your application (<strong>${ref}</strong>) for ${programme} has been <strong style="color:${GREEN}">approved</strong>.</p>
+          ${owing > 0 ? `<p>To complete your registration, please pay the outstanding registration fee:</p>${bankDetails}` : ""}
+          <p>Our office will be in touch with the next steps for your enrolment.</p>`;
+        break;
+      case "rejected":
+        subject = `Your application to ${institution}`;
+        body = `<p>Dear ${name},</p>
+          <p>Thank you for your interest in ${programme} and for the time you took to apply (<strong>${ref}</strong>).</p>
+          <p>After careful consideration, we regret to inform you that your application was <strong>not successful</strong> on this occasion.</p>
+          <p>You are welcome to contact our office if you have any questions, or to apply again for a future intake.</p>`;
+        break;
+      case "enrolled":
+        subject = `Welcome to ${institution} – you are enrolled`;
+        body = `<p>Dear ${name},</p>
+          <p>Welcome! You are now <strong style="color:${GREEN}">enrolled</strong> for ${programme}.</p>
+          ${student?.student_number ? box(`Your student number:<br><span style="font-size:22px;font-weight:700;color:${GREEN};font-family:monospace">${esc(student.student_number)}</span>`) : ""}
+          <p>Please use your student number in all communication with us. Our office will share your timetable and class details.</p>`;
+        break;
+    }
+
+    const footer = `${esc(institution)}${contact ? ` · ${contact}` : ""}<br>This is an automatic message about application ${ref}.`;
+    const html = layout(institution, logoUrl, body, footer);
+
+    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "api-key": apiKey, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        sender: { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
+        to: [{ email: app.email, name: `${app.first_names} ${app.surname}` }],
+        replyTo: settings?.contact_email ? { email: settings.contact_email } : undefined,
+        subject,
+        htmlContent: html,
+      }),
+    });
+    const ok = res.ok;
+    const errText = ok ? null : (await res.text()).slice(0, 500);
+
+    await db.from("email_log").insert({
+      application_id: app.id, student_id: app.student_id, email_type: status, to_email: app.email, subject, success: ok, error: errText,
+    });
+    if (ok) await db.from("applications").update({ last_emailed_status: status }).eq("id", app.id);
+
+    return json(ok ? { sent: status } : { error: "Email provider rejected the message", detail: errText }, ok ? 200 : 502);
+  } catch (err) {
+    return json({ error: (err as Error).message ?? String(err) }, 500);
+  }
+});

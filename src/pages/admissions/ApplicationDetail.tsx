@@ -1,16 +1,18 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowLeft, CheckCircle2, Download, FileText, GraduationCap, Search, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Download, FileText, GraduationCap, Mail, Search, XCircle } from "lucide-react";
 import { Alert, Button, Card, CardHeader, Field, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { ApplicationStatusBadge } from "@/components/StatusBadges";
 import { PaymentsPanel, usePayments } from "@/components/PaymentsPanel";
 import { useGroups, useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
-import { supabase } from "@/lib/supabase";
+import { notifyApplicant, supabase } from "@/lib/supabase";
 import type { Application, ApplicationStatus } from "@/lib/types";
 import { formatDate, formatRand, friendlyError, fullName, MODE_LABELS } from "@/lib/utils";
 
 const BUCKET = "application-files";
+
+interface EmailLogRow { id: string; email_type: string; to_email: string; subject: string; success: boolean; error: string | null; created_at: string }
 const FILE_LABELS: Record<string, string> = {
   "id-copy": "Certified copy of ID / passport",
   "school-certificate": "School certificate / report",
@@ -58,6 +60,15 @@ export default function ApplicationDetail() {
     },
   });
 
+  const emails = useQuery({
+    queryKey: ["email_log", id],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("email_log").select("*").eq("application_id", id!).order("created_at", { ascending: false });
+      if (error) return [] as EmailLogRow[];
+      return data as EmailLogRow[];
+    },
+  });
+
   // Possible duplicates: existing learners or other applications with the same ID number.
   const duplicates = useQuery({
     queryKey: ["application-duplicates", id, app.data?.id_number],
@@ -91,6 +102,7 @@ export default function ApplicationDetail() {
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ["application", id] });
+    queryClient.invalidateQueries({ queryKey: ["email_log", id] });
     queryClient.invalidateQueries({ queryKey: ["applications"] });
     queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
   }
@@ -104,6 +116,7 @@ export default function ApplicationDetail() {
       .eq("id", a.id);
     setBusy(null);
     if (error) return setError(friendlyError(error));
+    await notifyApplicant(a.id);
     refresh();
   }
 
@@ -122,6 +135,7 @@ export default function ApplicationDetail() {
     const { data, error } = await supabase.rpc("enrol_application", { _application_id: a.id, _group_id: groupId || null });
     setBusy(null);
     if (error) return setError(friendlyError(error));
+    await notifyApplicant(a.id);
     await refresh();
     queryClient.invalidateQueries({ queryKey: ["students"] });
     navigate(`/students/${data as string}`);
@@ -258,6 +272,26 @@ export default function ApplicationDetail() {
           ) : (
             <p className="px-1 text-xs text-slate-500">Payments for this applicant are now on their learner file.</p>
           )}
+
+          <Card>
+            <CardHeader title="Emails to applicant" description={a.email ? `Sent automatically to ${a.email}` : "No email address on this application"} />
+            {!emails.data?.length ? (
+              <p className="px-5 py-4 text-sm text-slate-500">{a.email ? "No emails sent yet." : "The applicant will not receive automatic emails."}</p>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {emails.data.map((e) => (
+                  <li key={e.id} className="flex items-start gap-3 px-5 py-3 text-sm">
+                    <Mail className={e.success ? "mt-0.5 h-4 w-4 text-brand-600" : "mt-0.5 h-4 w-4 text-red-500"} />
+                    <div className="min-w-0">
+                      <div className="font-medium text-slate-800">{e.subject}</div>
+                      <div className="text-xs text-slate-500">{formatDate(e.created_at)} · {e.success ? "Sent" : "Failed"}</div>
+                      {!e.success && e.error && <div className="truncate text-xs text-red-600" title={e.error}>{e.error}</div>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
 
           <Card>
             <CardHeader title="Documents uploaded" description="Sent with the application." />
