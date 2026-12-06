@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, FileText, ImagePlus, Inbox, Mail, MessageCircle, Pencil, Phone, Pin, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, FileText, ImagePlus, Inbox, Mail, MessageCircle, Pencil, Phone, Pin, Plus, Trash2 } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Spinner, Textarea, type BadgeTone } from "@/components/ui";
 import { useQualifications } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
@@ -89,6 +89,55 @@ function ImageInput({ path, onChange, folder, label = "Picture" }: { path: strin
           <input type="file" accept="image/*" className="hidden" disabled={busy} onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
         </label>
         {url && <Button type="button" size="sm" variant="ghost" onClick={() => onChange(null)}>Remove</Button>}
+      </div>
+      {error && <div className="mt-2"><Alert>{error}</Alert></div>}
+    </Field>
+  );
+}
+
+/** Extra photos for the slideshow at the top of the home page. Saved with the form. */
+function SlidesInput({ slides, onChange }: { slides: string[]; onChange: (x: string[]) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const MAX = 12;
+  async function add(files: FileList | null) {
+    if (!files?.length) return;
+    setBusy(true);
+    setError("");
+    const added: string[] = [];
+    const problems: string[] = [];
+    for (const file of Array.from(files).slice(0, MAX - slides.length)) {
+      try { added.push(await uploadWebsiteImage(file, "home")); } catch (e) { problems.push(`${file.name}: ${websiteError(e)}`); }
+    }
+    if (files.length > MAX - slides.length) problems.push(`only ${MAX} slideshow photos are allowed`);
+    onChange([...slides, ...added]);
+    setBusy(false);
+    if (problems.length) setError(`Not added: ${problems.join("; ")}`);
+  }
+  function move(k: number, dir: -1 | 1) {
+    const x = [...slides];
+    [x[k], x[k + dir]] = [x[k + dir], x[k]];
+    onChange(x);
+  }
+  return (
+    <Field label="Slideshow photos (optional)" hint="These photos fade in one after the other after the main picture. Leave empty for one still picture. Remember to click “Save” below.">
+      <div className="flex flex-wrap items-start gap-3">
+        {slides.map((p, k) => (
+          <div key={p} className="w-32">
+            <img src={imageUrl(p) ?? ""} alt="" className="h-20 w-32 rounded-lg object-cover ring-1 ring-slate-200" />
+            <div className="mt-1 flex items-center justify-between">
+              <button type="button" disabled={k === 0} onClick={() => move(k, -1)} aria-label="Move earlier" className="rounded p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30"><ChevronLeft className="h-4 w-4" /></button>
+              <button type="button" onClick={() => onChange(slides.filter((_, j) => j !== k))} className="text-xs font-medium text-red-600 hover:underline">Remove</button>
+              <button type="button" disabled={k === slides.length - 1} onClick={() => move(k, 1)} aria-label="Move later" className="rounded p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30"><ChevronRight className="h-4 w-4" /></button>
+            </div>
+          </div>
+        ))}
+        {slides.length < MAX && (
+          <label className={cn("flex h-20 w-32 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-slate-300 text-xs font-medium text-slate-600 hover:bg-brand-50", busy && "opacity-60")}>
+            <ImagePlus className="h-5 w-5" /> {busy ? "Uploading…" : "Add photos"}
+            <input type="file" accept="image/*" multiple className="hidden" disabled={busy} onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
+          </label>
+        )}
       </div>
       {error && <div className="mt-2"><Alert>{error}</Alert></div>}
     </Field>
@@ -208,6 +257,7 @@ function HomeSettings({ s }: { s: WebsiteSettings }) {
     setBusy(false);
     if (error) return setMsg({ tone: "red", text: websiteError(error) });
     if (s.hero_image_path && s.hero_image_path !== v.hero_image_path) removeWebsiteImage(s.hero_image_path);
+    for (const old of s.hero_slides ?? []) if (!(v.hero_slides ?? []).includes(old) && old !== v.hero_image_path) removeWebsiteImage(old);
     if (s.prospectus_path && s.prospectus_path !== v.prospectus_path) removeWebsiteImage(s.prospectus_path);
     if (s.guide_path && s.guide_path !== v.guide_path) removeWebsiteImage(s.guide_path);
     queryClient.invalidateQueries({ queryKey: ["website_settings"] });
@@ -229,7 +279,17 @@ function HomeSettings({ s }: { s: WebsiteSettings }) {
         <div className="grid gap-4 p-5 sm:grid-cols-2">
           <Field label="Main heading" required hint="Each line shows on its own line; the last line is gold." className="sm:col-span-2"><Textarea required rows={3} maxLength={160} {...text("hero_title")} /></Field>
           <Field label="Short sentence under the heading" className="sm:col-span-2"><Textarea rows={2} maxLength={300} {...text("hero_subtitle")} /></Field>
-          <div className="sm:col-span-2"><ImageInput folder="home" label="Picture next to the heading" path={v.hero_image_path} onChange={(p) => setV({ ...v, hero_image_path: p })} /></div>
+          <div className="sm:col-span-2"><ImageInput folder="home" label="Main picture (shows first)" path={v.hero_image_path} onChange={(p) => setV({ ...v, hero_image_path: p })} /></div>
+          <div className="sm:col-span-2">
+            <SlidesInput slides={v.hero_slides ?? []} onChange={(x) => setV({ ...v, hero_slides: x })} />
+          </div>
+          {(v.hero_slides ?? []).length > 0 && (
+            <Field label="Change photo every">
+              <Select value={String(v.hero_slide_seconds ?? 5)} onChange={(e) => setV({ ...v, hero_slide_seconds: Number(e.target.value) })}>
+                {[3, 4, 5, 6, 8, 10, 15].map((n) => <option key={n} value={n}>{n} seconds</option>)}
+              </Select>
+            </Field>
+          )}
           <div className="space-y-2 sm:col-span-2">
             <Check checked={v.applications_open} onChange={(x) => setV({ ...v, applications_open: x })}>Applications are open (shows the “Apply now” buttons)</Check>
           </div>

@@ -678,6 +678,8 @@ export interface WebsiteSettings {
   guide_path: string | null;
   gallery_title: string | null;
   layout: WebsiteLayout;
+  hero_slides: string[] | null;
+  hero_slide_seconds: number | null;
   updated_at: string;
 }
 

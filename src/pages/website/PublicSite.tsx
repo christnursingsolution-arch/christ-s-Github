@@ -467,10 +467,48 @@ export function PublicHome() {
 // ---------------------------------------------------------------------
 // Top of the home page – one of three layouts (Website → Home page → Website layout)
 // ---------------------------------------------------------------------
+/** The main picture first, then the slideshow photos (no repeats). */
+function heroSlides(s: WebsiteSettings | null | undefined) {
+  const paths = [s?.hero_image_path, ...(s?.hero_slides ?? [])].filter((p): p is string => !!p);
+  return [...new Set(paths)].map((p) => imageUrl(p)).filter((u): u is string => !!u);
+}
+
+/** Photos that fade from one to the next. One photo = a still picture. */
+function Slideshow({ slides, seconds, alt, className, dots }: {
+  slides: string[]; seconds?: number | null; alt: string; className?: string; dots?: boolean;
+}) {
+  const [i, setI] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const n = slides.length;
+  useEffect(() => {
+    if (n < 2 || paused || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const t = window.setInterval(() => setI((x) => (x + 1) % n), Math.min(15, Math.max(3, seconds ?? 5)) * 1000);
+    return () => window.clearInterval(t);
+  }, [n, paused, seconds]);
+  if (!n) return null;
+  const at = i % n;
+  return (
+    <div className={className} onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
+      {slides.map((src, k) => (
+        <img key={src} src={src} alt={k === at ? alt : ""} aria-hidden={k !== at} loading={k === 0 ? "eager" : "lazy"}
+          className={cn("absolute inset-0 h-full w-full object-cover object-[50%_25%] transition-opacity duration-1000 ease-in-out", k === at ? "opacity-100" : "opacity-0")} />
+      ))}
+      {dots && n > 1 && (
+        <div className="absolute inset-x-0 bottom-3 flex justify-center gap-2">
+          {slides.map((src, k) => (
+            <button key={src} type="button" onClick={() => setI(k)} aria-label={`Show photo ${k + 1} of ${n}`}
+              className={cn("h-2.5 rounded-full shadow ring-1 ring-black/10 transition-all", k === at ? "w-6 bg-white" : "w-2.5 bg-white/60 hover:bg-white/90")} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Hero({ layout, s, titleLines, applyOpen, prospectus }: {
   layout: WebsiteLayout; s: WebsiteSettings | null | undefined; titleLines: string[]; applyOpen: boolean; prospectus: string | null;
 }) {
-  const img = imageUrl(s?.hero_image_path);
+  const slides = heroSlides(s);
   const dark = layout !== "light";
   const badge = applyOpen && s?.applications_note && (
     <span className={cn(H, "rounded px-3.5 py-[7px] text-[13px] uppercase tracking-[.14em]", dark ? "bg-site-gold text-site-dark" : "bg-site-green text-white", layout === "photo" ? "self-center" : "self-start")}>{s.applications_note}</span>
@@ -499,8 +537,8 @@ function Hero({ layout, s, titleLines, applyOpen, prospectus }: {
   if (layout === "photo") {
     return (
       <section id="top" className="relative overflow-hidden bg-site-dark text-white">
-        {img && <img src={img} alt="" className="absolute inset-0 h-full w-full object-cover" />}
-        <div className="absolute inset-0 bg-gradient-to-b from-site-dark/80 via-site-dark/65 to-site-dark/90" />
+        <Slideshow slides={slides} seconds={s?.hero_slide_seconds} alt="" className="absolute inset-0" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-site-dark/80 via-site-dark/65 to-site-dark/90" />
         <div className="relative mx-auto flex min-h-[520px] max-w-[900px] flex-col items-center justify-center gap-5 px-6 py-20 text-center sm:min-h-[600px]">
           {badge}{title}{subtitle}{buttons}
         </div>
@@ -512,11 +550,11 @@ function Hero({ layout, s, titleLines, applyOpen, prospectus }: {
     <section id="top" className={dark ? "bg-site-green text-white" : "bg-gradient-to-br from-site-mint via-white to-site-cream"}>
       <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-12 px-6 py-12 sm:py-16">
         <div className="flex min-w-0 flex-[1_1_480px] flex-col gap-5">{badge}{title}{subtitle}{buttons}</div>
-        {img && (
+        {slides.length > 0 && (
           <div className="relative min-w-0 flex-[1_1_420px]">
             {!dark && <div aria-hidden className="absolute -right-3 -top-3 h-full w-full rounded-[28px] bg-site-gold/40" />}
-            <img src={img} alt={`${s?.site_name ?? ""} learners`}
-              className={cn("relative block w-full object-cover", dark ? "h-[260px] rounded-[14px] sm:h-[380px]" : "h-[280px] rounded-[28px] shadow-xl sm:h-[420px]")} />
+            <Slideshow slides={slides} seconds={s?.hero_slide_seconds} alt={`${s?.site_name ?? ""} learners`} dots
+              className={cn("relative w-full overflow-hidden", dark ? "h-[260px] rounded-[14px] sm:h-[380px]" : "h-[280px] rounded-[28px] shadow-xl sm:h-[420px]")} />
           </div>
         )}
       </div>
