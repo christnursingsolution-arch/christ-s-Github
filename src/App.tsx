@@ -32,6 +32,7 @@ import StaffList from "@/pages/staff/StaffList";
 import StaffProfile from "@/pages/staff/StaffProfile";
 import StaffRegister from "@/pages/staff/StaffRegister";
 import PayslipPrint from "@/pages/staff/PayslipPrint";
+import Timetable from "@/pages/timetables/Timetable";
 import { AwaitingAccess, SetupRequired } from "@/pages/StatusScreens";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } } });
@@ -93,6 +94,7 @@ export default function App() {
               <Route path="facilitators/register" element={<RequireRole roles={ADMIN}><StaffRegister /></RequireRole>} />
               <Route path="facilitators/new" element={<RequireRole roles={ADMIN}><StaffProfile /></RequireRole>} />
               <Route path="facilitators/:id" element={<RequireRole roles={ADMIN}><StaffProfile /></RequireRole>} />
+              <Route path="timetables" element={<RequireRole roles={STAFF}><Timetable /></RequireRole>} />
               <Route path="qcto" element={<RequireRole roles={ADMIN}><Compliance /></RequireRole>} />
               <Route path="documents" element={<RequireRole roles={ADMIN}><DocumentsOverview /></RequireRole>} />
               <Route path="finance" element={<RequireRole roles={ADMIN}><Finance /></RequireRole>} />

@@ -9,6 +9,7 @@ import { formatDate, fullName, MODE_LABELS } from "@/lib/utils";
 import { DocumentChecklist, useStudentFile } from "./students/StudentProfile";
 import { HoursProgress } from "@/components/HoursProgress";
 import { AssessmentsPanel } from "@/components/AssessmentsPanel";
+import { ClassTimetableCard } from "@/components/ClassTimetableCard";
 import { TuitionPanel } from "@/components/TuitionPanel";
 import { InvoicesPanel } from "@/components/InvoicesPanel";
 
@@ -59,6 +60,7 @@ export default function MyProfile() {
         </Card>
         <div className="space-y-6">
           <HoursProgress studentId={s.id} qualificationId={s.qualification_id} />
+          <ClassTimetableCard groupId={s.group_id} />
           <AssessmentsPanel studentId={s.id} staff={false} />
           <TuitionPanel student={s} editable={false} />
           <InvoicesPanel studentId={s.id} editable={false} />

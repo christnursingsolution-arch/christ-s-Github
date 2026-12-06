@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, CheckCheck, Save, Trash2 } from "lucide-react";
 import { Alert, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
@@ -38,7 +38,12 @@ export default function Register() {
   const groups = useTeachingGroups();
   const facilitators = useFacilitators();
 
-  const [form, setForm] = useState({ group_id: "", module_id: "", facilitator_id: "", session_date: today(), start_time: "08:00", end_time: "16:00", venue: "", content_covered: "" });
+  // "Take register" from the timetable passes the class, module, times and venue.
+  const [params] = useSearchParams();
+  const [form, setForm] = useState({
+    group_id: params.get("group") ?? "", module_id: params.get("module") ?? "", facilitator_id: "", session_date: today(),
+    start_time: params.get("start") || "08:00", end_time: params.get("end") || "16:00", venue: params.get("venue") ?? "", content_covered: "",
+  });
   const [topicIds, setTopicIds] = useState<string[]>([]);
   const [marks, setMarks] = useState<Record<string, Mark>>({});
   const [saving, setSaving] = useState(false);

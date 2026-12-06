@@ -497,3 +497,17 @@ export interface Payslip {
   notes: string | null;
   created_at: string;
 }
+
+export interface TimetableSlot {
+  id: string;
+  group_id: string;
+  module_id: string | null;
+  facilitator_id: string | null;
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+  venue: string | null;
+  valid_from: string | null;
+  valid_to: string | null;
+  notes: string | null;
+}

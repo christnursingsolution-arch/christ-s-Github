@@ -49,7 +49,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "facilitators", label: "Facilitator & Staff", path: "/facilitators", icon: UserCheck, roles: ADMIN, phase: "live",
     summary: "Staff profiles, contracts and allocations.",
     planned: ["Staff profiles and qualifications", "Employment contracts", "Module and group allocations", "Assessment responsibilities", "Staff attendance and performance records"] },
-  { key: "timetables", label: "Timetable Management", path: "/timetables", icon: CalendarDays, roles: STAFF, phase: 3,
+  { key: "timetables", label: "Timetable Management", path: "/timetables", icon: CalendarDays, roles: STAFF, phase: "live",
     summary: "Programme, class and facilitator schedules.",
     planned: ["Programme and module timetables", "Facilitator schedules", "Classroom and group allocation", "Assessment and practical training dates"] },
   { key: "practical", label: "Practical Training", path: "/practical", icon: HeartPulse, roles: STAFF, phase: 4,
