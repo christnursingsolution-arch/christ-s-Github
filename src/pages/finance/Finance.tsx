@@ -6,7 +6,7 @@ import { Wallet } from "lucide-react";
 import { Alert, Badge, Card, EmptyState, Input, PageHeader, Spinner } from "@/components/ui";
 import { useInstitutionSettings } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
-import type { FeeAccount, Payment, Student } from "@/lib/types";
+import type { FeeAccount, PayfastPayment, Payment, Student } from "@/lib/types";
 import { cn, formatDate, formatRand, friendlyError, fullName, PAYMENT_CATEGORY_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/utils";
 
 export default function Finance() {
@@ -175,6 +175,65 @@ export default function Finance() {
           </div>
         )}
       </Card>
+      <OnlinePayments enabled={Boolean(settings.data?.payfast_enabled)} />
     </div>
+  );
+}
+
+const PF_STATUS: Record<PayfastPayment["status"], { label: string; tone: "green" | "gold" | "red" | "slate" }> = {
+  complete: { label: "Paid", tone: "green" },
+  pending: { label: "Started – not paid", tone: "gold" },
+  cancelled: { label: "Cancelled", tone: "slate" },
+  failed: { label: "Failed", tone: "red" },
+};
+
+/** Every PayFast payment attempt, with the result PayFast reported. */
+function OnlinePayments({ enabled }: { enabled: boolean }) {
+  const [showAll, setShowAll] = useState(false);
+  const q = useQuery({
+    queryKey: ["payfast_payments", showAll],
+    queryFn: async () => {
+      let r = supabase.from("payfast_payments").select("*").order("created_at", { ascending: false }).limit(100);
+      if (!showAll) r = r.eq("status", "complete");
+      const { data, error } = await r;
+      if (error) throw error;
+      return data as PayfastPayment[];
+    },
+  });
+  if (q.error || (!enabled && !q.data?.length)) return null;
+  return (
+    <Card>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+        <div>
+          <h2 className="font-semibold text-brand-900">Online payments (PayFast)</h2>
+          <p className="text-sm text-slate-500">Recorded automatically under the learner’s payments once PayFast confirms them.</p>
+        </div>
+        <label className="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Also show unpaid / cancelled attempts</label>
+      </div>
+      {q.isLoading ? <Spinner /> : !q.data?.length ? <EmptyState icon={<Wallet className="h-6 w-6" />} title="No online payments yet" /> : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-brand-50 text-xs uppercase tracking-wide text-brand-800">
+              <tr><th className="px-4 py-2">Date</th><th className="px-4 py-2">For</th><th className="px-4 py-2 text-right">Amount</th><th className="px-4 py-2 text-right">PayFast fee</th><th className="px-4 py-2">Status</th></tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {q.data.map((p) => (
+                <tr key={p.id}>
+                  <td className="whitespace-nowrap px-4 py-2">{formatDate(p.completed_at ?? p.created_at)}</td>
+                  <td className="px-4 py-2">
+                    {p.student_id ? <Link to={`/students/${p.student_id}`} className="font-medium text-brand-800 hover:underline">{p.item_name}</Link> : p.item_name}
+                    {p.pf_payment_id && <div className="text-xs text-slate-500">PayFast ref. {p.pf_payment_id}</div>}
+                    {p.error && <div className="text-xs text-red-600">{p.error}</div>}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-2 text-right font-medium">{formatRand(p.amount_paid ?? p.amount)}</td>
+                  <td className="whitespace-nowrap px-4 py-2 text-right text-slate-500">{p.fee != null ? formatRand(p.fee) : "—"}</td>
+                  <td className="px-4 py-2"><Badge tone={PF_STATUS[p.status].tone}>{PF_STATUS[p.status].label}</Badge></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
   );
 }

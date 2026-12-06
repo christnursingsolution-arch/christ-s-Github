@@ -60,13 +60,13 @@ export default function MyProfile() {
             Timetables, results and announcements will appear here as those modules are added.
           </p>
         </Card>
+          <TuitionPanel student={s} editable={false} />
           <PracticalPanel studentId={s.id} staff={false} />
         </div>
         <div className="space-y-6">
           <HoursProgress studentId={s.id} qualificationId={s.qualification_id} />
           <ClassTimetableCard groupId={s.group_id} />
           <AssessmentsPanel studentId={s.id} staff={false} />
-          <TuitionPanel student={s} editable={false} />
           <InvoicesPanel studentId={s.id} editable={false} />
           {documents.data && <DocumentChecklist studentId={s.id} documents={documents.data} editable={false} />}
         </div>

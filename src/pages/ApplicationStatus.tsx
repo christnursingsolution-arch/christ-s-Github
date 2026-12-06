@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase";
 import type { ApplicationStatus as Status, InstitutionSettings, LearningMode } from "@/lib/types";
 import { APPLICATION_FORM_PATH, cn, formatDate, formatRand, friendlyError, MODE_LABELS, shortTime } from "@/lib/utils";
 import { institutionFileUrl } from "@/pages/settings/OnboardingTab";
+import { PaymentReturnNotice, PayOnlineButton } from "@/components/PayOnline";
 
 export const APPLICATION_STATUS_PATH = "/applicationstatus";
 
@@ -159,7 +160,7 @@ function NextSteps({ ob, onUploaded }: { ob: Onboarding; onUploaded: () => void 
   );
 }
 
-function Progress({ app, settings, onRefresh }: { app: Tracked; settings: InstitutionSettings | null; onRefresh: () => void }) {
+function Progress({ app, settings, onRefresh, payTarget }: { app: Tracked; settings: InstitutionSettings | null; onRefresh: () => void; payTarget: { token?: string; reference?: string; id_number?: string } }) {
   const fee = Number(app.registration_fee_due);
   const owing = Math.max(0, fee - Number(app.amount_paid));
   const s = app.status;
@@ -187,7 +188,10 @@ function Progress({ app, settings, onRefresh }: { app: Tracked; settings: Instit
               {owing === 0 ? <>Payment of {formatRand(fee)} confirmed by our office.</> : (
                 <>
                   {formatRand(owing)} still to be confirmed (non-refundable).{" "}
-                  {app.documents.includes("proof-of-payment") ? "We have your proof of payment and will confirm it soon." : "Please pay and send us your proof of payment."}
+                  {app.documents.includes("proof-of-payment") ? "We have your proof of payment and will confirm it soon." : settings?.payfast_enabled ? "Pay online now, or pay by EFT and send us your proof of payment." : "Please pay and send us your proof of payment."}
+                  {settings?.payfast_enabled && !app.documents.includes("proof-of-payment") && s !== "rejected" && (
+                    <PayOnlineButton className="mt-3" target={{ kind: "registration_fee", ...payTarget }} label={`Pay ${formatRand(owing)} online`} />
+                  )}
                   {settings?.account_number && (
                     <span className="mt-1 block text-xs text-slate-500">
                       {settings.bank_name} · {settings.account_name} · Acc {settings.account_number} · Branch {settings.branch_code} · Reference: your ID number
@@ -219,7 +223,7 @@ function Progress({ app, settings, onRefresh }: { app: Tracked; settings: Instit
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="mb-3 font-semibold text-brand-900">Documents we received</h2>
         <ul className="space-y-2 text-sm">
-          {DOCS.filter(([k]) => k !== "proof-of-payment" || fee > 0 || app.documents.includes(k)).map(([k, label]) => {
+          {DOCS.filter(([k]) => k !== "proof-of-payment" || app.documents.includes(k) || (fee > 0 && owing > 0 && !settings?.payfast_enabled)).map(([k, label]) => {
             const got = app.documents.includes(k);
             return (
               <li key={k} className="flex items-center gap-2">
@@ -283,7 +287,8 @@ export default function ApplicationStatus() {
       <main className="mx-auto max-w-3xl px-4 py-8 sm:px-5">
         {app ? (
           <>
-            <Progress app={app} settings={settings} onRefresh={refresh} />
+            <div className="mb-4 empty:hidden"><PaymentReturnNotice /></div>
+            <Progress app={app} settings={settings} onRefresh={refresh} payTarget={token ? { token } : { reference: app.reference_number, id_number: idNumber }} />
             <div className="mt-6 text-center">
               <Button variant="outline" onClick={refresh} loading={busy}>Refresh</Button>
             </div>

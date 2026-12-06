@@ -173,6 +173,7 @@ export interface InstitutionSettings {
   physical_address: string | null;
   uniform_info: string | null;
   onboarding_lead_business_days: number;
+  payfast_enabled?: boolean;
   accreditation_number: string | null;
   payment_instructions: string | null;
   require_fee_before_enrolment: boolean;
@@ -593,4 +594,20 @@ export interface LogbookEntry {
   reviewed_at: string | null;
   created_by: string | null;
   created_at: string;
+}
+
+export interface PayfastPayment {
+  id: string;
+  kind: "registration_fee" | "tuition";
+  application_id: string | null;
+  student_id: string | null;
+  amount: number;
+  item_name: string;
+  status: "pending" | "complete" | "failed" | "cancelled";
+  pf_payment_id: string | null;
+  amount_paid: number | null;
+  fee: number | null;
+  error: string | null;
+  created_at: string;
+  completed_at: string | null;
 }

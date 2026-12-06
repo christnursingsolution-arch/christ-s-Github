@@ -4,6 +4,7 @@ import { CheckCircle2, FileUp, Send } from "lucide-react";
 import { Alert, Button, Field, Input, Select, Textarea } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { PublicHeader } from "@/components/layout/PublicHeader";
+import { PayOnlineButton } from "@/components/PayOnline";
 import { notifyApplicant, supabase } from "@/lib/supabase";
 import type { InstitutionSettings, Qualification } from "@/lib/types";
 import {
@@ -70,8 +71,13 @@ function PaymentDetails({ fee, settings, reference }: { fee: number; settings: I
         <p className="rounded-xl bg-brand-50 p-4">Please contact our office{settings?.contact_phone ? ` on ${settings.contact_phone}` : ""} for payment details.</p>
       )}
       {settings?.payment_instructions && <p className="whitespace-pre-wrap">{settings.payment_instructions}</p>}
+      {settings?.payfast_enabled && (
+        <p className="rounded-xl border border-gold-300 bg-gold-50 p-3 font-medium text-brand-900">
+          Or pay online by card or Instant EFT straight after you submit this form – then you don’t need a proof of payment.
+        </p>
+      )}
       <p className="text-xs text-slate-500">
-        Pay before submitting this form, then upload your proof of payment in the Documents section below. Questions? Contact our office
+        {settings?.payfast_enabled ? "If you pay by EFT, pay before submitting this form and" : "Pay before submitting this form, then"} upload your proof of payment in the Documents section below. Questions? Contact our office
         {settings?.contact_phone ? ` on ${settings.contact_phone}` : ""}{settings?.contact_email ? ` or ${settings.contact_email}` : ""}.
       </p>
     </div>
@@ -100,7 +106,9 @@ export default function Apply() {
   const selected = qualifications.find((q) => q.id === values.qualification_id);
   const fee = Number(selected?.registration_fee ?? 0);
   // Proof of payment is only needed when the programme has a registration fee.
-  const requiredUploads = UPLOADS.filter((u) => u.key !== "proof-of-payment" || fee > 0);
+  // With online payments switched on, it can also be paid by card after submitting.
+  const requiredUploads = UPLOADS.filter((u) => u.key !== "proof-of-payment" || (fee > 0 && !settings?.payfast_enabled));
+  const uploadList = UPLOADS.filter((u) => u.key !== "proof-of-payment" || fee > 0);
 
   const set = (k: keyof Values) => (e: { target: { value: string } }) => setValues((v) => ({ ...v, [k]: e.target.value }));
 
@@ -134,7 +142,7 @@ export default function Apply() {
       const row = (Array.isArray(data) ? data[0] : data) as { id: string; reference_number: string };
 
       const uploadProblems: string[] = [];
-      for (const u of requiredUploads) {
+      for (const u of uploadList) {
         const file = files[u.key];
         if (!file) continue;
         const ext = file.name.split(".").pop()?.toLowerCase() || "pdf";
@@ -173,6 +181,12 @@ export default function Apply() {
             {done.fee > 0 && !done.paidProof && (
               <div className="mt-6 text-left">
                 <h2 className="mb-2 font-semibold text-brand-900">Next step: pay the registration fee</h2>
+                {settings?.payfast_enabled && (
+                  <div className="mb-4 rounded-xl border border-gold-300 bg-gold-50 p-4">
+                    <div className="mb-2 font-medium text-brand-900">Pay now by card or Instant EFT</div>
+                    <PayOnlineButton target={{ kind: "registration_fee", reference: done.reference, id_number: done.idNumber }} label={`Pay ${formatRand(done.fee)} online`} />
+                  </div>
+                )}
                 <PaymentDetails fee={done.fee} settings={settings} reference={done.idNumber} />
               </div>
             )}
@@ -289,14 +303,15 @@ export default function Apply() {
               <p className="text-sm text-slate-600 sm:col-span-2">
                 Upload a PDF or a clear photo of each document (max {MAX_MB} MB each). Your application can only be submitted once all documents are attached.
               </p>
-              {requiredUploads.map((u) => {
-                const missing = showMissing && !files[u.key];
+              {uploadList.map((u) => {
+                const required = requiredUploads.includes(u);
+                const missing = required && showMissing && !files[u.key];
                 return (
                   <label key={u.key} className={cn("flex cursor-pointer items-center gap-3 rounded-xl border border-dashed p-4 sm:col-span-2",
                     files[u.key] ? "border-brand-500 bg-brand-50" : missing ? "border-red-400 bg-red-50" : "border-brand-300 bg-brand-50/60 hover:bg-brand-50")}>
                     {files[u.key] ? <CheckCircle2 className="h-5 w-5 shrink-0 text-brand-600" /> : <FileUp className={cn("h-5 w-5 shrink-0", missing ? "text-red-500" : "text-brand-600")} />}
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-medium text-slate-800">{u.label} <span className="text-red-600">*</span></span>
+                      <span className="block text-sm font-medium text-slate-800">{u.label} {required ? <span className="text-red-600">*</span> : <span className="font-normal text-slate-500">(optional – or pay online after submitting)</span>}</span>
                       <span className={cn("block truncate text-xs", missing ? "font-medium text-red-600" : "text-slate-500")}>
                         {files[u.key]?.name ?? (missing ? "Required – tap to choose a file" : "Tap to choose a file")}
                       </span>

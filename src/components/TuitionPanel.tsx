@@ -6,6 +6,7 @@ import { useInstitutionSettings, useQualifications } from "@/hooks/useReferenceD
 import { supabase } from "@/lib/supabase";
 import type { FeePlanType, FeeScheduleRow, InstalmentStatus, Student, StudentFeePlan } from "@/lib/types";
 import { cn, formatDate, formatRand, friendlyError } from "@/lib/utils";
+import { PaymentReturnNotice, PayOnlineButton } from "@/components/PayOnline";
 
 export const INSTALMENT_STATUS: Record<InstalmentStatus, { label: string; tone: BadgeTone }> = {
   paid: { label: "Paid", tone: "green" },
@@ -115,6 +116,31 @@ function usePaymentReminders(studentId: string, enabled: boolean) {
   });
 }
 
+/** Learner: pay tuition online with PayFast. */
+function PayOnlineBox({ rows, outstanding }: { rows: FeeScheduleRow[]; outstanding: number }) {
+  const dueNow = rows.filter((r) => r.status === "overdue" || r.status === "open").reduce((s, r) => s + Number(r.balance), 0);
+  const nextUp = rows.find((r) => r.status === "upcoming" && Number(r.balance) > 0);
+  const suggested = Math.round((dueNow > 0 ? dueNow : Number(nextUp?.balance ?? outstanding)) * 100) / 100;
+  const [choice, setChoice] = useState<"due" | "all" | "other">("due");
+  const [other, setOther] = useState("");
+  const amount = choice === "due" ? suggested : choice === "all" ? outstanding : Number(other);
+  const valid = amount >= 10 && amount <= outstanding;
+  return (
+    <div className="border-b border-slate-100 bg-gold-50/60 p-5">
+      <div className="mb-3 font-semibold text-brand-900">Pay online</div>
+      <div className="mb-3 flex flex-wrap gap-4 text-sm">
+        <label className="flex items-center gap-2"><input type="radio" checked={choice === "due"} onChange={() => setChoice("due")} /> {dueNow > 0 ? "Amount due now" : "Next payment"}: <strong>{formatRand(suggested)}</strong></label>
+        {outstanding > suggested && <label className="flex items-center gap-2"><input type="radio" checked={choice === "all"} onChange={() => setChoice("all")} /> Everything outstanding: <strong>{formatRand(outstanding)}</strong></label>}
+        <label className="flex items-center gap-2"><input type="radio" checked={choice === "other"} onChange={() => setChoice("other")} /> Other amount:
+          <Input type="number" min="10" step="0.01" className="h-9 w-32" value={other} onFocus={() => setChoice("other")} onChange={(e) => setOther(e.target.value)} placeholder="R" />
+        </label>
+      </div>
+      {choice === "other" && other && !valid && <p className="mb-2 text-sm text-red-600">Choose an amount between R10 and {formatRand(outstanding)}.</p>}
+      <PayOnlineButton target={{ kind: "tuition", amount }} label={valid ? `Pay ${formatRand(amount)} now` : "Pay now"} disabled={!valid} />
+    </div>
+  );
+}
+
 export function TuitionPanel({ student, editable }: { student: Student; editable: boolean }) {
   const plan = useFeePlan(student.id);
   const schedule = useFeeSchedule(student.id, Boolean(plan.data));
@@ -131,6 +157,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
 
   return (
     <Card>
+      {!editable && <div className="px-5 pt-4 empty:hidden"><PaymentReturnNotice /></div>}
       <CardHeader title="Tuition fees" description={plan.data?.plan === "monthly" ? rule : undefined}
         action={editable && plan.data && !editing && <Button size="sm" variant="outline" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" /> Change plan</Button>} />
       {plan.isLoading ? <Spinner /> : editing ? (
@@ -154,6 +181,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
               {next && <div className="text-xs text-slate-600">{formatDate(next.window_opens)} – {formatDate(next.due_date)}</div>}
             </div>
           </div>
+          {!editable && st?.payfast_enabled && outstanding > 0 && <PayOnlineBox rows={rows} outstanding={outstanding} />}
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="bg-brand-50 text-xs uppercase tracking-wide text-brand-800">

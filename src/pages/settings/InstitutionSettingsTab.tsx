@@ -7,7 +7,7 @@ import type { InstitutionSettings } from "@/lib/types";
 import { friendlyError } from "@/lib/utils";
 
 const TEXT_FIELDS = ["institution_name", "contact_phone", "contact_email", "bank_name", "account_name", "account_number", "branch_code", "account_type", "payment_instructions", "physical_address", "accreditation_number", "company_registration_number", "uif_reference_number", "paye_reference_number"] as const;
-type Values = Record<(typeof TEXT_FIELDS)[number], string> & { require_fee_before_enrolment: boolean; minimum_attendance_percent: string; payment_window_start_day: string; payment_due_day: string; late_penalty_percent: string; payment_reminders_enabled: boolean; default_pass_mark_percent: string };
+type Values = Record<(typeof TEXT_FIELDS)[number], string> & { require_fee_before_enrolment: boolean; minimum_attendance_percent: string; payment_window_start_day: string; payment_due_day: string; late_penalty_percent: string; payment_reminders_enabled: boolean; default_pass_mark_percent: string; payfast_enabled: boolean };
 
 export default function InstitutionSettingsTab() {
   const settings = useInstitutionSettings();
@@ -28,6 +28,7 @@ export default function InstitutionSettingsTab() {
         late_penalty_percent: String(s.late_penalty_percent ?? 33),
         payment_reminders_enabled: s.payment_reminders_enabled ?? true,
         default_pass_mark_percent: String(s.default_pass_mark_percent ?? 50),
+        payfast_enabled: s.payfast_enabled ?? false,
       });
     }
   }, [settings.data]);
@@ -50,6 +51,8 @@ export default function InstitutionSettingsTab() {
       payment_reminders_enabled: values!.payment_reminders_enabled,
     };
     // Only once migration 014 (assessments) has been run.
+    // Only once migration 021 (PayFast) has been run.
+    if (settings.data && "payfast_enabled" in settings.data) payload.payfast_enabled = values!.payfast_enabled;
     if (hasPassMark) payload.default_pass_mark_percent = Math.min(100, Math.max(0, Number(values!.default_pass_mark_percent || 50)));
     // Only fields that exist in the database (newer ones need their migration first).
     TEXT_FIELDS.forEach((k) => { if (settings.data && k in settings.data) payload[k] = values![k].trim() || null; });
@@ -144,6 +147,20 @@ export default function InstitutionSettingsTab() {
             </span>
           </span>
         </label>
+        {settings.data && "payfast_enabled" in settings.data && (
+          <label className="flex items-start gap-3 border-t border-slate-100 px-5 py-4 text-sm">
+            <input type="checkbox" className="mt-0.5 h-5 w-5 accent-brand-700" checked={values.payfast_enabled}
+              onChange={(e) => setValues((v) => v && { ...v, payfast_enabled: e.target.checked })} />
+            <span>
+              <span className="font-medium text-slate-800">Online payments with PayFast</span>
+              <span className="block text-slate-500">
+                Shows “Pay online” buttons: applicants can pay the registration fee and learners their tuition by card or Instant EFT.
+                Payments are recorded automatically once PayFast confirms them. Until your PayFast details are added to the email function,
+                PayFast’s <strong>test</strong> mode is used (no real money).
+              </span>
+            </span>
+          </label>
+        )}
       </Card>
       {message && <Alert tone={message.tone}>{message.text}</Alert>}
       <Button type="submit" variant="gold" loading={saving}>Save settings</Button>

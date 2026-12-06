@@ -136,6 +136,14 @@ All invoices are listed under Financial Management → Invoices; learners see th
 - **Logbook**: learners add their own entries in their portal (date, hours, what they did, a photo of the signed page as evidence). Facilitators of the learner and administrators **approve** or **send back** entries; only approved hours count. Approved entries are locked for learners.
 - **To approve** tab with all waiting entries; progress bars per placement; printable logbook with signature lines for the learner, supervisor and assessor.
 
+## PayFast online payments ✅ (migration 021)
+
+- **Applicants** pay the registration fee online on the application status page (and straight after submitting the form); the proof-of-payment upload becomes optional.
+- **Learners** pay tuition online in their portal: the amount due now, everything outstanding, or another amount.
+- PayFast notifies the email function (`?payfast=itn`); the notification is checked (signature, merchant, amount, and confirmed with PayFast) before the payment is recorded automatically under **Payments** (method PayFast, PayFast reference, fee in the notes). Repeated notifications are ignored.
+- **Financial Management → Online payments (PayFast)** lists every online payment, and optionally unpaid / cancelled attempts.
+- Switch on in **System Settings → Online payments with PayFast**. Without PayFast secrets the PayFast **sandbox** (test, no real money) is used. For real payments add the Edge Function secrets `PAYFAST_MODE=live`, `PAYFAST_MERCHANT_ID`, `PAYFAST_MERCHANT_KEY` and `PAYFAST_PASSPHRASE` (set the same passphrase in PayFast → Settings → Integration).
+
 ## Setting up
 1. **Database:** in Supabase open **SQL Editor → New query**, paste the contents of each file in
    `supabase/migrations/` **in date order**, and click **Run** — once per file, never twice.

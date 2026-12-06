@@ -26,8 +26,13 @@
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase automatically.
 //
 // Administrators can send the current email again with { "application_id": "...", "force": true }.
+//
+// PAYFAST: { "run": "payfast-start", ... } starts an online payment (registration fee or
+// tuition); PayFast then notifies this function at ?payfast=itn and the payment is
+// recorded automatically. See the PAYFAST_* secrets further down.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { createHash } from "node:crypto";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -377,14 +382,195 @@ async function sendComplianceAlerts(db: Db, apiKey: string, fromEmail: string, s
   return out;
 }
 
+// ---------------------------------------------------------------------
+// PayFast online payments
+// ---------------------------------------------------------------------
+// Secrets (optional – without them the PayFast SANDBOX test account is used):
+//   PAYFAST_MODE         "live" for real payments; anything else = sandbox (testing)
+//   PAYFAST_MERCHANT_ID  from your PayFast dashboard (Settings -> Integration)
+//   PAYFAST_MERCHANT_KEY from your PayFast dashboard
+//   PAYFAST_PASSPHRASE   the passphrase you set in PayFast (Settings -> Integration -> Security passphrase)
+const SANDBOX_MERCHANT = { id: "10000100", key: "46f0cd694581a", passphrase: "jt7NOE43FZPn" };
+
+function payfastConfig() {
+  const live = (Deno.env.get("PAYFAST_MODE") || "").toLowerCase() === "live";
+  const id = Deno.env.get("PAYFAST_MERCHANT_ID");
+  const key = Deno.env.get("PAYFAST_MERCHANT_KEY");
+  if (live && (!id || !key)) return null;
+  const host = live ? "https://www.payfast.co.za" : "https://sandbox.payfast.co.za";
+  return {
+    live,
+    merchantId: id || SANDBOX_MERCHANT.id,
+    merchantKey: key || SANDBOX_MERCHANT.key,
+    passphrase: (id ? Deno.env.get("PAYFAST_PASSPHRASE") : SANDBOX_MERCHANT.passphrase) || "",
+    processUrl: `${host}/eng/process`,
+    validateUrl: `${host}/eng/query/validate`,
+  };
+}
+
+/** PHP urlencode(), which PayFast uses for its signature. */
+const pfEncode = (v: string) =>
+  encodeURIComponent(v).replace(/[!'()*~]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase()).replace(/%20/g, "+");
+
+function pfParamString(pairs: [string, string][]) {
+  return pairs.map(([k, v]) => `${k}=${pfEncode(v.trim())}`).join("&");
+}
+
+function pfSignature(pairs: [string, string][], passphrase: string) {
+  let s = pfParamString(pairs);
+  if (passphrase) s += `&passphrase=${pfEncode(passphrase.trim())}`;
+  return createHash("md5").update(s).digest("hex");
+}
+
+const saToday = () => new Date(Date.now() + 2 * 3600 * 1000).toISOString().slice(0, 10);
+
+/** PayFast tells us about a payment (ITN). Checks it, then records the payment. */
+async function handlePayfastItn(req: Request) {
+  const ok = () => new Response("OK", { status: 200 });
+  const cfg = payfastConfig();
+  const body = await req.text();
+  const pairs = [...new URLSearchParams(body).entries()];
+  const data = Object.fromEntries(pairs);
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  const id = data.m_payment_id;
+  if (!cfg || !id || !/^[0-9a-f-]{36}$/i.test(id)) return ok();
+
+  const { data: rec } = await db.from("payfast_payments").select("*").eq("id", id).maybeSingle();
+  if (!rec) return ok();
+  const fail = async (error: string) => {
+    await db.from("payfast_payments").update({ error, itn: data }).eq("id", id);
+    return ok();
+  };
+
+  // 1. Signature
+  const withoutSig = pairs.filter(([k]) => k !== "signature");
+  if (pfSignature(withoutSig, cfg.passphrase) !== data.signature) return fail("Invalid signature");
+  // 2. Merchant and amount
+  if (data.merchant_id !== cfg.merchantId) return fail("Wrong merchant");
+  if (Math.abs(Number(data.amount_gross) - Number(rec.amount)) > 0.01) return fail(`Amount ${data.amount_gross} does not match ${rec.amount}`);
+  // 3. Confirm with PayFast that it really sent this
+  try {
+    const v = await fetch(cfg.validateUrl, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: pfParamString(withoutSig) });
+    if ((await v.text()).trim() !== "VALID") return fail("PayFast did not confirm this notification");
+  } catch (e) {
+    return fail(`Could not reach PayFast to confirm: ${(e as Error).message}`);
+  }
+
+  if (rec.status === "complete") return ok(); // already recorded
+  const status = data.payment_status;
+  if (status !== "COMPLETE") {
+    await db.from("payfast_payments").update({ status: status === "CANCELLED" ? "cancelled" : "failed", pf_payment_id: data.pf_payment_id || null, itn: data, error: null }).eq("id", id);
+    return ok();
+  }
+
+  // Record the payment in Financial Management.
+  let studentId: string | null = rec.student_id;
+  if (!studentId && rec.application_id) {
+    const { data: app } = await db.from("applications").select("student_id").eq("id", rec.application_id).maybeSingle();
+    studentId = app?.student_id ?? null;
+  }
+  const { data: pay, error: payErr } = await db.from("payments").insert({
+    application_id: rec.application_id, student_id: studentId, category: rec.kind, amount: Number(data.amount_gross),
+    payment_date: saToday(), method: "payfast", reference: data.pf_payment_id || null,
+    notes: `Paid online with PayFast${data.amount_fee ? ` (PayFast fee R${Math.abs(Number(data.amount_fee)).toFixed(2)})` : ""}`, recorded_by: null,
+  }).select("id").single();
+  if (payErr) return fail(`Payment could not be recorded: ${payErr.message}`);
+  await db.from("payfast_payments").update({
+    status: "complete", pf_payment_id: data.pf_payment_id || null, amount_paid: Number(data.amount_gross), fee: data.amount_fee ? Math.abs(Number(data.amount_fee)) : null,
+    payment_id: pay.id, itn: data, error: null, completed_at: new Date().toISOString(),
+  }).eq("id", id);
+  return ok();
+}
+
+/** Start an online payment: returns the PayFast address and the form fields to post. */
+async function startPayfast(req: Request, input: Record<string, unknown>) {
+  const cfg = payfastConfig();
+  const out = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+  if (!cfg) return out({ error: "PayFast is not set up yet (PAYFAST_MERCHANT_ID / PAYFAST_MERCHANT_KEY)." }, 400);
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
+  if (!settings?.payfast_enabled) return out({ error: "Online payments are switched off." }, 400);
+
+  const fn = typeof input.fn === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(input.fn) ? input.fn : "application-email";
+  const site = (() => {
+    const raw = (Deno.env.get("SITE_URL") || (typeof input.origin === "string" ? input.origin : "")).trim();
+    try { return new URL(raw.includes("://") ? raw : `https://${raw}`).origin; } catch { return ""; }
+  })();
+  if (!site) return out({ error: "SITE_URL is not set." }, 400);
+  const institution: string = settings.institution_name || "Christ Nursing Solution Academy";
+
+  let rec: Record<string, unknown>;
+  let back: string;
+  let person: { first: string; last: string; email: string | null };
+  if (input.kind === "tuition") {
+    const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+    const { data: who } = token ? await db.auth.getUser(token).catch(() => ({ data: { user: null } })) : { data: { user: null } };
+    if (!who?.user) return out({ error: "Please log in first." }, 401);
+    const { data: st } = await db.from("students").select("id, first_names, surname, email, student_number").eq("user_id", who.user.id).maybeSingle();
+    if (!st) return out({ error: "No learner file is linked to your login." }, 403);
+    const { data: rows, error } = await db.rpc("student_fee_schedule", { _student_id: st.id });
+    if (error) return out({ error: error.message }, 400);
+    const outstanding = Math.round(((rows ?? []) as any[]).reduce((s, r) => s + Number(r.balance), 0) * 100) / 100;
+    const amount = Math.round(Number(input.amount) * 100) / 100;
+    if (!(outstanding > 0)) return out({ error: "You have nothing outstanding." }, 400);
+    if (!(amount >= 10) || amount > outstanding) return out({ error: `Choose an amount between R10 and ${rand(outstanding)}.` }, 400);
+    rec = { kind: "tuition", student_id: st.id, amount, item_name: `Tuition – ${st.student_number}`.slice(0, 100) };
+    back = `${site}/my-file`;
+    person = { first: st.first_names, last: st.surname, email: st.email || who.user.email || null };
+  } else if (input.kind === "registration_fee") {
+    let q = db.from("applications").select("*");
+    if (typeof input.token === "string" && /^[0-9a-f-]{36}$/i.test(input.token)) q = q.eq("tracking_token", input.token);
+    else if (typeof input.reference === "string" && typeof input.id_number === "string" && input.reference.trim() && input.id_number.trim()) q = q.ilike("reference_number", input.reference.trim().replace(/[\\%_]/g, "\\$&"));
+    else return out({ error: "Application not found." }, 404);
+    const { data: found } = await q.limit(5);
+    const idNo = typeof input.id_number === "string" ? input.id_number.replace(/\s/g, "") : null;
+    const app = ((found ?? []) as any[]).find((a) => !idNo || String(a.id_number ?? "").replace(/\s/g, "") === idNo) ?? null;
+    if (!app) return out({ error: "Application not found." }, 404);
+    if (app.status === "rejected") return out({ error: "This application was not successful." }, 400);
+    const { data: paid } = await db.rpc("application_amount_paid", { _application_id: app.id });
+    const owing = Math.round((Number(app.registration_fee_due) - Number(paid ?? 0)) * 100) / 100;
+    if (!(owing > 0)) return out({ error: "The registration fee is already paid." }, 400);
+    rec = { kind: "registration_fee", application_id: app.id, student_id: app.student_id ?? null, amount: owing, item_name: `Registration fee – ${app.reference_number}`.slice(0, 100) };
+    back = `${site}/applicationstatus?t=${app.tracking_token}`;
+    person = { first: app.first_names, last: app.surname, email: app.email || null };
+  } else {
+    return out({ error: "Unknown payment" }, 400);
+  }
+
+  const { data: created, error: cErr } = await db.from("payfast_payments").insert(rec).select("id").single();
+  if (cErr) return out({ error: cErr.message }, 500);
+  const sep = back.includes("?") ? "&" : "?";
+  const fields: [string, string][] = [
+    ["merchant_id", cfg.merchantId],
+    ["merchant_key", cfg.merchantKey],
+    ["return_url", `${back}${sep}payment=done`],
+    ["cancel_url", `${back}${sep}payment=cancelled`],
+    ["notify_url", `${Deno.env.get("SUPABASE_URL")}/functions/v1/${fn}?payfast=itn`],
+    ["name_first", String(person.first ?? "").slice(0, 100)],
+    ["name_last", String(person.last ?? "").slice(0, 100)],
+    ["email_address", person.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(person.email) ? person.email.slice(0, 100) : ""],
+    ["m_payment_id", created.id],
+    ["amount", Number(rec.amount).toFixed(2)],
+    ["item_name", String(rec.item_name)],
+    ["item_description", institution.slice(0, 255)],
+  ].filter(([, v]) => String(v).trim() !== "") as [string, string][];
+  fields.push(["signature", pfSignature(fields, cfg.passphrase)]);
+  return out({ url: cfg.processUrl, fields, sandbox: !cfg.live });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
   try {
+    // PayFast payment notifications (posted by PayFast, not JSON).
+    if (new URL(req.url).searchParams.get("payfast") === "itn" || (req.headers.get("content-type") ?? "").includes("application/x-www-form-urlencoded")) {
+      return await handlePayfastItn(req);
+    }
     const input = await req.json().catch(() => ({}));
     const { application_id, force, run } = input as { application_id?: unknown; force?: unknown; run?: unknown };
+    if (run === "payfast-start") return await startPayfast(req, input as Record<string, unknown>);
 
     const apiKey = Deno.env.get("BREVO_API_KEY");
     const fromEmail = Deno.env.get("EMAIL_FROM");

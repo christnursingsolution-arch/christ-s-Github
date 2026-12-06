@@ -41,6 +41,39 @@ export async function sendTimetableEmail(body: { group_id: string; period: "week
   return invokeEmailFunction({ run: "timetable", ...body });
 }
 
+/**
+ * Start a PayFast online payment and go to PayFast's payment page.
+ * Registration fee: give the application's tracking token, or its reference + ID number.
+ * Tuition: the logged-in learner pays (amount between R10 and what is outstanding).
+ */
+export async function payWithPayfast(body: { kind: "registration_fee"; token?: string; reference?: string; id_number?: string } | { kind: "tuition"; amount: number }): Promise<string | null> {
+  try {
+    const { data, error } = await supabase.functions.invoke(EMAIL_FUNCTION, { body: { run: "payfast-start", fn: EMAIL_FUNCTION, origin: window.location.origin, ...body } });
+    if (error) {
+      const ctx = (error as { context?: Response }).context;
+      const text = ctx && typeof ctx.text === "function" ? await ctx.text().catch(() => "") : "";
+      try { return (JSON.parse(text) as { error?: string }).error || error.message; } catch { return text || error.message; }
+    }
+    const d = data as { url?: string; fields?: [string, string][]; error?: string };
+    if (!d?.url || !d.fields) return d?.error || "PayFast could not be started.";
+    const form = document.createElement("form");
+    form.method = "POST";
+    form.action = d.url;
+    for (const [name, value] of d.fields) {
+      const input = document.createElement("input");
+      input.type = "hidden";
+      input.name = name;
+      input.value = value;
+      form.appendChild(input);
+    }
+    document.body.appendChild(form);
+    form.submit();
+    return null;
+  } catch (err) {
+    return (err as Error).message;
+  }
+}
+
 async function invokeEmailFunction(body: Record<string, unknown>): Promise<{ ok: boolean; message: string }> {
   try {
     const { data, error } = await supabase.functions.invoke(EMAIL_FUNCTION, { body });
