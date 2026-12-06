@@ -14,6 +14,8 @@
 //   EMAIL_FROM_NAME   optional, defaults to the institution name
 //   SITE_URL          optional, your CNS-IMS address, e.g. https://cns-ims.vercel.app (used for the logo)
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase automatically.
+//
+// Administrators can send the current email again with { "application_id": "...", "force": true }.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -91,7 +93,7 @@ Deno.serve(async (req) => {
     new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
   try {
-    const { application_id } = await req.json().catch(() => ({}));
+    const { application_id, force } = await req.json().catch(() => ({}));
     if (typeof application_id !== "string" || !/^[0-9a-f-]{36}$/i.test(application_id)) {
       return json({ error: "application_id is required" }, 400);
     }
@@ -108,9 +110,21 @@ Deno.serve(async (req) => {
     if (error) throw error;
     if (!app) return json({ error: "Application not found" }, 404);
 
+    // "Send again" is only honoured for a logged-in administrator.
+    let resend = false;
+    if (force === true) {
+      const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+      const { data: who } = token ? await db.auth.getUser(token) : { data: { user: null } };
+      if (who?.user) {
+        const { data: roles } = await db.from("user_roles").select("role").eq("user_id", who.user.id);
+        resend = (roles ?? []).some((r: { role: string }) => r.role === "super_admin" || r.role === "admin");
+      }
+      if (!resend) return json({ error: "Only administrators can resend emails." }, 403);
+    }
+
     const status = app.status as Status;
     if (!app.email) return json({ skipped: "Applicant has no email address." });
-    if (app.last_emailed_status === status) return json({ skipped: "Already emailed about this status." });
+    if (app.last_emailed_status === status && !resend) return json({ skipped: "Already emailed about this status." });
     if (status === "withdrawn") return json({ skipped: "No email for withdrawn applications." });
 
     const [{ data: settings }, { data: qual }, { data: student }, { data: paid }, { data: files }] = await Promise.all([

@@ -6,7 +6,7 @@ import { Alert, Button, Card, CardHeader, Field, PageHeader, Select, Spinner, Te
 import { ApplicationStatusBadge } from "@/components/StatusBadges";
 import { PaymentsPanel, usePayments } from "@/components/PaymentsPanel";
 import { useGroups, useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
-import { notifyApplicant, supabase } from "@/lib/supabase";
+import { notifyApplicant, sendApplicantEmail, supabase } from "@/lib/supabase";
 import type { Application, ApplicationStatus } from "@/lib/types";
 import { formatDate, formatRand, friendlyError, fullName, MODE_LABELS } from "@/lib/utils";
 
@@ -59,6 +59,17 @@ export default function ApplicationDetail() {
       return (data ?? []).filter((f) => f.name && !f.name.startsWith("."));
     },
   });
+
+  const [sending, setSending] = useState(false);
+  const [sendResult, setSendResult] = useState<{ ok: boolean; message: string } | null>(null);
+  async function resendEmail() {
+    setSending(true);
+    setSendResult(null);
+    const result = await sendApplicantEmail(id!, true);
+    setSending(false);
+    setSendResult(result.ok ? { ok: true, message: `Email sent to ${app.data?.email}. Ask them to check their inbox and spam folder.` } : result);
+    queryClient.invalidateQueries({ queryKey: ["email_log", id] });
+  }
 
   const emails = useQuery({
     queryKey: ["email_log", id],
@@ -274,7 +285,9 @@ export default function ApplicationDetail() {
           )}
 
           <Card>
-            <CardHeader title="Emails to applicant" description={a.email ? `Sent automatically to ${a.email}` : "No email address on this application"} />
+            <CardHeader title="Emails to applicant" description={a.email ? `Sent automatically to ${a.email}` : "No email address on this application"}
+              action={a.email && <Button size="sm" variant="outline" loading={sending} onClick={resendEmail}><Mail className="h-3.5 w-3.5" /> Send email now</Button>} />
+            {sendResult && <div className="px-5 pt-4"><Alert tone={sendResult.ok ? "green" : "red"}>{sendResult.message}</Alert></div>}
             {!emails.data?.length ? (
               <p className="px-5 py-4 text-sm text-slate-500">{a.email ? "No emails sent yet." : "The applicant will not receive automatic emails."}</p>
             ) : (
