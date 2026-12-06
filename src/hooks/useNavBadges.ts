@@ -1,0 +1,37 @@
+import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/lib/supabase";
+
+/** Small counters next to menu items: unread staff messages and work to review. */
+export function useNavBadges() {
+  const { isAdmin, hasRole, session } = useAuth();
+  const portal = hasRole("admin", "facilitator", "staff");
+  return useQuery({
+    queryKey: ["nav-badges", session?.user.id, isAdmin, portal],
+    enabled: Boolean(session) && (isAdmin || portal),
+    refetchInterval: 60_000,
+    retry: false,
+    queryFn: async () => {
+      const out: Record<string, number> = {};
+      const count = async (q: PromiseLike<{ count: number | null; error: unknown }>) => {
+        const { count, error } = await q;
+        return error ? 0 : count ?? 0;
+      };
+      if (isAdmin) {
+        out["staff-inbox"] =
+          (await count(supabase.from("staff_messages").select("id", { count: "exact", head: true }).eq("from_management", false).is("read_at", null))) +
+          (await count(supabase.from("staff_submissions").select("id", { count: "exact", head: true }).eq("status", "submitted")));
+      }
+      if (portal) {
+        const { data: me } = await supabase.from("staff_members").select("id").eq("user_id", session!.user.id).maybeSingle();
+        if (me) {
+          const id = (me as { id: string }).id;
+          out["my-portal"] =
+            (await count(supabase.from("staff_messages").select("id", { count: "exact", head: true }).eq("staff_id", id).eq("from_management", true).is("read_at", null))) +
+            (await count(supabase.from("staff_submissions").select("id", { count: "exact", head: true }).eq("staff_id", id).eq("status", "needs_changes")));
+        }
+      }
+      return out;
+    },
+  });
+}

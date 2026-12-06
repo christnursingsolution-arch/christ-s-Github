@@ -7,7 +7,7 @@ import { supabase } from "@/lib/supabase";
 import type { AppRole, Profile } from "@/lib/types";
 import { formatDate, friendlyError, ROLE_LABELS } from "@/lib/utils";
 
-const ROLE_TONES: Record<AppRole, BadgeTone> = { super_admin: "gold", admin: "green", facilitator: "blue", student: "slate" };
+const ROLE_TONES: Record<AppRole, BadgeTone> = { super_admin: "gold", admin: "green", facilitator: "blue", staff: "blue", student: "slate" };
 
 export default function UsersRoles() {
   const { hasRole, session, refresh } = useAuth();

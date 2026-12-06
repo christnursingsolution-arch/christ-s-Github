@@ -599,6 +599,44 @@ Deno.serve(async (req) => {
     const logoUrl = siteUrl ? `${siteUrl}/logo.png` : null;
 
     // ------------------------------------------------------------------
+    // "You have a new message" email to staff (administrators only)
+    // ------------------------------------------------------------------
+    if (run === "staff-message") {
+      if (!(await callerIsAdmin())) return json({ error: "Only administrators can notify staff." }, 403);
+      const ids = (input as { message_ids?: unknown }).message_ids;
+      if (!Array.isArray(ids) || !ids.length || ids.length > 300 || !ids.every((x) => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x))) return json({ error: "message_ids is required" }, 400);
+      const [{ data: msgs }, { data: settings }] = await Promise.all([
+        db.from("staff_messages").select("*").in("id", ids),
+        db.from("institution_settings").select("*").maybeSingle(),
+      ]);
+      const list = ((msgs ?? []) as any[]).filter((m) => m.from_management);
+      const staffIds = [...new Set(list.map((m) => m.staff_id))];
+      const { data: staff } = staffIds.length ? await db.from("staff_members").select("id, first_names, email").in("id", staffIds) : { data: [] };
+      const staffMap = new Map(((staff ?? []) as any[]).map((s) => [s.id, s]));
+      const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
+      let sent = 0;
+      let skipped = 0;
+      for (const m of list) {
+        const s = staffMap.get(m.staff_id);
+        if (!s?.email) { skipped++; continue; }
+        const preview = String(m.body).length > 600 ? String(m.body).slice(0, 600) + "…" : String(m.body);
+        const html = layout(institution, logoUrl, `<p>Dear ${esc(s.first_names || "colleague")},</p>
+          <p>You have a new message from management:</p>
+          ${box(esc(preview).replace(/\n/g, "<br>"))}
+          ${m.attachment_name ? `<p style="font-size:13px;color:#475569">Attachment: ${esc(m.attachment_name)} (open it in your staff portal)</p>` : ""}
+          <p>Please log in to your staff portal to read and reply.</p>
+          ${siteUrl ? button(`${siteUrl}/my-portal?tab=messages`, "Open my staff portal") : ""}`,
+          `${esc(institution)} · staff portal`);
+        const subject = `New message from ${institution}`;
+        const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution }, { email: s.email, name: s.first_names ?? "" }, settings?.contact_email ?? null, subject, html);
+        await db.from("email_log").insert({ application_id: null, student_id: null, email_type: "staff-message", to_email: s.email, subject, success: r.ok, error: r.error });
+        if (r.ok) sent++;
+      }
+      if (!sent) return json({ skipped: skipped ? "The staff member has no email address on their staff file." : "Nothing to send." });
+      return json({ sent: `${sent} email${sent === 1 ? "" : "s"}` });
+    }
+
+    // ------------------------------------------------------------------
     // Timetable email to a class's learners and / or facilitators (admins)
     // ------------------------------------------------------------------
     if (run === "timetable") {

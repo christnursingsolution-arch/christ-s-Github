@@ -1,4 +1,4 @@
-export type AppRole = "super_admin" | "admin" | "facilitator" | "student";
+export type AppRole = "super_admin" | "admin" | "facilitator" | "staff" | "student";
 export type StudentStatus = "pending" | "active" | "completed" | "withdrawn";
 export type LearningMode = "online" | "face_to_face" | "blended";
 export type DocumentStatus = "outstanding" | "received" | "in_progress" | "rejected";
@@ -610,4 +610,35 @@ export interface PayfastPayment {
   error: string | null;
   created_at: string;
   completed_at: string | null;
+}
+
+export interface StaffMessage {
+  id: string;
+  staff_id: string;
+  sender_id: string | null;
+  from_management: boolean;
+  body: string;
+  attachment_path: string | null;
+  attachment_name: string | null;
+  read_at: string | null;
+  created_at: string;
+}
+
+export type StaffSubmissionStatus = "submitted" | "reviewed" | "needs_changes";
+
+export interface StaffSubmission {
+  id: string;
+  staff_id: string;
+  title: string;
+  category: string;
+  description: string | null;
+  group_id: string | null;
+  module_id: string | null;
+  file_path: string | null;
+  file_name: string | null;
+  status: StaffSubmissionStatus;
+  review_comment: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
 }

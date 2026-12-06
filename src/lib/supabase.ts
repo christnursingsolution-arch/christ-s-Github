@@ -74,7 +74,7 @@ export async function payWithPayfast(body: { kind: "registration_fee"; token?: s
   }
 }
 
-async function invokeEmailFunction(body: Record<string, unknown>): Promise<{ ok: boolean; message: string }> {
+export async function invokeEmailFunction(body: Record<string, unknown>): Promise<{ ok: boolean; message: string }> {
   try {
     const { data, error } = await supabase.functions.invoke(EMAIL_FUNCTION, { body });
     if (error) {

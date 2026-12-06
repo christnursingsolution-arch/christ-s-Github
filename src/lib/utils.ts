@@ -7,6 +7,7 @@ export const ROLE_LABELS: Record<AppRole, string> = {
   super_admin: "Super Administrator",
   admin: "Administrator",
   facilitator: "Facilitator",
+  staff: "Staff member (staff portal)",
   student: "Student",
 };
 

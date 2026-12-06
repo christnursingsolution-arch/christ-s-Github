@@ -17,7 +17,7 @@ interface AuthState {
 }
 
 const AuthContext = createContext<AuthState | null>(null);
-const ROLE_ORDER: AppRole[] = ["super_admin", "admin", "facilitator", "student"];
+const ROLE_ORDER: AppRole[] = ["super_admin", "admin", "facilitator", "staff", "student"];
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);

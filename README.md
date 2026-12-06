@@ -144,6 +144,14 @@ All invoices are listed under Financial Management → Invoices; learners see th
 - **Financial Management → Online payments (PayFast)** lists every online payment, and optionally unpaid / cancelled attempts.
 - Switch on in **System Settings → Online payments with PayFast**. Without PayFast secrets the PayFast **sandbox** (test, no real money) is used. For real payments add the Edge Function secrets `PAYFAST_MODE=live`, `PAYFAST_MERCHANT_ID`, `PAYFAST_MERCHANT_KEY` and `PAYFAST_PASSPHRASE` (set the same passphrase in PayFast → Settings → Integration).
 
+## Staff portal ✅ (migration 022)
+- New login role **Staff member**: staff sign in and land on **My Staff Portal** (facilitators and admins see it in the menu too).
+- **Messages** between each staff member and management (with attachments and an optional email notice); management uses **Staff Inbox**, with unread counts in the menu and "Message all staff".
+- **My work**: staff upload lesson plans, marked scripts, registers, reports and PoE evidence; management marks it *Reviewed* or *Needs changes* with a comment.
+- Staff also see their teaching timetable, their register, paid payslips and their own documents.
+- Give access on the staff file (Facilitator & Staff → staff member → **Staff portal** card): choose their login, then **Link and give access**.
+- Files are kept in the private bucket `staff-files`. Redeploy the `Application-email` function for the email notices.
+
 ## Setting up
 1. **Database:** in Supabase open **SQL Editor → New query**, paste the contents of each file in
    `supabase/migrations/` **in date order**, and click **Run** — once per file, never twice.

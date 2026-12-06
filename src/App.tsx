@@ -35,6 +35,8 @@ import PayslipPrint from "@/pages/staff/PayslipPrint";
 import Timetable from "@/pages/timetables/Timetable";
 import Practical from "@/pages/practical/Practical";
 import PlacementDetail from "@/pages/practical/PlacementDetail";
+import MyPortal from "@/pages/staffportal/MyPortal";
+import StaffInbox from "@/pages/staffportal/StaffInbox";
 import { AwaitingAccess, SetupRequired } from "@/pages/StatusScreens";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } } });
@@ -54,7 +56,7 @@ function Protected({ children }: { children: ReactNode }) {
 /** Page-level role check; sends people to their own home page if not allowed. */
 function RequireRole({ roles, children }: { roles: AppRole[]; children: ReactNode }) {
   const { hasRole } = useAuth();
-  if (!hasRole(...roles)) return <Navigate to={hasRole(...STAFF) ? "/" : "/my-file"} replace />;
+  if (!hasRole(...roles)) return <Navigate to={hasRole(...STAFF) ? "/" : hasRole("staff") ? "/my-portal" : "/my-file"} replace />;
   return <>{children}</>;
 }
 
@@ -97,6 +99,8 @@ export default function App() {
               <Route path="facilitators/new" element={<RequireRole roles={ADMIN}><StaffProfile /></RequireRole>} />
               <Route path="facilitators/:id" element={<RequireRole roles={ADMIN}><StaffProfile /></RequireRole>} />
               <Route path="timetables" element={<RequireRole roles={STAFF}><Timetable /></RequireRole>} />
+              <Route path="my-portal" element={<RequireRole roles={["admin", "facilitator", "staff"]}><MyPortal /></RequireRole>} />
+              <Route path="staff-inbox" element={<RequireRole roles={ADMIN}><StaffInbox /></RequireRole>} />
               <Route path="practical" element={<RequireRole roles={STAFF}><Practical /></RequireRole>} />
               <Route path="practical/:id" element={<RequireRole roles={STAFF}><PlacementDetail /></RequireRole>} />
               <Route path="qcto" element={<RequireRole roles={ADMIN}><Compliance /></RequireRole>} />

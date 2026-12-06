@@ -10,6 +10,7 @@ import type { EmploymentType, Profile, StaffMember } from "@/lib/types";
 import { formatDate, friendlyError, MODULE_TYPE_LABELS } from "@/lib/utils";
 import { ComplianceStatusBadge, openComplianceFile, uploadComplianceFile } from "@/pages/qcto/Compliance";
 import { StaffPayPanel, WorkRegisterCard } from "./StaffPayPanel";
+import { PortalAccessCard } from "@/pages/staffportal/PortalAccessCard";
 import { documentStatus, EMPLOYMENT_LABELS, registrations, STAFF_DOC_CATEGORIES, STAFF_ROLE_LABELS, useStaff, useStaffDocuments } from "./staffShared";
 
 // ---------------------------------------------------------------------
@@ -408,6 +409,7 @@ export default function StaffProfile() {
               </ul>
             )}
           </Card>
+          <PortalAccessCard staff={s} />
           <DocumentsCard staff={s} warnDays={warn} />
           <WorkRegisterCard staff={s} />
           {hasRole("super_admin") && <StaffPayPanel staff={s} />}

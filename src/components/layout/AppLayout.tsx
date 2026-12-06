@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { ChevronsLeft, ChevronsRight, LogOut, Menu, X } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { NAV_ITEMS } from "@/lib/navigation";
+import { useNavBadges } from "@/hooks/useNavBadges";
 import { cn, ROLE_LABELS } from "@/lib/utils";
 import { Logo } from "./Logo";
 
@@ -12,6 +13,7 @@ export function AppLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
   const items = NAV_ITEMS.filter((item) => hasRole(...item.roles));
+  const badges = useNavBadges().data ?? {};
   const name = profile?.full_name || session?.user.email || "User";
   const initials = name.split(/[\s@]/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
 
@@ -50,6 +52,9 @@ export function AppLayout() {
             {(isMobile || !collapsed) && (
               <>
                 <span className="flex-1 truncate">{item.label}</span>
+                {(badges[item.key] ?? 0) > 0 && (
+                  <span className="rounded-full bg-gold-400 px-2 text-xs font-bold text-brand-950 group-[.bg-gold-400]:bg-brand-900 group-[.bg-gold-400]:text-white">{badges[item.key]}</span>
+                )}
                 {item.phase !== "live" && (
                   <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-brand-200 group-[.bg-gold-400]:bg-brand-900/15 group-[.bg-gold-400]:text-brand-900">
                     Soon

@@ -37,7 +37,7 @@ export function AwaitingAccess() {
       <p>
         You are signed in as <strong>{session?.user.email}</strong>, but no role has been assigned to your account yet.
       </p>
-      <p>Please ask a Christ Nursing Solution Academy administrator to give you access.</p>
+      <p>Please ask a Christ Nursing Solution Academy administrator to give you access. Staff members: the office links your login on your staff file and gives you staff-portal access.</p>
       <Button variant="outline" onClick={signOut} className="mt-2">
         <LogOut className="h-4 w-4" /> Sign out
       </Button>

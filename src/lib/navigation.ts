@@ -1,5 +1,5 @@
 import {
-  Award, BarChart3, BookOpen, Boxes, CalendarCheck, CalendarDays, ClipboardCheck, FileText,
+  Award, BarChart3, BookOpen, BriefcaseBusiness, MessagesSquare, Boxes, CalendarCheck, CalendarDays, ClipboardCheck, FileText,
   GraduationCap, HeartPulse, LayoutDashboard, Megaphone, Settings, ShieldCheck, UserCheck, UserPlus, Users, Wallet,
   type LucideIcon,
 } from "lucide-react";
@@ -24,6 +24,8 @@ const STAFF: AppRole[] = ["super_admin", "admin", "facilitator"];
 export const NAV_ITEMS: NavItem[] = [
   { key: "my-file", label: "My Learner File", path: "/my-file", icon: Award, roles: ["student"], phase: "live",
     summary: "Your own learner record.", planned: [] },
+  { key: "my-portal", label: "My Staff Portal", path: "/my-portal", icon: BriefcaseBusiness, roles: ["admin", "facilitator", "staff"], phase: "live",
+    summary: "Your own staff portal: messages, work, register and payslips.", planned: [] },
   { key: "dashboard", label: "Dashboard", path: "/", icon: LayoutDashboard, roles: STAFF, phase: "live",
     summary: "Institutional overview.", planned: [] },
   { key: "students", label: "Student Management", path: "/students", icon: Users, roles: STAFF, phase: "live",
@@ -49,6 +51,8 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "facilitators", label: "Facilitator & Staff", path: "/facilitators", icon: UserCheck, roles: ADMIN, phase: "live",
     summary: "Staff profiles, contracts and allocations.",
     planned: ["Staff profiles and qualifications", "Employment contracts", "Module and group allocations", "Assessment responsibilities", "Staff attendance and performance records"] },
+  { key: "staff-inbox", label: "Staff Inbox", path: "/staff-inbox", icon: MessagesSquare, roles: ADMIN, phase: "live",
+    summary: "Messages from staff and work they uploaded.", planned: [] },
   { key: "timetables", label: "Timetable Management", path: "/timetables", icon: CalendarDays, roles: STAFF, phase: "live",
     summary: "Programme, class and facilitator schedules.",
     planned: ["Programme and module timetables", "Facilitator schedules", "Classroom and group allocation", "Assessment and practical training dates"] },
