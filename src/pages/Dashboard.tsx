@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, CheckCircle2, FileWarning, Hourglass, UserCheck, Users, type LucideIcon } from "lucide-react";
+import { ArrowRight, CheckCircle2, FileWarning, Hourglass, Inbox, UserCheck, Users, type LucideIcon } from "lucide-react";
 import { Card, CardHeader, PageHeader, Spinner } from "@/components/ui";
 import { StudentStatusBadge } from "@/components/StatusBadges";
 import { useAuth } from "@/hooks/useAuth";
@@ -42,15 +42,16 @@ export default function Dashboard() {
   const stats = useQuery({
     queryKey: ["dashboard-stats"],
     queryFn: async () => {
-      const [total, active, pending, completed, outstandingDocs, facilitators] = await Promise.all([
+      const [total, active, pending, completed, outstandingDocs, facilitators, applications] = await Promise.all([
         count("students"),
         count("students", (q) => q.eq("status", "active")),
         count("students", (q) => q.eq("status", "pending")),
         count("students", (q) => q.eq("status", "completed")),
         count("student_documents", (q) => q.eq("status", "outstanding")),
         count("user_roles", (q) => q.eq("role", "facilitator")).catch(() => 0),
+        count("applications", (q) => q.in("status", ["submitted", "under_review"])).catch(() => 0),
       ]);
-      return { total, active, pending, completed, outstandingDocs, facilitators };
+      return { total, active, pending, completed, outstandingDocs, facilitators, applications };
     },
   });
 
@@ -77,9 +78,13 @@ export default function Dashboard() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
         <Stat label="Total students" value={s?.total} icon={Users} tone="dark" note="All registered learners" />
         <Stat label="Active students" value={s?.active} icon={CheckCircle2} tone="green" note="Currently studying" />
-        <Stat label="Pending" value={s?.pending} icon={Hourglass} tone="gold" note="Awaiting activation" />
+        {isAdmin ? (
+          <Link to="/admissions"><Stat label="Pending applications" value={s?.applications} icon={Inbox} tone="gold" note="Awaiting review →" /></Link>
+        ) : (
+          <Stat label="Pending" value={s?.pending} icon={Hourglass} tone="gold" note="Awaiting activation" />
+        )}
         <Stat label="Completed" value={s?.completed} icon={CheckCircle2} tone="light" note="Finished their programme" />
-        <Stat label="Outstanding documents" value={s?.outstandingDocs} icon={FileWarning} tone="green" note="Across all learner files" />
+        <Link to={isAdmin ? "/documents" : "/students"}><Stat label="Outstanding documents" value={s?.outstandingDocs} icon={FileWarning} tone="green" note="Across all learner files" /></Link>
         {isAdmin && <Stat label="Facilitators" value={s?.facilitators} icon={UserCheck} tone="light" note="With system access" />}
       </div>
 

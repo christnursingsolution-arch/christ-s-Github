@@ -37,8 +37,9 @@ export interface LearnerGroup {
   is_active: boolean;
 }
 
-export interface Student {
+export interface Student extends LearnerDemographics {
   id: string;
+  application_id: string | null;
   student_number: string;
   user_id: string | null;
   first_names: string;
@@ -86,4 +87,47 @@ export interface StudentDocument {
   notes: string | null;
   received_at: string | null;
   document_types?: Pick<DocumentType, "name" | "sort_order"> | null;
+}
+
+export type ApplicationStatus = "submitted" | "under_review" | "approved" | "rejected" | "enrolled" | "withdrawn";
+
+/** Learner details used for QCTO learner records. */
+export interface LearnerDemographics {
+  nationality: string | null;
+  home_language: string | null;
+  population_group: string | null;
+  disability: string | null;
+  employment_status: string | null;
+}
+
+export interface Application extends LearnerDemographics {
+  id: string;
+  reference_number: string;
+  first_names: string;
+  surname: string;
+  id_number: string;
+  date_of_birth: string | null;
+  gender: string | null;
+  email: string | null;
+  phone: string;
+  alternative_phone: string | null;
+  address_line1: string | null;
+  address_line2: string | null;
+  city: string | null;
+  province: string | null;
+  postal_code: string | null;
+  emergency_contact_name: string | null;
+  emergency_contact_relationship: string | null;
+  emergency_contact_phone: string | null;
+  qualification_id: string | null;
+  learning_mode: LearningMode;
+  highest_grade: string | null;
+  school_name: string | null;
+  how_heard: string | null;
+  motivation: string | null;
+  status: ApplicationStatus;
+  review_notes: string | null;
+  reviewed_at: string | null;
+  student_id: string | null;
+  created_at: string;
 }

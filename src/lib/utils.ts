@@ -50,3 +50,44 @@ export function friendlyError(error: unknown): string {
   if (msg.includes("Invalid login credentials")) return "Incorrect email or password.";
   return msg;
 }
+
+export const APP_STATUS_LABELS: Record<import("./types").ApplicationStatus, string> = {
+  submitted: "New",
+  under_review: "Under review",
+  approved: "Approved",
+  rejected: "Not successful",
+  enrolled: "Enrolled",
+  withdrawn: "Withdrawn",
+};
+
+// Option lists for learner details (aligned with common QCTO / NLRD learner-record categories).
+export const HOME_LANGUAGES = [
+  "English", "Afrikaans", "isiNdebele", "isiXhosa", "isiZulu", "Sepedi", "Sesotho", "Setswana",
+  "siSwati", "Tshivenda", "Xitsonga", "South African Sign Language", "Other",
+];
+export const POPULATION_GROUPS = ["African", "Coloured", "Indian / Asian", "White", "Other", "Prefer not to say"];
+export const DISABILITY_OPTIONS = [
+  "None", "Sight (blind / severely visually impaired)", "Hearing (deaf / profoundly hard of hearing)",
+  "Communication (speech impairment)", "Physical (e.g. needs wheelchair)", "Intellectual", "Emotional / behavioural",
+  "Multiple", "Other", "Prefer not to say",
+];
+export const EMPLOYMENT_OPTIONS = ["Unemployed", "Employed", "Self-employed", "Student / learner", "Other"];
+export const HIGHEST_GRADE_OPTIONS = [
+  "Grade 9 or lower", "Grade 10", "Grade 11", "Grade 12 (Matric)", "N-level / TVET certificate",
+  "Higher certificate", "Diploma", "Degree", "Other",
+];
+export const HOW_HEARD_OPTIONS = ["Facebook", "WhatsApp", "Friend or family", "Website", "Poster / flyer", "Radio", "Other"];
+
+/** Derive date of birth and gender from a 13-digit South African ID number. */
+export function fromSaId(id: string): { dob?: string; gender?: string; nationality?: string } {
+  if (!/^\d{13}$/.test(id)) return {};
+  const yy = Number(id.slice(0, 2)), mm = id.slice(2, 4), dd = id.slice(4, 6);
+  const century = yy > Number(String(new Date().getFullYear()).slice(2)) ? 1900 : 2000;
+  const dob = `${century + yy}-${mm}-${dd}`;
+  if (Number.isNaN(Date.parse(dob))) return {};
+  return {
+    dob,
+    gender: Number(id.slice(6, 10)) >= 5000 ? "Male" : "Female",
+    nationality: id[10] === "0" ? "South African" : undefined,
+  };
+}

@@ -284,6 +284,11 @@ export default function StudentProfile() {
               <Detail label="ID / passport number" value={s.id_number} />
               <Detail label="Date of birth" value={s.date_of_birth ? formatDate(s.date_of_birth) : null} />
               <Detail label="Gender" value={s.gender} />
+              <Detail label="Nationality" value={s.nationality} />
+              <Detail label="Home language" value={s.home_language} />
+              <Detail label="Population group" value={s.population_group} />
+              <Detail label="Disability" value={s.disability} />
+              <Detail label="Employment status" value={s.employment_status} />
               <Detail label="Cellphone" value={s.phone} />
               <Detail label="Alternative number" value={s.alternative_phone} />
               <Detail label="Email" value={s.email} />
@@ -299,6 +304,9 @@ export default function StudentProfile() {
               <Detail label="Learning mode" value={MODE_LABELS[s.learning_mode]} />
               <Detail label="Registration date" value={formatDate(s.registration_date)} />
               <Detail label="Status" value={<StudentStatusBadge status={s.status} />} />
+              {s.application_id && isAdmin && (
+                <Detail label="Admitted through" value={<Link to={`/admissions/${s.application_id}`} className="font-medium text-brand-700 hover:underline">Online application →</Link>} />
+              )}
               {s.notes && <div className="sm:col-span-2 lg:col-span-3"><Detail label="Notes" value={<span className="whitespace-pre-wrap">{s.notes}</span>} /></div>}
             </dl>
           </Card>

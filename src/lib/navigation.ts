@@ -1,6 +1,6 @@
 import {
   Award, BarChart3, BookOpen, Boxes, CalendarCheck, CalendarDays, ClipboardCheck, FileText,
-  GraduationCap, HeartPulse, LayoutDashboard, Settings, ShieldCheck, UserCheck, UserPlus, Users, Wallet,
+  GraduationCap, HeartPulse, LayoutDashboard, Megaphone, Settings, ShieldCheck, UserCheck, UserPlus, Users, Wallet,
   type LucideIcon,
 } from "lucide-react";
 import type { AppRole } from "./types";
@@ -28,7 +28,7 @@ export const NAV_ITEMS: NavItem[] = [
     summary: "Institutional overview.", planned: [] },
   { key: "students", label: "Student Management", path: "/students", icon: Users, roles: STAFF, phase: "live",
     summary: "Digital learner files with automatic student numbers.", planned: [] },
-  { key: "admissions", label: "Admissions & Registration", path: "/admissions", icon: UserPlus, roles: ADMIN, phase: 2,
+  { key: "admissions", label: "Admissions & Registration", path: "/admissions", icon: UserPlus, roles: ADMIN, phase: "live",
     summary: "Applications, acceptance and enrolment.",
     planned: ["Online application form", "Application review and approval", "Acceptance letters", "Convert approved applicant to learner", "Registration fee capture", "Pending applications report"] },
   { key: "academics", label: "Academic Management", path: "/academics", icon: BookOpen, roles: STAFF, phase: 3,
@@ -55,7 +55,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "practical", label: "Practical Training", path: "/practical", icon: HeartPulse, roles: STAFF, phase: 4,
     summary: "Workplace placement and practical evidence.",
     planned: ["Workplace placements", "Supervisor details", "Logbooks and practical hours", "Practical assessment evidence"] },
-  { key: "documents", label: "Document Management", path: "/documents", icon: FileText, roles: ADMIN, phase: 2,
+  { key: "documents", label: "Document Management", path: "/documents", icon: FileText, roles: ADMIN, phase: "live",
     summary: "Institution-wide view of learner documents.",
     planned: ["Upload documents to each learner file", "Outstanding documents across all learners", "Document reminders", "Document type configuration"] },
   { key: "graduation", label: "Graduation Management", path: "/graduation", icon: GraduationCap, roles: ADMIN, phase: 6,
@@ -67,12 +67,14 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "reports", label: "Reports & Analytics", path: "/reports", icon: BarChart3, roles: ADMIN, phase: 6,
     summary: "Academic, financial and compliance reports.",
     planned: ["Enrolment, revenue, attendance and performance graphs", "Export to Excel and PDF", "Management reports"] },
+  { key: "communication", label: "Communication", path: "/communication", icon: Megaphone, roles: ADMIN, phase: 6,
+    summary: "Notifications to learners by email and WhatsApp.",
+    planned: ["Registration confirmations", "Outstanding document and payment reminders", "Assessment and timetable announcements", "Attendance warnings", "Graduation and completion notices", "Email and WhatsApp integration"] },
   { key: "settings", label: "System Settings", path: "/settings", icon: Settings, roles: ADMIN, phase: "live",
     summary: "Users, roles, qualifications and groups.", planned: [] },
 ];
 
 export const PHASE_NAMES: Record<number, string> = {
-  2: "Phase 2 · Admissions & Documents",
   3: "Phase 3 · Academics, Attendance & Facilitators",
   4: "Phase 4 · QCTO Compliance & Practical Training",
   5: "Phase 5 · Financial Management",

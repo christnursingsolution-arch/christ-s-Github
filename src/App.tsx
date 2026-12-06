@@ -15,6 +15,10 @@ import StudentsList from "@/pages/students/StudentsList";
 import StudentForm from "@/pages/students/StudentForm";
 import StudentProfile from "@/pages/students/StudentProfile";
 import Settings from "@/pages/settings/Settings";
+import Apply from "@/pages/Apply";
+import AdmissionsList from "@/pages/admissions/AdmissionsList";
+import ApplicationDetail from "@/pages/admissions/ApplicationDetail";
+import DocumentsOverview from "@/pages/DocumentsOverview";
 import { AwaitingAccess, SetupRequired } from "@/pages/StatusScreens";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } } });
@@ -48,6 +52,7 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<Login />} />
+            <Route path="/apply" element={<Apply />} />
             <Route element={<Protected><AppLayout /></Protected>}>
               <Route index element={<RequireRole roles={STAFF}><Dashboard /></RequireRole>} />
               <Route path="my-file" element={<RequireRole roles={["student"]}><MyProfile /></RequireRole>} />
@@ -55,6 +60,9 @@ export default function App() {
               <Route path="students/new" element={<RequireRole roles={ADMIN}><StudentForm /></RequireRole>} />
               <Route path="students/:id" element={<RequireRole roles={STAFF}><StudentProfile /></RequireRole>} />
               <Route path="students/:id/edit" element={<RequireRole roles={ADMIN}><StudentForm /></RequireRole>} />
+              <Route path="admissions" element={<RequireRole roles={ADMIN}><AdmissionsList /></RequireRole>} />
+              <Route path="admissions/:id" element={<RequireRole roles={ADMIN}><ApplicationDetail /></RequireRole>} />
+              <Route path="documents" element={<RequireRole roles={ADMIN}><DocumentsOverview /></RequireRole>} />
               <Route path="settings" element={<RequireRole roles={ADMIN}><Settings /></RequireRole>} />
               {PLANNED.map((item) => (
                 <Route key={item.key} path={item.path.slice(1)} element={<RequireRole roles={item.roles}><ModulePlaceholder item={item} /></RequireRole>} />

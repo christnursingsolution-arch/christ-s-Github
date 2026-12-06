@@ -17,18 +17,26 @@ React 19 + TypeScript + Vite · Tailwind CSS · Supabase (database, sign-in, fil
 - **Learner portal**: learners see their own file
 - Remaining modules show their planned features
 
+## Status – Phase 2 (Admissions & Documents) ✅
+- **Public online application form** at `/apply` (share the link on WhatsApp / Facebook); optional document uploads
+- Automatic application reference numbers (`APP2026-0001`)
+- **Admissions**: review, approve or mark not successful, internal notes, duplicate-ID warnings
+- **One-click enrolment**: approved applicant → learner file with student number, checklist and group
+- QCTO learner details: nationality, home language, population group, disability, employment status
+- **Document Management**: institution-wide outstanding documents; configurable document types
+
 ## Roadmap
 | Phase | Modules |
 |---|---|
-| 2 | Admissions & Registration, Document Management |
+| 2 | ✅ Admissions & Registration, Document Management |
 | 3 | Academics, Attendance, Assessments, Facilitators & Staff, Timetables |
 | 4 | QCTO Compliance, Practical Training |
 | 5 | Financial Management |
-| 6 | Graduation, Inventory & Uniforms, Reports, Communication |
+| 6 | Graduation, Inventory & Uniforms, Reports, Communication, Learner portal extras |
 
 ## Setting up
-1. **Database:** in Supabase open **SQL Editor → New query**, paste the contents of
-   `supabase/migrations/20261205000001_foundation.sql`, and click **Run** (once only).
+1. **Database:** in Supabase open **SQL Editor → New query**, paste the contents of each file in
+   `supabase/migrations/` **in date order**, and click **Run** — once per file, never twice.
 2. **Connection:** copy `.env.example` to `.env` and fill in the Project URL and the anon/public key
    from **Project Settings → API**. Never use the `service_role` key here.
 3. **Run locally:** `npm install` then `npm run dev`.

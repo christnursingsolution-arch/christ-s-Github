@@ -1,0 +1,267 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Download, FileText, GraduationCap, Search, XCircle } from "lucide-react";
+import { Alert, Button, Card, CardHeader, Field, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
+import { ApplicationStatusBadge } from "@/components/StatusBadges";
+import { useGroups, useQualifications } from "@/hooks/useReferenceData";
+import { supabase } from "@/lib/supabase";
+import type { Application, ApplicationStatus } from "@/lib/types";
+import { formatDate, friendlyError, fullName, MODE_LABELS } from "@/lib/utils";
+
+const BUCKET = "application-files";
+const FILE_LABELS: Record<string, string> = {
+  "id-copy": "Certified copy of ID / passport",
+  "school-certificate": "School certificate / report",
+  "proof-of-residence": "Proof of residence",
+};
+
+function Detail({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">{label}</dt>
+      <dd className="mt-0.5 whitespace-pre-wrap text-sm text-slate-800">{value || "—"}</dd>
+    </div>
+  );
+}
+
+export default function ApplicationDetail() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const quals = useQualifications();
+  const groups = useGroups();
+  const [notes, setNotes] = useState("");
+  const [groupId, setGroupId] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState("");
+
+  const app = useQuery({
+    queryKey: ["application", id],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("applications").select("*").eq("id", id!).single();
+      if (error) throw error;
+      return data as Application;
+    },
+  });
+
+  const files = useQuery({
+    queryKey: ["application-files", id],
+    queryFn: async () => {
+      const { data, error } = await supabase.storage.from(BUCKET).list(id!);
+      if (error) throw error;
+      return (data ?? []).filter((f) => f.name && !f.name.startsWith("."));
+    },
+  });
+
+  // Possible duplicates: existing learners or other applications with the same ID number.
+  const duplicates = useQuery({
+    queryKey: ["application-duplicates", id, app.data?.id_number],
+    enabled: Boolean(app.data?.id_number),
+    queryFn: async () => {
+      const idNo = app.data!.id_number;
+      const [{ data: students }, { data: others }] = await Promise.all([
+        supabase.from("students").select("id, student_number, first_names, surname").eq("id_number", idNo),
+        supabase.from("applications").select("id, reference_number, status").eq("id_number", idNo).neq("id", id!),
+      ]);
+      return { students: students ?? [], others: others ?? [] };
+    },
+  });
+
+  useEffect(() => {
+    if (app.data) {
+      setNotes(app.data.review_notes ?? "");
+      const match = groups.data?.find((g) => g.qualification_id === app.data!.qualification_id && g.is_active);
+      if (match && !groupId) setGroupId(match.id);
+    }
+  }, [app.data, groups.data]);
+
+  if (app.isLoading) return <Spinner label="Opening application…" />;
+  if (app.error || !app.data) return <Alert>{app.error ? friendlyError(app.error) : "Application not found."}</Alert>;
+  const a = app.data;
+  const qual = quals.data?.find((q) => q.id === a.qualification_id);
+  const decided = a.status === "enrolled" || a.status === "withdrawn";
+
+  async function refresh() {
+    await queryClient.invalidateQueries({ queryKey: ["application", id] });
+    queryClient.invalidateQueries({ queryKey: ["applications"] });
+    queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+  }
+
+  async function setStatus(status: ApplicationStatus) {
+    setError("");
+    setBusy(status);
+    const { data: user } = await supabase.auth.getUser();
+    const { error } = await supabase.from("applications")
+      .update({ status, review_notes: notes.trim() || null, reviewed_by: user.user?.id, reviewed_at: new Date().toISOString() })
+      .eq("id", a.id);
+    setBusy(null);
+    if (error) return setError(friendlyError(error));
+    refresh();
+  }
+
+  async function saveNotes() {
+    setError("");
+    setBusy("notes");
+    const { error } = await supabase.from("applications").update({ review_notes: notes.trim() || null }).eq("id", a.id);
+    setBusy(null);
+    if (error) return setError(friendlyError(error));
+    refresh();
+  }
+
+  async function enrol() {
+    setError("");
+    setBusy("enrol");
+    const { data, error } = await supabase.rpc("enrol_application", { _application_id: a.id, _group_id: groupId || null });
+    setBusy(null);
+    if (error) return setError(friendlyError(error));
+    await refresh();
+    queryClient.invalidateQueries({ queryKey: ["students"] });
+    navigate(`/students/${data as string}`);
+  }
+
+  async function openFile(name: string) {
+    const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(`${a.id}/${name}`, 60);
+    if (error) return setError(friendlyError(error));
+    window.open(data.signedUrl, "_blank", "noopener");
+  }
+
+  const address = [a.address_line1, a.address_line2, a.city, a.province, a.postal_code].filter(Boolean).join(", ");
+  const dup = duplicates.data;
+
+  return (
+    <div>
+      <PageHeader
+        title={fullName(a)}
+        description={`Application ${a.reference_number} · received ${formatDate(a.created_at)}`}
+        actions={<Link to="/admissions"><Button variant="outline"><ArrowLeft className="h-4 w-4" /> All applications</Button></Link>}
+      />
+      {error && <div className="mb-4"><Alert>{error}</Alert></div>}
+      {dup && (dup.students.length > 0 || dup.others.length > 0) && (
+        <div className="mb-4">
+          <Alert tone="gold">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <div>
+                <strong>Possible duplicate.</strong> ID/passport number {a.id_number} also appears on:{" "}
+                {dup.students.map((s) => (
+                  <Link key={s.id} to={`/students/${s.id}`} className="mr-2 font-semibold underline">learner {s.student_number}</Link>
+                ))}
+                {dup.others.map((o) => (
+                  <Link key={o.id} to={`/admissions/${o.id}`} className="mr-2 font-semibold underline">application {o.reference_number}</Link>
+                ))}
+              </div>
+            </div>
+          </Alert>
+        </div>
+      )}
+
+      <div className="grid gap-6 xl:grid-cols-3">
+        <div className="space-y-6 xl:col-span-2">
+          <Card>
+            <CardHeader title="Programme" action={<ApplicationStatusBadge status={a.status} />} />
+            <dl className="grid gap-5 p-5 sm:grid-cols-3">
+              <Detail label="Programme" value={qual?.title} />
+              <Detail label="Learning mode" value={MODE_LABELS[a.learning_mode]} />
+              <Detail label="Highest grade" value={a.highest_grade} />
+              <Detail label="School / institution" value={a.school_name} />
+              <Detail label="Heard about us via" value={a.how_heard} />
+              {a.motivation && <div className="sm:col-span-3"><Detail label="Motivation" value={a.motivation} /></div>}
+            </dl>
+          </Card>
+          <Card>
+            <CardHeader title="Personal & contact details" />
+            <dl className="grid gap-5 p-5 sm:grid-cols-2 lg:grid-cols-3">
+              <Detail label="ID / passport number" value={a.id_number} />
+              <Detail label="Date of birth" value={a.date_of_birth ? formatDate(a.date_of_birth) : null} />
+              <Detail label="Gender" value={a.gender} />
+              <Detail label="Nationality" value={a.nationality} />
+              <Detail label="Home language" value={a.home_language} />
+              <Detail label="Population group" value={a.population_group} />
+              <Detail label="Disability" value={a.disability} />
+              <Detail label="Employment status" value={a.employment_status} />
+              <Detail label="Cellphone" value={a.phone && <a href={`tel:${a.phone}`} className="text-brand-700 hover:underline">{a.phone}</a>} />
+              <Detail label="Alternative number" value={a.alternative_phone} />
+              <Detail label="Email" value={a.email && <a href={`mailto:${a.email}`} className="text-brand-700 hover:underline">{a.email}</a>} />
+              <div className="sm:col-span-2 lg:col-span-3"><Detail label="Residential address" value={address} /></div>
+              <Detail label="Emergency contact" value={a.emergency_contact_name} />
+              <Detail label="Relationship" value={a.emergency_contact_relationship} />
+              <Detail label="Emergency phone" value={a.emergency_contact_phone} />
+            </dl>
+          </Card>
+        </div>
+
+        <div className="space-y-6">
+          <Card>
+            <CardHeader title="Decision" description={a.reviewed_at ? `Last updated ${formatDate(a.reviewed_at)}` : "Not reviewed yet"} />
+            <div className="space-y-4 p-5">
+              <Field label="Review notes" hint="Internal only – applicants never see these.">
+                <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} disabled={decided} />
+              </Field>
+              {!decided && (
+                <Button size="sm" variant="outline" onClick={saveNotes} loading={busy === "notes"}>Save notes</Button>
+              )}
+
+              {a.status === "submitted" && (
+                <Button className="w-full" variant="outline" onClick={() => setStatus("under_review")} loading={busy === "under_review"}>
+                  <Search className="h-4 w-4" /> Mark as under review
+                </Button>
+              )}
+              {(a.status === "submitted" || a.status === "under_review" || a.status === "rejected") && (
+                <div className="grid grid-cols-2 gap-2">
+                  <Button variant="primary" onClick={() => setStatus("approved")} loading={busy === "approved"}>
+                    <CheckCircle2 className="h-4 w-4" /> Approve
+                  </Button>
+                  {a.status !== "rejected" && (
+                    <Button variant="outline" className="text-red-600 hover:bg-red-50" onClick={() => setStatus("rejected")} loading={busy === "rejected"}>
+                      <XCircle className="h-4 w-4" /> Not successful
+                    </Button>
+                  )}
+                </div>
+              )}
+
+              {a.status === "approved" && (
+                <div className="space-y-3 rounded-xl border border-brand-200 bg-brand-50 p-4">
+                  <div className="text-sm font-semibold text-brand-900">Enrol as a learner</div>
+                  <p className="text-xs text-slate-600">Creates the learner file with a student number and document checklist.</p>
+                  <Field label="Group / cohort">
+                    <Select value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+                      <option value="">Allocate later</option>
+                      {groups.data?.filter((g) => g.is_active).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                    </Select>
+                  </Field>
+                  <Button variant="gold" className="w-full" onClick={enrol} loading={busy === "enrol"}>
+                    <GraduationCap className="h-4 w-4" /> Enrol learner
+                  </Button>
+                  <button onClick={() => setStatus("under_review")} className="w-full text-center text-xs text-slate-500 hover:underline">Undo approval</button>
+                </div>
+              )}
+
+              {a.status === "enrolled" && a.student_id && (
+                <Link to={`/students/${a.student_id}`}><Button variant="gold" className="w-full"><GraduationCap className="h-4 w-4" /> Open learner file</Button></Link>
+              )}
+            </div>
+          </Card>
+
+          <Card>
+            <CardHeader title="Documents uploaded" description="Sent with the application." />
+            {files.isLoading ? <Spinner /> : !files.data?.length ? (
+              <p className="px-5 py-6 text-sm text-slate-500">No documents were uploaded with this application.</p>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {files.data.map((f) => (
+                  <li key={f.name} className="flex items-center justify-between gap-3 px-5 py-3">
+                    <span className="flex items-center gap-2 text-sm text-slate-700">
+                      <FileText className="h-4 w-4 text-brand-600" /> {FILE_LABELS[f.name.replace(/\.[^.]+$/, "")] ?? f.name}
+                    </span>
+                    <Button size="sm" variant="ghost" onClick={() => openFile(f.name)}><Download className="h-4 w-4" /></Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}

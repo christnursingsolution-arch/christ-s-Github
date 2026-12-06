@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { CheckCircle2 } from "lucide-react";
 import { Alert, Button, Field, Input } from "@/components/ui";
 import { Logo, LogoMark } from "@/components/layout/Logo";
@@ -129,6 +129,9 @@ export default function Login() {
               )}
             </div>
           </div>
+          <Link to="/apply" className="mt-4 block rounded-xl border border-gold-300 bg-gold-100 px-4 py-3 text-center text-sm font-medium text-brand-900 hover:bg-gold-200">
+            Want to study with us? <span className="underline">Apply online</span>
+          </Link>
         </div>
       </div>
     </div>

@@ -1,15 +1,17 @@
 import { useState } from "react";
-import { BookOpen, Layers, ShieldCheck } from "lucide-react";
+import { BookOpen, FileText, Layers, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import UsersRoles from "./UsersRoles";
 import Qualifications from "./Qualifications";
 import Groups from "./Groups";
+import DocumentTypes from "./DocumentTypes";
 
 const TABS = [
   { key: "users", label: "Users & roles", icon: ShieldCheck, el: <UsersRoles /> },
   { key: "qualifications", label: "Qualifications", icon: BookOpen, el: <Qualifications /> },
   { key: "groups", label: "Groups & cohorts", icon: Layers, el: <Groups /> },
+  { key: "documents", label: "Document types", icon: FileText, el: <DocumentTypes /> },
 ];
 
 export default function Settings() {

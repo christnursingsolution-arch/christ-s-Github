@@ -6,10 +6,11 @@ import { Alert, Button, Card, CardHeader, Field, Input, PageHeader, Select, Spin
 import { useFacilitators, useGroups, useQualifications } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
 import type { Student } from "@/lib/types";
-import { friendlyError, MODE_LABELS, SA_PROVINCES, STATUS_LABELS } from "@/lib/utils";
+import { DISABILITY_OPTIONS, EMPLOYMENT_OPTIONS, friendlyError, fromSaId, HOME_LANGUAGES, MODE_LABELS, POPULATION_GROUPS, SA_PROVINCES, STATUS_LABELS } from "@/lib/utils";
 
 const EDITABLE_FIELDS = [
-  "first_names", "surname", "id_number", "date_of_birth", "gender", "email", "phone", "alternative_phone",
+  "first_names", "surname", "id_number", "date_of_birth", "gender",
+  "nationality", "home_language", "population_group", "disability", "employment_status", "email", "phone", "alternative_phone",
   "address_line1", "address_line2", "city", "province", "postal_code",
   "emergency_contact_name", "emergency_contact_relationship", "emergency_contact_phone",
   "qualification_id", "group_id", "facilitator_id", "learning_mode", "registration_date", "status", "notes",
@@ -18,16 +19,6 @@ type FormValues = Record<(typeof EDITABLE_FIELDS)[number], string>;
 
 const today = () => new Date().toISOString().slice(0, 10);
 const EMPTY: FormValues = Object.fromEntries(EDITABLE_FIELDS.map((f) => [f, ""])) as FormValues;
-
-/** Derive date of birth and gender from a 13-digit South African ID number. */
-function fromSaId(id: string): { dob?: string; gender?: string } {
-  if (!/^\d{13}$/.test(id)) return {};
-  const yy = Number(id.slice(0, 2)), mm = id.slice(2, 4), dd = id.slice(4, 6);
-  const century = yy > Number(String(new Date().getFullYear()).slice(2)) ? 1900 : 2000;
-  const dob = `${century + yy}-${mm}-${dd}`;
-  if (Number.isNaN(Date.parse(dob))) return {};
-  return { dob, gender: Number(id.slice(6, 10)) >= 5000 ? "Male" : "Female" };
-}
 
 export default function StudentForm() {
   const { id } = useParams();
@@ -61,8 +52,8 @@ export default function StudentForm() {
   const set = (field: keyof FormValues) => (e: { target: { value: string } }) => setValues((v) => ({ ...v, [field]: e.target.value }));
 
   function onIdNumberBlur() {
-    const { dob, gender } = fromSaId(values.id_number.trim());
-    setValues((v) => ({ ...v, date_of_birth: v.date_of_birth || dob || "", gender: v.gender || gender || "" }));
+    const { dob, gender, nationality } = fromSaId(values.id_number.trim());
+    setValues((v) => ({ ...v, date_of_birth: v.date_of_birth || dob || "", gender: v.gender || gender || "", nationality: v.nationality || nationality || "" }));
   }
 
   function onGroupChange(groupId: string) {
@@ -130,6 +121,37 @@ export default function StudentForm() {
               <Select value={values.gender} onChange={set("gender")}>
                 <option value="">Select…</option>
                 <option>Female</option><option>Male</option><option>Other</option>
+              </Select>
+            </Field>
+          </div>
+        </Card>
+
+        <Card>
+          <CardHeader title="Learner details for QCTO records" />
+          <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label="Nationality"><Input value={values.nationality} onChange={set("nationality")} placeholder="e.g. South African" /></Field>
+            <Field label="Home language">
+              <Select value={values.home_language} onChange={set("home_language")}>
+                <option value="">Select…</option>
+                {HOME_LANGUAGES.map((o) => <option key={o}>{o}</option>)}
+              </Select>
+            </Field>
+            <Field label="Population group">
+              <Select value={values.population_group} onChange={set("population_group")}>
+                <option value="">Select…</option>
+                {POPULATION_GROUPS.map((o) => <option key={o}>{o}</option>)}
+              </Select>
+            </Field>
+            <Field label="Disability">
+              <Select value={values.disability} onChange={set("disability")}>
+                <option value="">Select…</option>
+                {DISABILITY_OPTIONS.map((o) => <option key={o}>{o}</option>)}
+              </Select>
+            </Field>
+            <Field label="Employment status">
+              <Select value={values.employment_status} onChange={set("employment_status")}>
+                <option value="">Select…</option>
+                {EMPLOYMENT_OPTIONS.map((o) => <option key={o}>{o}</option>)}
               </Select>
             </Field>
           </div>
