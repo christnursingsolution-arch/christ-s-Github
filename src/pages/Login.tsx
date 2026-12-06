@@ -5,7 +5,7 @@ import { Alert, Button, Field, Input } from "@/components/ui";
 import { Logo, LogoMark } from "@/components/layout/Logo";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
-import { friendlyError } from "@/lib/utils";
+import { APPLICATION_FORM_PATH, friendlyError } from "@/lib/utils";
 
 type Mode = "signin" | "signup" | "reset";
 
@@ -130,7 +130,7 @@ export default function Login() {
               )}
             </div>
           </div>
-          <Link to="/apply" className="mt-4 block rounded-xl border border-gold-300 bg-gold-100 px-4 py-3 text-center text-sm font-medium text-brand-900 hover:bg-gold-200">
+          <Link to={APPLICATION_FORM_PATH} className="mt-4 block rounded-xl border border-gold-300 bg-gold-100 px-4 py-3 text-center text-sm font-medium text-brand-900 hover:bg-gold-200">
             Want to study with us? <span className="underline">Apply online</span>
           </Link>
         </div>

@@ -18,7 +18,7 @@ React 19 + TypeScript + Vite · Tailwind CSS · Supabase (database, sign-in, fil
 - Remaining modules show their planned features
 
 ## Status – Phase 2 (Admissions & Documents) ✅
-- **Public online application form** at `/apply` (share the link on WhatsApp / Facebook); optional document uploads
+- **Public online application form** at `/cnsregistrationform` (old `/apply` link still works) (share the link on WhatsApp / Facebook); optional document uploads
 - Automatic application reference numbers (`APP2026-0001`)
 - **Admissions**: review, approve or mark not successful, internal notes, duplicate-ID warnings
 - **One-click enrolment**: approved applicant → learner file with student number, checklist and group

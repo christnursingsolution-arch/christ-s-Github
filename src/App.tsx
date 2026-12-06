@@ -52,6 +52,7 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<Login />} />
+            <Route path="/cnsregistrationform" element={<Apply />} />
             <Route path="/apply" element={<Apply />} />
             <Route element={<Protected><AppLayout /></Protected>}>
               <Route index element={<RequireRole roles={STAFF}><Dashboard /></RequireRole>} />

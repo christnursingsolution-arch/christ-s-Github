@@ -7,7 +7,7 @@ import { ApplicationStatusBadge } from "@/components/StatusBadges";
 import { lookup, useQualifications } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
 import type { Application, ApplicationStatus, Payment } from "@/lib/types";
-import { APP_STATUS_LABELS, cn, formatDate, friendlyError, fullName } from "@/lib/utils";
+import { APP_STATUS_LABELS, APPLICATION_FORM_PATH, cn, formatDate, friendlyError, fullName } from "@/lib/utils";
 
 const TABS: { key: ApplicationStatus | "open" | "all"; label: string }[] = [
   { key: "open", label: "To review" },
@@ -19,7 +19,7 @@ const TABS: { key: ApplicationStatus | "open" | "all"; label: string }[] = [
 const isOpen = (s: ApplicationStatus) => s === "submitted" || s === "under_review";
 
 function ShareLink() {
-  const url = `${window.location.origin}/apply`;
+  const url = `${window.location.origin}${APPLICATION_FORM_PATH}`;
   const [copied, setCopied] = useState(false);
   const whatsapp = `https://wa.me/?text=${encodeURIComponent(`Apply to study at Christ Nursing Solution: ${url}`)}`;
   return (
@@ -34,7 +34,7 @@ function ShareLink() {
           {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? "Copied" : "Copy link"}
         </Button>
         <a href={whatsapp} target="_blank" rel="noreferrer"><Button size="sm" variant="primary">Share on WhatsApp</Button></a>
-        <a href="/apply" target="_blank" rel="noreferrer"><Button size="sm" variant="ghost"><ExternalLink className="h-4 w-4" /> Open form</Button></a>
+        <a href={APPLICATION_FORM_PATH} target="_blank" rel="noreferrer"><Button size="sm" variant="ghost"><ExternalLink className="h-4 w-4" /> Open form</Button></a>
       </div>
     </Card>
   );

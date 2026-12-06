@@ -104,3 +104,6 @@ export function formatRand(value: number | string | null | undefined) {
   const n = Number(value ?? 0);
   return "R " + n.toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
+
+/** Public online application form address (the old /apply link also still works). */
+export const APPLICATION_FORM_PATH = "/cnsregistrationform";
