@@ -61,6 +61,9 @@ export default function App() {
             <Route path="/cnsregistrationform" element={<Apply />} />
             <Route path="/apply" element={<Apply />} />
             <Route path="/applicationstatus" element={<ApplicationStatus />} />
+            {/* Links sent while SITE_URL had a page on the end, e.g. /admissions/applicationstatus */}
+            <Route path="/admissions/applicationstatus" element={<ApplicationStatus />} />
+            <Route path="/:page/applicationstatus" element={<ApplicationStatus />} />
             <Route path="/invoices/:id" element={<Protected><InvoicePrint /></Protected>} />
             <Route element={<Protected><AppLayout /></Protected>}>
               <Route index element={<RequireRole roles={STAFF}><Dashboard /></RequireRole>} />

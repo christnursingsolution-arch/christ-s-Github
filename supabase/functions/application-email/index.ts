@@ -219,7 +219,13 @@ Deno.serve(async (req) => {
       return (roles ?? []).some((r: { role: string }) => r.role === "super_admin" || r.role === "admin");
     }
 
-    const siteUrl = (Deno.env.get("SITE_URL") || "").replace(/\/$/, "");
+    // Only the main address is used, even if SITE_URL was saved with a page on the end
+    // (e.g. https://example.vercel.app/admissions -> https://example.vercel.app).
+    const siteUrl = (() => {
+      const raw = (Deno.env.get("SITE_URL") || "").trim();
+      if (!raw) return "";
+      try { return new URL(raw.includes("://") ? raw : `https://${raw}`).origin; } catch { return ""; }
+    })();
     const logoUrl = siteUrl ? `${siteUrl}/logo.png` : null;
 
     // ------------------------------------------------------------------
