@@ -40,7 +40,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "attendance", label: "Attendance Management", path: "/attendance", icon: CalendarCheck, roles: STAFF, phase: "live",
     summary: "Daily registers and notional hours.",
     planned: ["Daily registers by class and group", "Arrival and departure times", "Automatic hour calculation", "Accumulated hours towards the 1,350 notional hours", "Facilitator attendance", "Monthly and absentee reports"] },
-  { key: "assessments", label: "Assessment Management", path: "/assessments", icon: ClipboardCheck, roles: STAFF, phase: 3,
+  { key: "assessments", label: "Assessment Management", path: "/assessments", icon: ClipboardCheck, roles: STAFF, phase: "live",
     summary: "Marks, competence and moderation.",
     planned: ["Assessment schedules", "Facilitators capture marks directly", "Competent / Not Yet Competent results", "Assessment attempts and re-assessments", "Moderation status", "Management access to all records"] },
   { key: "finance", label: "Financial Management", path: "/finance", icon: Wallet, roles: ADMIN, phase: "live",

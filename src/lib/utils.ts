@@ -123,3 +123,17 @@ export const shortTime = (t: string | null | undefined) => (t ? t.slice(0, 5) : 
 
 export const formatHours = (h: number | string | null | undefined) =>
   Number(h ?? 0).toLocaleString("en-ZA", { maximumFractionDigits: 2 });
+
+export const ASSESSMENT_TYPE_LABELS: Record<import("./types").AssessmentType, string> = {
+  formative: "Formative (class test / assignment)",
+  summative: "Summative (final internal)",
+  practical: "Practical task",
+  workplace: "Workplace / logbook",
+};
+
+export const OUTCOME_LABELS: Record<import("./types").AssessmentOutcome, string> = {
+  competent: "Competent",
+  not_yet_competent: "Not yet competent",
+};
+
+export const ATTEMPT_LABELS = ["", "1st attempt", "Re-assessment (2nd attempt)", "Re-assessment (3rd attempt)"];

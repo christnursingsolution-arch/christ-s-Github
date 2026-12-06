@@ -7,7 +7,7 @@ import type { InstitutionSettings } from "@/lib/types";
 import { friendlyError } from "@/lib/utils";
 
 const TEXT_FIELDS = ["institution_name", "contact_phone", "contact_email", "bank_name", "account_name", "account_number", "branch_code", "account_type", "payment_instructions", "physical_address", "accreditation_number"] as const;
-type Values = Record<(typeof TEXT_FIELDS)[number], string> & { require_fee_before_enrolment: boolean; minimum_attendance_percent: string; payment_window_start_day: string; payment_due_day: string; late_penalty_percent: string; payment_reminders_enabled: boolean };
+type Values = Record<(typeof TEXT_FIELDS)[number], string> & { require_fee_before_enrolment: boolean; minimum_attendance_percent: string; payment_window_start_day: string; payment_due_day: string; late_penalty_percent: string; payment_reminders_enabled: boolean; default_pass_mark_percent: string };
 
 export default function InstitutionSettingsTab() {
   const settings = useInstitutionSettings();
@@ -27,12 +27,14 @@ export default function InstitutionSettingsTab() {
         payment_due_day: String(s.payment_due_day ?? 7),
         late_penalty_percent: String(s.late_penalty_percent ?? 33),
         payment_reminders_enabled: s.payment_reminders_enabled ?? true,
+        default_pass_mark_percent: String(s.default_pass_mark_percent ?? 50),
       });
     }
   }, [settings.data]);
 
   if (settings.isLoading || !values) return settings.error ? <Alert>{friendlyError(settings.error)}</Alert> : <Spinner />;
 
+  const hasPassMark = settings.data?.default_pass_mark_percent !== undefined;
   const set = (k: (typeof TEXT_FIELDS)[number]) => (e: { target: { value: string } }) => setValues((v) => v && { ...v, [k]: e.target.value });
 
   async function save(e: FormEvent) {
@@ -47,6 +49,8 @@ export default function InstitutionSettingsTab() {
       late_penalty_percent: Math.min(100, Math.max(0, Number(values!.late_penalty_percent || 0))),
       payment_reminders_enabled: values!.payment_reminders_enabled,
     };
+    // Only once migration 014 (assessments) has been run.
+    if (hasPassMark) payload.default_pass_mark_percent = Math.min(100, Math.max(0, Number(values!.default_pass_mark_percent || 50)));
     TEXT_FIELDS.forEach((k) => (payload[k] = values![k].trim() || null));
     payload.institution_name = values!.institution_name.trim() || "Christ Nursing Solution";
     const { error } = await supabase.from("institution_settings").update(payload).eq("id", true);
@@ -91,12 +95,18 @@ export default function InstitutionSettingsTab() {
         </label>
       </Card>
       <Card>
-        <CardHeader title="Attendance" />
+        <CardHeader title="Attendance & assessments" />
         <div className="grid gap-4 p-5 sm:grid-cols-3">
           <Field label="Minimum attendance (%)" hint="Learners below this are flagged in red.">
             <Input type="number" min={0} max={100} value={values.minimum_attendance_percent}
               onChange={(e) => setValues((v) => v && { ...v, minimum_attendance_percent: e.target.value })} />
           </Field>
+          {hasPassMark && (
+            <Field label="Default pass mark (%)" hint="Used for new assessments; can be changed per assessment.">
+              <Input type="number" min={0} max={100} step="0.5" value={values.default_pass_mark_percent}
+                onChange={(e) => setValues((v) => v && { ...v, default_pass_mark_percent: e.target.value })} />
+            </Field>
+          )}
         </div>
       </Card>
       <Card>

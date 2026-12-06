@@ -45,7 +45,7 @@ React 19 + TypeScript + Vite · Tailwind CSS · Supabase (database, sign-in, fil
 | Phase | Modules |
 |---|---|
 | 2 | ✅ Admissions & Registration, Document Management |
-| 3 | ✅ Academics & Attendance · next: Assessments, Facilitators & Staff, Timetables |
+| 3 | ✅ Academics & Attendance, ✅ Assessments · next: Facilitators & Staff, Timetables |
 | 4 | ✅ QCTO Compliance (accreditation & documents) · next: learner progress & PoE, staff registrations, Practical Training |
 | 5 | Financial Management |
 | 6 | Graduation, Inventory & Uniforms, Reports, Communication, Learner portal extras |
@@ -100,6 +100,15 @@ All invoices are listed under Financial Management → Invoices; learners see th
 - **Print checklist** for site visits.
 - **Automatic email to the office** (contact email) when something reaches the warning days (default 60), 30 days, 7 days, the expiry day, and every Monday while expired – sent by the daily 08:00 job.
 - Files are kept in the private `compliance-files` storage bucket.
+
+## Assessment Management ✅ (migration 014)
+
+- Assessments per class and module: formative (class test / assignment), summative, practical and workplace tasks, with total marks and a pass mark (default set under Settings → Institution & banking).
+- **Mark sheet** per assessment: Marked / Absent / Exempt, marks, feedback; percentage and **Competent / Not yet competent** worked out by the database (absent = not yet competent). Class average and counts.
+- **Re-assessment** (2nd and 3rd attempt) with only the learners who were not yet competent.
+- **Publish results**: learners only see results once published, on their learner file.
+- **Internal moderation**: an administrator signs off with notes; a moderated mark sheet is locked for facilitators.
+- Facilitators only see and mark assessments for classes they teach. Results show on the learner file grouped by module. Print any mark sheet.
 
 ## Setting up
 1. **Database:** in Supabase open **SQL Editor → New query**, paste the contents of each file in

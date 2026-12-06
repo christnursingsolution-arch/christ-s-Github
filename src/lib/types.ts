@@ -188,6 +188,7 @@ export interface InstitutionSettings {
   accreditation_letter_path: string | null;
   compliance_warning_days: number;
   compliance_alerts_enabled: boolean;
+  default_pass_mark_percent: number;
 }
 
 export type ModuleType = "knowledge" | "practical" | "work_experience";
@@ -362,4 +363,42 @@ export interface ComplianceDocument {
   sort_order: number;
   is_custom: boolean;
   uploaded_at: string | null;
+}
+
+export type AssessmentType = "formative" | "summative" | "practical" | "workplace";
+export type AssessmentMarkStatus = "marked" | "absent" | "exempt";
+export type AssessmentOutcome = "competent" | "not_yet_competent";
+
+export interface Assessment {
+  id: string;
+  group_id: string;
+  module_id: string | null;
+  title: string;
+  assessment_type: AssessmentType;
+  assessment_date: string;
+  total_marks: number;
+  pass_mark_percent: number;
+  instructions: string | null;
+  attempt: number;
+  parent_id: string | null;
+  facilitator_id: string | null;
+  published: boolean;
+  published_at: string | null;
+  moderated: boolean;
+  moderated_by: string | null;
+  moderated_at: string | null;
+  moderation_notes: string | null;
+  created_at: string;
+}
+
+export interface AssessmentResult {
+  id: string;
+  assessment_id: string;
+  student_id: string;
+  status: AssessmentMarkStatus;
+  marks: number | null;
+  percent: number | null;
+  outcome: AssessmentOutcome | null;
+  feedback: string | null;
+  updated_at: string;
 }

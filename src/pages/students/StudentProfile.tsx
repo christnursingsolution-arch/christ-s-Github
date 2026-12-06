@@ -6,6 +6,7 @@ import { Alert, Badge, Button, Card, CardHeader, PageHeader, Select, Spinner } f
 import { DocumentStatusBadge, StudentStatusBadge } from "@/components/StatusBadges";
 import { PaymentsPanel } from "@/components/PaymentsPanel";
 import { HoursProgress } from "@/components/HoursProgress";
+import { AssessmentsPanel } from "@/components/AssessmentsPanel";
 import { TuitionPanel } from "@/components/TuitionPanel";
 import { InvoicesPanel } from "@/components/InvoicesPanel";
 import { useAuth } from "@/hooks/useAuth";
@@ -322,6 +323,7 @@ export default function StudentProfile() {
             </dl>
           </Card>
           <HoursProgress studentId={s.id} qualificationId={s.qualification_id} />
+          <AssessmentsPanel studentId={s.id} staff />
           {isAdmin && <TuitionPanel student={s} editable />}
           <div className="grid gap-4 sm:grid-cols-3">
             {UPCOMING.map((u) => (
