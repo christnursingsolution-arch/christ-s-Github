@@ -1,3 +1,4 @@
+import { usePrintLog } from "@/lib/activity";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -178,6 +179,9 @@ export default function Marksheet() {
       </div>
     );
   }
+
+  const printed = data.data?.assessment;
+  usePrintLog(printed ? { type: "marksheet", id: printed.id, label: `${printed.title} – ${groups.data?.find((g) => g.id === printed.group_id)?.name ?? "class"}` } : null);
 
   if (data.isLoading) return <Spinner label="Opening mark sheet…" />;
   if (data.error || !data.data) return <Alert>{friendlyError(data.error ?? "Assessment not found")}</Alert>;

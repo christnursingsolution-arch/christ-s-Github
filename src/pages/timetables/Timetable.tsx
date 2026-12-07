@@ -1,3 +1,4 @@
+import { usePrintLog } from "@/lib/activity";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -333,6 +334,9 @@ export default function Timetable() {
   const options = view === "class" ? (groups.data ?? []).filter((g) => g.is_active).map((g) => ({ id: g.id, name: g.name }))
     : view === "facilitator" ? (facilitators.data ?? []).map((p) => ({ id: p.id, name: p.full_name || p.email || "Facilitator" }))
     : venues.map((v) => ({ id: v, name: v }));
+
+  const shownName = options.find((o) => o.id === key)?.name;
+  usePrintLog(shownName ? { type: "timetable", id: null, label: `${shownName} – ${layout === "week" ? "week" : "month"} of ${formatDate(anchor)}` } : null);
 
   // Pick the first option when switching view.
   useEffect(() => {

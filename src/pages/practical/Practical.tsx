@@ -145,7 +145,7 @@ function WorkplacesTab({ isAdmin }: { isAdmin: boolean }) {
                     <td className="px-4 py-3">
                       <ComplianceStatusBadge status={st} expiry={w.agreement_expiry} hasExpiry />
                       <div className="mt-1 text-xs text-slate-500">{w.agreement_expiry ? `Until ${formatDate(w.agreement_expiry)}` : "No expiry date"}</div>
-                      {w.agreement_path && <button onClick={() => openPracticalFile(w.agreement_path!)} className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline"><Paperclip className="h-3.5 w-3.5" /> Agreement</button>}
+                      {w.agreement_path && <button onClick={() => openPracticalFile(w.agreement_path!, `Workplace agreement – ${w.name}`)} className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline"><Paperclip className="h-3.5 w-3.5" /> Agreement</button>}
                     </td>
                     <td className="px-4 py-3 text-right">
                       {isAdmin && <button onClick={() => setEditing(w)} className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-brand-700" title="Edit"><Pencil className="h-4 w-4" /></button>}
@@ -444,7 +444,7 @@ function ApprovalsTab() {
                     <td className="px-4 py-3 text-right font-medium">{formatHours(e.hours)}</td>
                     <td className="px-4 py-3">
                       <div className="whitespace-pre-line">{e.activities}</div>
-                      {e.evidence_path && <button onClick={() => openPracticalFile(e.evidence_path!)} className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline"><Paperclip className="h-3.5 w-3.5" /> {e.evidence_name || "Evidence"}</button>}
+                      {e.evidence_path && <button onClick={() => openPracticalFile(e.evidence_path!, `Logbook evidence: ${e.evidence_name || "file"} (${formatDate(e.entry_date)})`)} className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline"><Paperclip className="h-3.5 w-3.5" /> {e.evidence_name || "Evidence"}</button>}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right">
                       <Button size="sm" variant="gold" className="h-8 px-2" onClick={() => review([e.id], "approved")} title="Approve"><Check className="h-4 w-4" /> Approve</Button>

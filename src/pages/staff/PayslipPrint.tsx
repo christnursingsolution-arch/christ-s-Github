@@ -1,3 +1,4 @@
+import { usePrintLog } from "@/lib/activity";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -63,6 +64,8 @@ export default function PayslipPrint() {
     refresh();
     navigate(-1);
   }
+
+  usePrintLog(slip.data ? { type: "payslip", id: slip.data.id, label: `${slip.data.payslip_number} – ${slip.data.staff_snapshot?.name ?? "staff member"}` } : null);
 
   if (slip.isLoading || settings.isLoading) return <Spinner />;
   if (slip.error) return <div className="p-6"><Alert>{friendlyError(slip.error)}</Alert></div>;

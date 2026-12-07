@@ -194,3 +194,13 @@ All invoices are listed under Financial Management → Invoices; learners see th
 - When everything is in, choose the class and click **Approve** (the usual next step), or **Not successful**.
 - Admissions has a **Provisional** tab. Redeploy the `Application-email` function for the new email.
 
+
+## History: who printed or downloaded what ✅ (migration 031)
+- **History** in the menu (admins): every print and download, with who did it and when.
+- Recorded: invoices, payslips, timetables, mark sheets, logbooks and the QCTO checklist when printed or saved
+  as PDF (the Print button, Ctrl+P and "Save as PDF" all count), and learner, applicant, staff, QCTO and
+  practical-training documents when opened or downloaded. Printing or downloading the History is recorded too.
+- Filter by period, person, what happened, type or search (e.g. an invoice number). "Who did what" adds it up
+  per person, e.g. "3 invoices printed". **Download for Excel** (CSV) or **Print**.
+- Entries can't be changed or deleted by anyone. Payslip entries are visible to Super Administrators only.
+- On an invoice, "Printed N×" links to that invoice's history.

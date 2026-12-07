@@ -1,3 +1,4 @@
+import { fileNameOf, logActivity, usePrintLog } from "@/lib/activity";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Download, FileUp, Pencil, Plus, Printer, ShieldCheck, Trash2, XCircle } from "lucide-react";
@@ -47,9 +48,10 @@ export function ComplianceStatusBadge({ status, expiry, hasExpiry }: { status: C
   return <Badge tone={STATUS[status].tone}>{label}</Badge>;
 }
 
-export async function openComplianceFile(path: string) {
+export async function openComplianceFile(path: string, label?: string) {
   const { data, error } = await supabase.storage.from(COMPLIANCE_BUCKET).createSignedUrl(path, 120);
   if (error) return alert(friendlyError(error));
+  logActivity("download", "compliance_document", path, label || fileNameOf(path));
   window.open(data.signedUrl, "_blank", "noopener");
 }
 
@@ -75,9 +77,9 @@ function FilePicker({ label, file, setFile, current }: { label: string; file: Fi
   );
 }
 
-function ViewButton({ path }: { path: string | null }) {
+function ViewButton({ path, label }: { path: string | null; label?: string }) {
   if (!path) return null;
-  return <Button type="button" size="sm" variant="outline" className="print:hidden" onClick={() => openComplianceFile(path)}><Download className="h-3.5 w-3.5" /> View</Button>;
+  return <Button type="button" size="sm" variant="outline" className="print:hidden" onClick={() => openComplianceFile(path, label)}><Download className="h-3.5 w-3.5" /> View</Button>;
 }
 
 // ---------------------------------------------------------------------
@@ -182,7 +184,7 @@ function ProviderCard({ warnDays }: { warnDays: number }) {
           <Info label="Letter & status">
             <div className="flex flex-wrap items-center gap-2">
               <ComplianceStatusBadge status={status} expiry={st?.accreditation_expiry_date} hasExpiry />
-              <ViewButton path={st?.accreditation_letter_path ?? null} />
+              <ViewButton path={st?.accreditation_letter_path ?? null} label="Accreditation letter" />
             </div>
           </Info>
         </div>
@@ -290,7 +292,7 @@ function CoursesCard({ warnDays }: { warnDays: number }) {
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <ComplianceStatusBadge status={status} expiry={a?.expiry_date} hasExpiry />
-                    <ViewButton path={letter} />
+                    <ViewButton path={letter} label={`Programme accreditation letter – ${q.title}`} />
                     {editing !== q.id && <Button size="sm" variant="outline" className="print:hidden" onClick={() => setEditing(q.id)}><Pencil className="h-3.5 w-3.5" /> {a ? "Edit" : "Add accreditation"}</Button>}
                   </div>
                 </div>
@@ -423,7 +425,7 @@ function DocumentsCard({ docs, warnDays }: { docs: ComplianceDocument[]; warnDay
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <ComplianceStatusBadge status={status} expiry={d.expiry_date} hasExpiry={d.has_expiry} />
-                    <ViewButton path={d.file_path} />
+                    <ViewButton path={d.file_path} label={d.title} />
                     {editing !== d.id && (
                       <Button size="sm" variant={d.file_path ? "outline" : "gold"} className="print:hidden" onClick={() => setEditing(d.id)}>
                         {d.file_path ? <><Pencil className="h-3.5 w-3.5" /> Update</> : <><FileUp className="h-3.5 w-3.5" /> Upload</>}
@@ -453,6 +455,7 @@ export default function Compliance() {
   const docs = useComplianceDocuments();
   const accs = useCourseAccreditations();
   const warnDays = settings.data?.compliance_warning_days ?? 60;
+  usePrintLog({ type: "compliance_report", id: null, label: "QCTO compliance checklist" });
 
   const counts = useMemo(() => {
     const st = settings.data;

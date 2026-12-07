@@ -1,3 +1,4 @@
+import { logActivity } from "@/lib/activity";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -214,6 +215,8 @@ export default function ApplicationDetail() {
   async function openFile(name: string) {
     const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(`${a.id}/${name}`, 60);
     if (error) return setError(friendlyError(error));
+    const what = FILE_LABELS[name.replace(/\.[^.]+$/, "")] ?? (name.startsWith("signed-") ? "Signed document" : name.startsWith("extra-") ? "Missing item uploaded" : name);
+    logActivity("download", "application_document", `${a.id}/${name}`, `${what} – ${a.reference_number} ${fullName(a)}`);
     window.open(data.signedUrl, "_blank", "noopener");
   }
 

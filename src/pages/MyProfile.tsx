@@ -68,7 +68,7 @@ export default function MyProfile() {
           <ClassTimetableCard groupId={s.group_id} />
           <AssessmentsPanel studentId={s.id} staff={false} />
           <InvoicesPanel studentId={s.id} editable={false} />
-          {documents.data && <DocumentChecklist studentId={s.id} documents={documents.data} editable={false} />}
+          {documents.data && <DocumentChecklist studentId={s.id} documents={documents.data} editable={false} ownerName={`${s.first_names} ${s.surname} (own file)`} />}
         </div>
       </div>
     </div>

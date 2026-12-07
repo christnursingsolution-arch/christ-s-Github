@@ -1,3 +1,4 @@
+import { usePrintLog } from "@/lib/activity";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -42,6 +43,9 @@ export default function PlacementDetail() {
     queryClient.invalidateQueries({ queryKey: ["placements"] });
     navigate("/practical");
   }
+
+  const logStudent = placement.data ? lookup(students.data).get(placement.data.student_id) : undefined;
+  usePrintLog(placement.data ? { type: "logbook", id: placement.data.id, label: `Logbook – ${logStudent ? `${logStudent.first_names} ${logStudent.surname}` : "learner"}` } : null);
 
   if (placement.isLoading) return <Spinner />;
   if (placement.error) return <Alert>{practicalError(placement.error)}</Alert>;

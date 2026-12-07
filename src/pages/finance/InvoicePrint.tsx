@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Ban, Printer } from "lucide-react";
 import { Alert, Badge, Button, Spinner } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
 import { useInstitutionSettings } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
+import { usePrintLog } from "@/lib/activity";
 import type { Invoice } from "@/lib/types";
 import { formatDate, formatRand, friendlyError } from "@/lib/utils";
 
@@ -26,16 +27,21 @@ export default function InvoicePrint() {
     },
   });
 
-  async function print() {
+  // Every print is recorded in the History (who, when) – the button, Ctrl+P and "Save as PDF" all count.
+  const invData = invoice.data;
+  usePrintLog(invData ? { type: "invoice", id: invData.id, label: `${invData.invoice_number} – ${[invData.student_snapshot?.first_names, invData.student_snapshot?.surname].filter(Boolean).join(" ")}` } : null, () => {
+    if (!isAdmin || !invData) return;
+    void supabase.from("invoices")
+      .update({ print_count: invData.print_count + 1, last_printed_at: new Date().toISOString() } as never).eq("id", invData.id)
+      .then(({ error }) => {
+        if (error) return setError(friendlyError(error));
+        queryClient.invalidateQueries({ queryKey: ["invoices"] });
+        queryClient.invalidateQueries({ queryKey: ["invoice", id] });
+      });
+  });
+
+  function print() {
     setError("");
-    if (isAdmin && invoice.data) {
-      // Keep a record of every print.
-      const { error } = await supabase.from("invoices")
-        .update({ print_count: invoice.data.print_count + 1, last_printed_at: new Date().toISOString() } as never).eq("id", invoice.data.id);
-      if (error) return setError(friendlyError(error));
-      queryClient.invalidateQueries({ queryKey: ["invoices"] });
-      queryClient.invalidateQueries({ queryKey: ["invoice", id] });
-    }
     window.print();
   }
 
@@ -60,7 +66,7 @@ export default function InvoicePrint() {
       <div className="mx-auto mb-4 flex max-w-[210mm] flex-wrap items-center justify-between gap-2 px-4 print:hidden">
         <Button variant="outline" onClick={() => navigate(-1)}><ArrowLeft className="h-4 w-4" /> Back</Button>
         <div className="flex flex-wrap items-center gap-2">
-          {isAdmin && <span className="text-xs text-slate-500">Printed {inv.print_count}×{inv.last_printed_at ? `, last ${formatDate(inv.last_printed_at)}` : ""}</span>}
+          {isAdmin && <Link to={`/history?q=${encodeURIComponent(inv.invoice_number)}`} className="text-xs text-slate-500 hover:underline" title="See who printed it">Printed {inv.print_count}×{inv.last_printed_at ? `, last ${formatDate(inv.last_printed_at)}` : ""}</Link>}
           {hasRole("super_admin") && !inv.cancelled && <Button variant="outline" onClick={cancel}><Ban className="h-4 w-4" /> Cancel invoice</Button>}
           <Button variant="gold" onClick={print}><Printer className="h-4 w-4" /> Print / save as PDF</Button>
         </div>

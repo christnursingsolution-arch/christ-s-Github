@@ -1,3 +1,4 @@
+import { fileNameOf, logActivity } from "@/lib/activity";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, FileUp, Paperclip, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
@@ -90,9 +91,10 @@ export function useLogbook(placementId?: string | null) {
   });
 }
 
-export async function openPracticalFile(path: string) {
+export async function openPracticalFile(path: string, label?: string) {
   const { data, error } = await supabase.storage.from(PRACTICAL_BUCKET).createSignedUrl(path, 120);
   if (error) return alert(friendlyError(error));
+  logActivity("download", "practical_document", path, label || fileNameOf(path));
   window.open(data.signedUrl, "_blank", "noopener");
 }
 
@@ -259,7 +261,7 @@ export function LogbookPanel({ placement, reviewer, isAdmin = false, compact = f
                     <td className="px-4 py-2">
                       <div className="whitespace-pre-line">{e.activities}</div>
                       {e.evidence_path && (
-                        <button onClick={() => openPracticalFile(e.evidence_path!)} className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline print:hidden">
+                        <button onClick={() => openPracticalFile(e.evidence_path!, `Logbook evidence: ${e.evidence_name || "file"} (${formatDate(e.entry_date)})`)} className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline print:hidden">
                           <Paperclip className="h-3.5 w-3.5" /> {e.evidence_name || "Evidence"}
                         </button>
                       )}

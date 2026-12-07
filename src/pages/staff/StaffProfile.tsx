@@ -240,7 +240,7 @@ function DocumentsCard({ staff, warnDays }: { staff: StaffMember; warnDays: numb
               </div>
               <div className="flex items-center gap-2">
                 {d.expiry_date && <ComplianceStatusBadge status={documentStatus(d, warnDays)} expiry={d.expiry_date} hasExpiry />}
-                {d.file_path && <Button size="sm" variant="outline" onClick={() => openComplianceFile(d.file_path!)}>View</Button>}
+                {d.file_path && <Button size="sm" variant="outline" onClick={() => openComplianceFile(d.file_path!, `${d.title} – ${staff.first_names} ${staff.surname}`)}>View</Button>}
                 {hasRole("super_admin") && <button onClick={() => remove(d.id, d.title)} className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600" title="Remove"><Trash2 className="h-4 w-4" /></button>}
               </div>
             </li>

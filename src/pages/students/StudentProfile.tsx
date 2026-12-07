@@ -1,3 +1,4 @@
+import { fileNameOf, logActivity } from "@/lib/activity";
 import { useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -27,9 +28,10 @@ function Detail({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-async function openFile(path: string) {
+async function openFile(path: string, label?: string) {
   const { data, error } = await supabase.storage.from(STUDENT_FILES_BUCKET).createSignedUrl(path, 60);
   if (error) return alert(friendlyError(error));
+  logActivity("download", "learner_document", path, label || fileNameOf(path));
   window.open(data.signedUrl, "_blank", "noopener");
 }
 
@@ -66,7 +68,7 @@ export function useStudentFile(id: string | undefined) {
   return { student, documents, photo };
 }
 
-export function DocumentChecklist({ studentId, documents, editable }: { studentId: string; documents: StudentDocument[]; editable: boolean }) {
+export function DocumentChecklist({ studentId, documents, editable, ownerName }: { studentId: string; documents: StudentDocument[]; editable: boolean; ownerName?: string }) {
   const queryClient = useQueryClient();
   const [error, setError] = useState("");
   const [uploadingId, setUploadingId] = useState<string | null>(null);
@@ -132,7 +134,7 @@ export function DocumentChecklist({ studentId, documents, editable }: { studentI
             </div>
             <div className="flex items-center gap-2">
               {doc.file_path && (
-                <Button size="sm" variant="ghost" onClick={() => openFile(doc.file_path!)} title="View file"><Download className="h-4 w-4" /></Button>
+                <Button size="sm" variant="ghost" onClick={() => openFile(doc.file_path!, `${doc.document_types?.name ?? "Document"}${ownerName ? ` – ${ownerName}` : ""}`)} title="View file"><Download className="h-4 w-4" /></Button>
               )}
               {editable ? (
                 <>
@@ -337,7 +339,7 @@ export default function StudentProfile() {
           </div>
         </div>
         <div className="space-y-6">
-          {documents.isLoading ? <Spinner /> : <DocumentChecklist studentId={s.id} documents={documents.data ?? []} editable={isAdmin} />}
+          {documents.isLoading ? <Spinner /> : <DocumentChecklist studentId={s.id} documents={documents.data ?? []} editable={isAdmin} ownerName={`${fullName(s)} (${s.student_number})`} />}
           {isAdmin && <PaymentsPanel studentId={s.id} editable />}
           {isAdmin && <InvoicesPanel studentId={s.id} editable />}
           {isAdmin && <PortalAccess student={s} />}

@@ -1,3 +1,4 @@
+import { fileNameOf, logActivity } from "@/lib/activity";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, FileUp, Paperclip, Pencil, Plus, Send, Trash2, X } from "lucide-react";
@@ -37,9 +38,10 @@ export async function uploadStaffFile(staffId: string, label: string, file: File
   return path;
 }
 
-export async function openStaffFile(path: string) {
+export async function openStaffFile(path: string, label?: string) {
   const { data, error } = await supabase.storage.from(STAFF_BUCKET).createSignedUrl(path, 120);
   if (error) return alert(friendlyError(error));
+  logActivity("download", "staff_document", path, label || fileNameOf(path));
   window.open(data.signedUrl, "_blank", "noopener");
 }
 
@@ -141,7 +143,7 @@ export function MessageThread({ staffId, asManagement, staffName, names }: { sta
                 <div className={cn("mb-0.5 text-xs font-semibold", mine ? "text-gold-300" : "text-brand-700")}>{mine ? "You" : who(m)}</div>
                 <div className="whitespace-pre-line break-words">{m.body}</div>
                 {m.attachment_path && (
-                  <button onClick={() => openStaffFile(m.attachment_path!)} className={cn("mt-1 inline-flex items-center gap-1 text-xs font-medium underline", mine ? "text-gold-200" : "text-brand-700")}>
+                  <button onClick={() => openStaffFile(m.attachment_path!, `Message attachment: ${m.attachment_name ?? "file"}`)} className={cn("mt-1 inline-flex items-center gap-1 text-xs font-medium underline", mine ? "text-gold-200" : "text-brand-700")}>
                     <Paperclip className="h-3.5 w-3.5" /> {m.attachment_name || "Attachment"}
                   </button>
                 )}
@@ -297,7 +299,7 @@ export function SubmissionList({ items, reviewer, staffNames, onEdit }: { items:
                   {WORK_CATEGORIES[s.category] ?? s.category}{g ? ` · ${g.name}` : ""}{m ? ` · ${m.code ?? m.title}` : ""} · {formatDate(s.created_at)}
                 </div>
                 {s.description && <div className="mt-1 whitespace-pre-line text-sm text-slate-700">{s.description}</div>}
-                {s.file_path && <button onClick={() => openStaffFile(s.file_path!)} className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline"><Paperclip className="h-4 w-4" /> {s.file_name || "Open file"}</button>}
+                {s.file_path && <button onClick={() => openStaffFile(s.file_path!, `${s.title}${staffNames ? ` – ${staffNames.get(s.staff_id) ?? "staff member"}` : ""}`)} className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline"><Paperclip className="h-4 w-4" /> {s.file_name || "Open file"}</button>}
                 {s.review_comment && <div className={cn("mt-1 text-sm", s.status === "needs_changes" ? "text-red-700" : "text-slate-600")}>Management: {s.review_comment}</div>}
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-1">

@@ -256,7 +256,7 @@ function PayslipsAndDocs({ staffId }: { staffId: string }) {
                   <div className="font-medium text-slate-800">{d.title}</div>
                   {d.expiry_date && <div className="mt-0.5"><ComplianceStatusBadge status={documentStatus(d, warn)} expiry={d.expiry_date} hasExpiry /></div>}
                 </div>
-                {d.file_path && <button onClick={() => openComplianceFile(d.file_path!)} className="inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline"><Paperclip className="h-4 w-4" /> Open</button>}
+                {d.file_path && <button onClick={() => openComplianceFile(d.file_path!, `${d.title} (own staff file)`)} className="inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline"><Paperclip className="h-4 w-4" /> Open</button>}
               </li>
             ))}
           </ul>
