@@ -375,3 +375,10 @@ These limits are enforced by the database, not only hidden in the menu.
 - Every Management login has its own conversations. Only the two people in a conversation can see it.
 - New messages appear live. There is a red count in the menu and a bell notice "New message from …". Sent messages show ✓, and ✓✓ once read.
 - Messages cannot be edited or deleted; they are kept as a record.
+
+### Documents and pictures in Messages (database update 050)
+Run `supabase/migrations/20261207000050_chat_attachments.sql` after 049.
+- In a chat, click the paperclip to attach a picture, PDF, Word, Excel, PowerPoint, text or CSV file (up to 10 MB). You can also paste a screenshot straight into the message box.
+- Pictures show in the chat; click one to open it full size. Documents show as a card; click it to open the file in a new tab.
+- Web links typed in a message (https://… or www.…) can be clicked.
+- Files are kept private in the `chat-files` storage bucket. Only the sender and the receiver can open them, and each link works for one hour (it renews when the chat is opened again).

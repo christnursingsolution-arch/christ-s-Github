@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, CheckCheck, MessageSquare, Search, Send } from "lucide-react";
+import { ArrowLeft, Check, CheckCheck, ExternalLink, FileText, MessageSquare, Paperclip, Search, Send, X } from "lucide-react";
 import { Alert, Badge, Button, Card, EmptyState, Input, PageHeader, Spinner } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
@@ -25,6 +25,70 @@ interface ChatMessage {
   body: string;
   created_at: string;
   read_at: string | null;
+  attachment_path?: string | null;
+  attachment_name?: string | null;
+  attachment_type?: string | null;
+  attachment_size?: number | null;
+}
+
+const MAX_FILE = 10 * 1024 * 1024;
+const FILE_TYPES = "image/*,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx";
+const fileSize = (n?: number | null) => !n ? "" : n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
+const isImage = (type?: string | null, name?: string | null) => (type ?? "").startsWith("image/") || /\.(jpe?g|png|gif|webp|heic)$/i.test(name ?? "");
+
+// Turns web links in a message into clickable links that open in a new tab.
+function Linkify({ text, mine }: { text: string; mine: boolean }) {
+  const parts = text.split(/((?:https?:\/\/|www\.)[^\s<]+[^\s<.,;:!?)"'\]])/gi);
+  return (
+    <>
+      {parts.map((part, i) => i % 2 === 1 ? (
+        <a key={i} href={/^https?:/i.test(part) ? part : `https://${part}`} target="_blank" rel="noopener noreferrer"
+          className={cn("break-all underline", mine ? "text-gold-300 hover:text-gold-200" : "text-brand-700 hover:text-brand-900")}>{part}</a>
+      ) : <span key={i}>{part}</span>)}
+    </>
+  );
+}
+
+// A private link to a chat file, valid for one hour.
+function useFileLink(path?: string | null) {
+  return useQuery({
+    queryKey: ["chat", "file", path],
+    enabled: Boolean(path),
+    staleTime: 50 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.storage.from("chat-files").createSignedUrl(path!, 3600);
+      if (error) throw error;
+      return data.signedUrl;
+    },
+  });
+}
+
+function Attachment({ m, mine, onLoad }: { m: ChatMessage; mine: boolean; onLoad?: () => void }) {
+  const link = useFileLink(m.attachment_path);
+  const name = m.attachment_name ?? "File";
+  if (isImage(m.attachment_type, name)) {
+    return link.data ? (
+      <a href={link.data} target="_blank" rel="noopener noreferrer" title={`Open ${name}`} className="mb-1 block">
+        <img src={link.data} alt={name} onLoad={onLoad} className="max-h-56 max-w-[16rem] rounded-lg object-cover" />
+      </a>
+    ) : (
+      <div className="mb-1 flex h-32 w-48 items-center justify-center rounded-lg bg-black/10 text-xs">{link.error ? "Picture could not load" : "Loading picture…"}</div>
+    );
+  }
+  return (
+    <a href={link.data ?? undefined} target="_blank" rel="noopener noreferrer"
+      onClick={(e) => { if (!link.data) e.preventDefault(); }}
+      className={cn("mb-1 flex items-center gap-3 rounded-lg px-3 py-2", mine ? "bg-white/10 hover:bg-white/20" : "bg-slate-100 hover:bg-slate-200")}>
+      <FileText className={cn("h-8 w-8 shrink-0", mine ? "text-gold-300" : "text-brand-700")} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-semibold">{name}</span>
+        <span className={cn("block text-[11px]", mine ? "text-brand-200" : "text-slate-500")}>
+          {[fileSize(m.attachment_size), link.error ? "Could not open" : link.data ? "Click to open" : "Loading…"].filter(Boolean).join(" · ")}
+        </span>
+      </span>
+      <ExternalLink className="h-4 w-4 shrink-0 opacity-70" />
+    </a>
+  );
 }
 
 const initials = (name: string) => name.split(/[\s@]/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
@@ -164,7 +228,18 @@ function Thread({ me, other, onBack }: { me: string; other: Contact; onBack: () 
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const preview = useMemo(() => file?.type.startsWith("image/") ? URL.createObjectURL(file) : null, [file]);
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+
+  function pickFile(f?: File | null) {
+    if (!f) return;
+    if (f.size > MAX_FILE) return setError(`"${f.name}" is too big. Files can be up to 10 MB.`);
+    setError("");
+    setFile(f);
+  }
 
   const thread = useQuery({
     queryKey: ["chat", "thread", other.user_id],
@@ -197,13 +272,25 @@ function Thread({ me, other, onBack }: { me: string; other: Contact; onBack: () 
   async function send(e?: FormEvent) {
     e?.preventDefault();
     const body = text.trim();
-    if (!body) return;
+    if (!body && !file) return;
     setSending(true);
     setError("");
-    const { error } = await supabase.from("chat_messages").insert({ recipient_id: other.user_id, body } as never);
+    let attachment = {};
+    if (file) {
+      const safe = file.name.replace(/[^\w.\-]+/g, "_").slice(-100) || "file";
+      const path = `${me}/${crypto.randomUUID()}/${safe}`;
+      const up = await supabase.storage.from("chat-files").upload(path, file, { contentType: file.type || undefined });
+      if (up.error) {
+        setSending(false);
+        return setError(/bucket/i.test(up.error.message) ? "Run database update 050 in Supabase to switch on files in Messages." : friendlyError(up.error));
+      }
+      attachment = { attachment_path: path, attachment_name: file.name, attachment_type: file.type || null, attachment_size: file.size };
+    }
+    const { error } = await supabase.from("chat_messages").insert({ recipient_id: other.user_id, body, ...attachment } as never);
     setSending(false);
     if (error) return setError(friendlyError(error));
     setText("");
+    setFile(null);
     queryClient.invalidateQueries({ queryKey: ["chat"] });
   }
 
@@ -234,7 +321,8 @@ function Thread({ me, other, onBack }: { me: string; other: Contact; onBack: () 
               <div className={cn("flex", mine ? "justify-end" : "justify-start")}>
                 <div className={cn("max-w-[75%] rounded-2xl px-3.5 py-2 text-sm shadow-sm",
                   mine ? "rounded-br-sm bg-brand-800 text-white" : "rounded-bl-sm bg-white text-slate-800")}>
-                  <div className="whitespace-pre-wrap break-words">{m.body}</div>
+                  {m.attachment_path && <Attachment m={m} mine={mine} onLoad={() => bottom.current?.scrollIntoView({ block: "end" })} />}
+                  {m.body && <div className="whitespace-pre-wrap break-words"><Linkify text={m.body} mine={mine} /></div>}
                   <div className={cn("mt-0.5 flex items-center justify-end gap-1 text-[10px]", mine ? "text-brand-200" : "text-slate-400")}>
                     {time(m.created_at)}
                     {mine && (m.read_at ? <span title={`Seen ${time(m.read_at)}`} className="flex items-center text-gold-300"><CheckCheck className="h-3.5 w-3.5" /></span> : <span title="Sent"><Check className="h-3.5 w-3.5" /></span>)}
@@ -248,11 +336,24 @@ function Thread({ me, other, onBack }: { me: string; other: Contact; onBack: () 
       </div>
       <form onSubmit={send} className="border-t border-slate-100 p-3">
         {error && <div className="mb-2"><Alert>{error}</Alert></div>}
+        {file && (
+          <div className="mb-2 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+            {preview ? <img src={preview} alt="" className="h-10 w-10 rounded object-cover" /> : <FileText className="h-6 w-6 text-brand-700" />}
+            <span className="min-w-0 flex-1 truncate font-medium text-slate-800">{file.name}</span>
+            <span className="text-xs text-slate-500">{fileSize(file.size)}</span>
+            <button type="button" onClick={() => setFile(null)} className="rounded p-1 text-slate-500 hover:bg-slate-200" aria-label="Remove file"><X className="h-4 w-4" /></button>
+          </div>
+        )}
         <div className="flex items-end gap-2">
-          <textarea value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} rows={1} maxLength={4000}
+          <input ref={picker} type="file" accept={FILE_TYPES} className="hidden"
+            onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ""; }} />
+          <Button type="button" variant="outline" onClick={() => picker.current?.click()} title="Attach a picture or document" aria-label="Attach a picture or document">
+            <Paperclip className="h-4 w-4" />
+          </Button>
+          <textarea onPaste={(e) => { const f = e.clipboardData.files?.[0]; if (f) { e.preventDefault(); pickFile(f); } }} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} rows={1} maxLength={4000}
             placeholder={`Message ${other.full_name.split(" ")[0]}…  (Enter to send, Shift+Enter for a new line)`}
             className="max-h-40 min-h-[2.5rem] flex-1 resize-y rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200" />
-          <Button type="submit" variant="gold" loading={sending} disabled={!text.trim()}><Send className="h-4 w-4" /> Send</Button>
+          <Button type="submit" variant="gold" loading={sending} disabled={!text.trim() && !file}><Send className="h-4 w-4" /> Send</Button>
         </div>
       </form>
     </>
