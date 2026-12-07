@@ -231,6 +231,11 @@ function Progress({ app, settings, onRefresh, payTarget }: { app: Tracked; setti
   const s = app.status;
   const reviewedOrLater = ["under_review", "provisionally_accepted", "approved", "rejected", "enrolled"].includes(s);
   const decided = ["approved", "rejected", "enrolled"].includes(s);
+  // The "Pay online" button in our emails opens this page at the payment step.
+  const payFocus = new URLSearchParams(window.location.search).get("pay") === "1" && owing > 0;
+  useEffect(() => {
+    if (payFocus) window.setTimeout(() => document.getElementById("pay")?.scrollIntoView({ behavior: "smooth", block: "center" }), 300);
+  }, [payFocus]);
 
   return (
     <div className="space-y-6">
@@ -251,7 +256,7 @@ function Progress({ app, settings, onRefresh, payTarget }: { app: Tracked; setti
           {fee > 0 && (
             <Step state={owing === 0 ? "done" : "current"} title="Registration fee">
               {owing === 0 ? <>Payment of {formatRand(fee)} confirmed by our office.</> : (
-                <>
+                <div id="pay" className={`scroll-mt-6 rounded-xl ${payFocus ? "bg-gold-50 p-3 ring-2 ring-gold-400" : ""}`}>
                   {formatRand(owing)} still to be confirmed (non-refundable).{" "}
                   {app.documents.includes("proof-of-payment") ? "We have your proof of payment and will confirm it soon." : settings?.payfast_enabled ? "Pay online now, or pay by EFT and send us your proof of payment." : "Please pay and send us your proof of payment."}
                   {settings?.payfast_enabled && !app.documents.includes("proof-of-payment") && s !== "rejected" && (
@@ -262,7 +267,10 @@ function Progress({ app, settings, onRefresh, payTarget }: { app: Tracked; setti
                       {settings.bank_name} · {settings.account_name} · Acc {settings.account_number} · Branch {settings.branch_code} · Reference: your ID number
                     </span>
                   )}
-                </>
+                  <span className="mt-1 block text-xs text-slate-500">
+                    Or pay at our office{settings?.physical_address ? `: ${settings.physical_address.replace(/\n/g, ", ")}` : ""} – quote your reference number {app.reference_number}.
+                  </span>
+                </div>
               )}
             </Step>
           )}
@@ -272,7 +280,7 @@ function Progress({ app, settings, onRefresh, payTarget }: { app: Tracked; setti
           {s === "provisionally_accepted" && (
             <Step state="current" title="Provisionally accepted">
               Good news – your application is <strong className="text-brand-700">provisionally accepted</strong>{app.reviewed_at ? ` (${formatDate(app.reviewed_at)})` : ""}.
-              {" "}To be fully accepted, please send us what is listed below.
+              {" "}To be fully accepted, please send us what is listed below{owing > 0 ? <> and pay the registration fee of <strong>{formatRand(owing)}</strong> (see “Registration fee” above – {settings?.payfast_enabled ? "online, " : ""}by EFT or at our office)</> : null}.
             </Step>
           )}
           <Step state={s === "rejected" ? "failed" : decided ? "done" : "todo"} title={s === "rejected" ? "Not successful" : s === "provisionally_accepted" ? "Fully accepted" : "Decision"}>

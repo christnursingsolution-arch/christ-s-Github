@@ -55,7 +55,7 @@ export default function ApplicationDetail() {
   const [groupId, setGroupId] = useState("");
   const [reason, setReason] = useState("");
   const [askReason, setAskReason] = useState(false);
-  const [prov, setProv] = useState({ reason: "", needs: "", due: "" });
+  const [prov, setProv] = useState({ reason: "", needs: "", due: "", fee: "" });
   const [askProv, setAskProv] = useState(false);
   const onboardingDocs = useOnboardingDocuments();
   const [busy, setBusy] = useState<string | null>(null);
@@ -117,7 +117,7 @@ export default function ApplicationDetail() {
     if (app.data) {
       setNotes(app.data.review_notes ?? "");
       setReason(app.data.decision_reason ?? "");
-      setProv({ reason: app.data.provisional_reason ?? "", needs: app.data.provisional_requirements ?? "", due: app.data.provisional_due ?? "" });
+      setProv({ reason: app.data.provisional_reason ?? "", needs: app.data.provisional_requirements ?? "", due: app.data.provisional_due ?? "", fee: String(Number(app.data.registration_fee_due ?? 0)) });
       const match = app.data.group_id ?? groups.data?.find((g) => g.qualification_id === app.data!.qualification_id && g.is_active)?.id;
       if (match && !groupId) setGroupId(match);
     }
@@ -174,7 +174,11 @@ export default function ApplicationDetail() {
   }
 
   function provisionalFields() {
-    return { provisional_reason: prov.reason.trim() || null, provisional_requirements: prov.needs.trim(), provisional_due: prov.due || null };
+    const fields: Record<string, unknown> = { provisional_reason: prov.reason.trim() || null, provisional_requirements: prov.needs.trim(), provisional_due: prov.due || null };
+    // The registration fee the applicant must pay (the email gives them the ways to pay).
+    const fee = Number(prov.fee.replace(",", "."));
+    if (prov.fee.trim() !== "" && Number.isFinite(fee) && fee >= 0) fields.registration_fee_due = Math.round(fee * 100) / 100;
+    return fields;
   }
 
   /** Already provisionally accepted: save the changed list and email the applicant again. */
@@ -310,6 +314,7 @@ export default function ApplicationDetail() {
                   </ul>
                   {a.provisional_reason && <p className="text-slate-600"><strong>Reason sent:</strong> {a.provisional_reason}</p>}
                   {a.provisional_due && <p className="text-slate-600"><strong>Due:</strong> {formatDate(a.provisional_due)}</p>}
+                  <p className="text-slate-600"><strong>Registration fee:</strong> {owing > 0 ? <>{formatRand(owing)} still to pay – the applicant was sent the ways to pay ({settings.data?.payfast_enabled ? "online, " : ""}EFT or at the office).</> : Number(a.registration_fee_due) > 0 ? "paid ✔" : "none asked"}</p>
                   {extraFiles.length > 0 && <p className="font-medium text-brand-800">{extraFiles.length} document{extraFiles.length === 1 ? "" : "s"} uploaded by the applicant – see “Documents uploaded” below.</p>}
                   <button onClick={() => { setAskProv(true); setError(""); }} className="text-xs font-medium text-brand-700 hover:underline">Change the list and email the applicant again</button>
                   <p className="text-xs text-slate-500">When everything is in, choose the class and click <strong>Approve</strong>.</p>
@@ -325,6 +330,9 @@ export default function ApplicationDetail() {
                   </Field>
                   <Field label="Due date (optional)">
                     <Input type="date" value={prov.due} onChange={(e) => setProv({ ...prov, due: e.target.value })} />
+                  </Field>
+                  <Field label="Registration fee to pay (R)" hint={`${regPaid > 0 ? `Already paid: ${formatRand(regPaid)}. ` : ""}If anything is still owing, the email gives the ways to pay: ${settings.data?.payfast_enabled ? "online (PayFast), " : ""}bank transfer (EFT) or at our office. Put 0 if no payment is needed.`}>
+                    <Input type="number" min={0} step="0.01" value={prov.fee} onChange={(e) => setProv({ ...prov, fee: e.target.value })} />
                   </Field>
                   <div className="flex flex-wrap gap-2">
                     {a.status === "provisionally_accepted"

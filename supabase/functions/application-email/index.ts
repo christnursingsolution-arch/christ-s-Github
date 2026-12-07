@@ -996,12 +996,24 @@ Deno.serve(async (req) => {
     const trackUrl = siteUrl && app.tracking_token ? `${siteUrl}/applicationstatus?t=${app.tracking_token}` : null;
     const trackButton = trackUrl ? button(trackUrl, "Track my application") : "";
     const docsReceived = ctx.fileNames.filter((n) => !n.startsWith("signed-")).map((n) => DOC_LABELS[n.split(".")[0]] ?? n);
-    const bankDetails = settings?.account_number
-      ? box(`<strong>Registration fee outstanding: ${rand(owing)}</strong> (non-refundable)<br>
-          Bank: ${esc(settings.bank_name)}<br>Account name: ${esc(settings.account_name)}<br>
-          Account number: ${esc(settings.account_number)}<br>Branch code: ${esc(settings.branch_code)}<br>
-          Reference: <strong>${esc(app.id_number)}</strong>`)
-      : "";
+    // Ways to pay the registration fee: online (PayFast), bank transfer (EFT) or at our office.
+    const payOnline = Boolean(settings?.payfast_enabled) && trackUrl ? `${trackUrl}&pay=1` : null;
+    const option = (n: number, title: string, inner: string) =>
+      `<div style="margin:10px 0 0"><strong style="color:${GREEN}">Option ${n}: ${title}</strong><div style="margin-top:4px">${inner}</div></div>`;
+    const payOptions: string[] = [];
+    if (payOnline) payOptions.push(option(payOptions.length + 1, "Pay online now (card or Instant EFT)",
+      `Safe and quick with PayFast. The payment is confirmed automatically – no proof of payment needed.
+       <p style="margin:12px 0 4px"><a href="${esc(payOnline)}" style="display:inline-block;background:${GREEN};color:#ffffff;text-decoration:none;font-weight:700;padding:10px 22px;border-radius:10px;border-bottom:3px solid ${GOLD}">Pay ${esc(rand(owing))} online</a></p>`));
+    if (settings?.account_number) payOptions.push(option(payOptions.length + 1, "Bank transfer (EFT)",
+      `Bank: ${esc(settings.bank_name)}<br>Account name: ${esc(settings.account_name)}<br>
+       Account number: ${esc(settings.account_number)}<br>Branch code: ${esc(settings.branch_code)}${settings.account_type ? `<br>Account type: ${esc(settings.account_type)}` : ""}<br>
+       Reference: <strong>${esc(app.id_number)}</strong> (your ID number)<br>
+       ${trackUrl ? "Then upload your proof of payment on your application page, or send it to our office." : "Then send your proof of payment to our office."}`));
+    payOptions.push(option(payOptions.length + 1, "Pay at our office",
+      `${settings?.physical_address ? `${esc(settings.physical_address).replace(/\n/g, "<br>")}<br>` : ""}${settings?.contact_phone ? `Phone: ${esc(settings.contact_phone)}<br>` : ""}
+       Quote your reference number <strong>${ref}</strong>. You will get a receipt.`));
+    const bankDetails = box(`<strong style="font-size:16px">Registration fee to pay: ${rand(owing)}</strong> (non-refundable)
+      <div style="margin-top:2px;color:#475569">Choose whichever way suits you:</div>${payOptions.join("")}`);
 
     let subject = "";
     let body = "";
@@ -1027,7 +1039,7 @@ Deno.serve(async (req) => {
             ["Education", [["Highest grade passed", app.highest_grade], ["School", app.school_name]]],
             ["Documents received", docsReceived.length ? docsReceived.map((d: string) => ["✔", d] as [string, unknown]) : [["", "No documents were received – please send them to our office."]]],
           ])}
-          ${owing > 0 ? `<p>Our records show the registration fee is still to be confirmed. If you have not paid yet, please pay using these details and send us the proof of payment:</p>${bankDetails}` : ""}
+          ${owing > 0 ? `<p>Our records show the registration fee is still to be confirmed. If you have not paid yet, please pay using one of the options below:</p>${bankDetails}` : ""}
           <p>We will review your application and let you know the outcome by email.</p>`;
         break;
       case "under_review":
@@ -1047,7 +1059,7 @@ Deno.serve(async (req) => {
             <ul style="margin-top:4px;padding-left:20px">${needs.map((n: string) => `<li style="margin:4px 0">${esc(n)}</li>`).join("")}</ul>` : ""}
           ${app.provisional_due ? `<p>Please send this by <strong>${esc(fmtDate(app.provisional_due))}</strong>.</p>` : ""}
           ${trackUrl ? `<p>You can upload the missing documents on your application page:</p>${button(trackUrl, "Upload what is missing")}` : "<p>Please send the missing items to our office and quote your reference number.</p>"}
-          ${owing > 0 ? `<p>The registration fee is still to be confirmed. If you have not paid yet, please use these details:</p>${bankDetails}` : ""}
+          ${owing > 0 ? `<p style="margin-top:22px"><strong>Registration fee:</strong> to secure your place, please pay the registration fee${app.provisional_due ? ` by <strong>${esc(fmtDate(app.provisional_due))}</strong>` : ""}. If you have already paid, thank you – we will confirm it shortly.</p>${bankDetails}` : ""}
           <p>As soon as we have everything, your application moves to the next step and you will receive your class details. If you have any questions, please contact our office.</p>`;
         break;
       }
@@ -1106,7 +1118,7 @@ Deno.serve(async (req) => {
     const smsText: Record<string, string> = {
       submitted: `${institution}: Hi ${app.first_names}, we received your application ${app.reference_number}. It is now in process.${trackUrl ? ` Track it: ${trackUrl}` : ""}`,
       under_review: `${institution}: Your application ${app.reference_number} is being reviewed.`,
-      provisionally_accepted: `${institution}: Hi ${app.first_names}, your application ${app.reference_number} is provisionally accepted. Please check your email for what is still needed${app.provisional_due ? ` by ${fmtDate(app.provisional_due)}` : ""}.${trackUrl ? ` Upload here: ${trackUrl}` : ""}`,
+      provisionally_accepted: `${institution}: Hi ${app.first_names}, your application ${app.reference_number} is provisionally accepted. Please check your email for what is still needed${app.provisional_due ? ` by ${fmtDate(app.provisional_due)}` : ""}.${owing > 0 ? ` Reg. fee ${rand(owing)}: pay ${settings?.payfast_enabled ? "online, " : ""}by EFT (ref: your ID no.) or at our office.` : ""}${trackUrl ? ` ${owing > 0 ? "Upload / pay" : "Upload"} here: ${trackUrl}` : ""}`,
       approved: `${institution}: Congratulations ${app.first_names}! Your application ${app.reference_number} is approved. Check your email for class details and documents to sign.${trackUrl ? ` ${trackUrl}` : ""}`,
       rejected: `${institution}: Your application ${app.reference_number} was not successful. Please check your email for details.`,
       enrolled: `${institution}: Welcome! You are enrolled.${student?.student_number ? ` Student number: ${student.student_number}.` : ""}`,
