@@ -34,7 +34,7 @@ export default function UsersRoles() {
   async function change(userId: string, role: AppRole, add: boolean) {
     setError("");
     if (!add && role === "super_admin" && userId === session?.user.id) {
-      return setError("You can't remove your own Super Administrator role. Ask another Super Administrator to do it.");
+      return setError("You can't remove your own Management role. Ask someone else in Management to do it.");
     }
     const { error } = add
       ? await supabase.from("user_roles").insert({ user_id: userId, role })
@@ -50,7 +50,7 @@ export default function UsersRoles() {
     <Card>
       <CardHeader
         title="Users & roles"
-        description={canManage ? "People create their own account on the sign-in page. Give them a role here to grant access." : "Only a Super Administrator can change roles."}
+        description={canManage ? "People create their own account on the sign-in page. Give them a role here to grant access." : "Only Management can change roles."}
       />
       {error && <div className="px-5 pt-4"><Alert>{error}</Alert></div>}
       {users.isLoading ? <Spinner /> : users.error ? <div className="p-5"><Alert>{friendlyError(users.error)}</Alert></div> : (

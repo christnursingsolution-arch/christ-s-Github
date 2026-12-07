@@ -9,7 +9,7 @@ interface AuthState {
   roles: AppRole[];
   loading: boolean;
   hasRole: (...roles: AppRole[]) => boolean;
-  /** Super Administrator or Administrator */
+  /** Management or Administrator */
   isAdmin: boolean;
   primaryRole: AppRole | null;
   refresh: () => Promise<void>;

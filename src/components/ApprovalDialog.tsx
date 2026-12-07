@@ -11,7 +11,7 @@ export function approvalProblem(status: string | undefined): string | null {
   switch (status) {
     case "wrong_key": return "That security code is not correct.";
     case "locked": return "Too many wrong tries. The security code is locked for 15 minutes.";
-    case "no_key_set": return "No management security code has been set yet. The Super Administrator sets it on the Approvals page.";
+    case "no_key_set": return "No management security code has been set yet. Management sets it on the Approvals page.";
     case "key_required": return "Please type the management security code.";
     default: return null;
   }

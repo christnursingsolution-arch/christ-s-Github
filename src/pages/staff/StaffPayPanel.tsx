@@ -74,7 +74,7 @@ export function WorkRegisterCard({ staff }: { staff: StaffMember }) {
 }
 
 // ---------------------------------------------------------------------
-// Pay settings and payslips – Super Administrators only
+// Pay settings and payslips – Management only
 // ---------------------------------------------------------------------
 function usePay(staffId: string) {
   return useQuery({
@@ -257,7 +257,7 @@ export function StaffPayPanel({ staff }: { staff: StaffMember }) {
 
   return (
     <Card>
-      <CardHeader title="Pay & payslips" description="Only Super Administrators can see this."
+      <CardHeader title="Pay & payslips" description="Only Management can see this."
         action={mode === "view" && (
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={() => setMode("settings")}><Pencil className="h-3.5 w-3.5" /> Pay details</Button>

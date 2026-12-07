@@ -189,7 +189,7 @@ function PortalAccess({ student }: { student: Student }) {
           <option value="">No portal login linked</option>
           {learners.data?.map((p) => <option key={p.id} value={p.id}>{p.full_name || p.email} ({p.email})</option>)}
         </Select>
-        <p className="text-xs text-slate-500">The learner creates an account on the sign-in page. A Super Administrator then gives it the Student role under Settings → Users & roles, and it appears here.</p>
+        <p className="text-xs text-slate-500">The learner creates an account on the sign-in page. Management then gives it the Student role under Settings → Users & roles, and it appears here.</p>
         {error && <Alert>{error}</Alert>}
       </div>
     </Card>

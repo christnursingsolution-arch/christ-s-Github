@@ -940,13 +940,13 @@ Deno.serve(async (req) => {
     }
 
     // ------------------------------------------------------------------
-    // Payslip email (Super Administrators only)
+    // Payslip email (Management only)
     // ------------------------------------------------------------------
     if (run === "payslip") {
       const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
       const { data: who } = token ? await db.auth.getUser(token).catch(() => ({ data: { user: null } })) : { data: { user: null } };
       const { data: roles } = who?.user ? await db.from("user_roles").select("role").eq("user_id", who.user.id) : { data: [] };
-      if (!(roles ?? []).some((r: { role: string }) => r.role === "super_admin")) return json({ error: "Only a Super Administrator can email payslips." }, 403);
+      if (!(roles ?? []).some((r: { role: string }) => r.role === "super_admin")) return json({ error: "Only Management can email payslips." }, 403);
       const payslipId = (input as { payslip_id?: unknown }).payslip_id;
       if (typeof payslipId !== "string" || !/^[0-9a-f-]{36}$/i.test(payslipId)) return json({ error: "payslip_id is required" }, 400);
 

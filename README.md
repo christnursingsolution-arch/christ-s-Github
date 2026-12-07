@@ -8,8 +8,8 @@ React 19 + TypeScript + Vite · Tailwind CSS · Supabase (database, sign-in, fil
 
 ## Status – Phase 1 (Foundation) ✅
 - Login, sign-up and password reset (Supabase Auth)
-- Roles: Super Administrator, Administrator, Facilitator, Student, enforced by database security rules (RLS)
-- First account created becomes the Super Administrator; others wait until a role is assigned
+- Roles: Management, Administrator, Facilitator, Student, enforced by database security rules (RLS)
+- First account created becomes Management; others wait until a role is assigned
 - Green and gold dashboard with a collapsible sidebar of all 16 modules
 - **Student Management**: register, search, filter, edit; automatic student numbers (`CNS2026-0001`);
   photo upload; automatic 8-item document checklist with file uploads
@@ -116,7 +116,7 @@ All invoices are listed under Financial Management → Invoices; learners see th
 - **Registrations**: professional (e.g. SANC), assessor and moderator numbers with expiry dates; **staff documents** (CV, ID, certificates, contract, police clearance …) with expiry dates. Expiries are included in the daily compliance email to the office.
 - **Teaching load** for staff with a login: classes, module allocations, registers taken, hours facilitated, assessments.
 - **Daily staff register**: worked / absent / leave / sick, time in and out, break, hours (calculated) and what they covered. "Fill from class registers" copies facilitators' times and topics from the attendance registers of that day. Monthly work register on each staff file.
-- **Pay & payslips** (Super Administrators only): rate per hour or monthly salary, tax number, bank details, UIF (1%, max R177.12). Create a monthly payslip from the register hours, add earnings (bonus, travel …) and deductions (PAYE, advances …), print / save as PDF, then **Mark as paid & email** – the staff member receives the payslip by email. Paid payslips can't be changed.
+- **Pay & payslips** (Management only): rate per hour or monthly salary, tax number, bank details, UIF (1%, max R177.12). Create a monthly payslip from the register hours, add earnings (bonus, travel …) and deductions (PAYE, advances …), print / save as PDF, then **Mark as paid & email** – the staff member receives the payslip by email. Paid payslips can't be changed.
 
 ## Timetable Management ✅ (migrations 018 and 019)
 
@@ -171,7 +171,7 @@ All invoices are listed under Financial Management → Invoices; learners see th
 2. **Connection:** copy `.env.example` to `.env` and fill in the Project URL and the anon/public key
    from **Project Settings → API**. Never use the `service_role` key here.
 3. **Run locally:** `npm install` then `npm run dev`.
-4. **First login:** create an account on the sign-in page. The first account becomes Super Administrator.
+4. **First login:** create an account on the sign-in page. The first account becomes Management.
 
 ## Communication (SMS) ✅ (migration 029)
 - **Communication** in the menu (admins). SMS go through Brevo, the same account as the emails.
@@ -202,7 +202,7 @@ All invoices are listed under Financial Management → Invoices; learners see th
   practical-training documents when opened or downloaded. Printing or downloading the History is recorded too.
 - Filter by period, person, what happened, type or search (e.g. an invoice number). "Who did what" adds it up
   per person, e.g. "3 invoices printed". **Download for Excel** (CSV) or **Print**.
-- Entries can't be changed or deleted by anyone. Payslip entries are visible to Super Administrators only.
+- Entries can't be changed or deleted by anyone. Payslip entries are visible to Management only.
 - On an invoice, "Printed N×" links to that invoice's history.
 
 ## Student cards and the gate ✅ (migration 032)
@@ -243,7 +243,7 @@ All invoices are listed under Financial Management → Invoices; learners see th
 
 ## Two courses, deregistration, deletion and payment approval ✅ (migration 036)
 
-**Management security code.** The Super Administrator sets it on the **Approvals** page (at least 6 characters; changing it needs the current code). Management types it every time they approve, reject, deregister, delete or record a payment. Five wrong tries lock it for 15 minutes. It is stored scrambled (hashed) and nobody can read it from the app. *Forgotten code:* run `delete from public.management_key;` in the Supabase SQL editor, then set a new one.
+**Management security code.** Management sets it on the **Approvals** page (at least 6 characters; changing it needs the current code). Management types it every time they approve, reject, deregister, delete or record a payment. Five wrong tries lock it for 15 minutes. It is stored scrambled (hashed) and nobody can read it from the app. *Forgotten code:* run `delete from public.management_key;` in the Supabase SQL editor, then set a new one.
 
 **Two courses at a time.** A learner keeps one learner file (one ID number). When an applicant who is already a learner is enrolled:
 - still attending (attendance in the last 30 days, newly enrolled, or the class has not started) → the new course is added as **Course 2**. At most two courses at a time.

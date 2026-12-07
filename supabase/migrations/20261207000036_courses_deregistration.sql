@@ -7,8 +7,8 @@
 --    but only while they are still attending. A learner who stopped coming
 --    must be deregistered before they can start another course.
 --  * Deregistering or deleting a learner needs management approval: the
---    Super Administrator approves the request, or the admin types the
---    management key that the Super Administrator set.
+--    Management approves the request, or the admin types the
+--    management key that Management set.
 -- Safe to run more than once.
 -- =====================================================================
 
@@ -304,7 +304,7 @@ declare
   _check text;
 begin
   if not public.has_role(auth.uid(), 'super_admin') then
-    raise exception 'Only the Super Administrator can set the management security code';
+    raise exception 'Only Management can set the management security code';
   end if;
   if _key is null or length(_key) < 6 then
     raise exception 'The management security code must be at least 6 characters';
@@ -446,7 +446,7 @@ $$;
 revoke execute on function public.apply_student_request(uuid) from public, anon, authenticated;
 
 -- An administrator asks to deregister or delete a learner. With the
--- management key (or when the Super Administrator asks) it happens at once;
+-- management key (or when Management asks) it happens at once;
 -- otherwise it waits for management approval.
 -- Returns { status: 'done' | 'pending' | 'wrong_key' | 'locked' | 'no_key_set', request_id }.
 create or replace function public.request_student_action(
@@ -548,7 +548,7 @@ begin
   end if;
 
   if not public.has_role(auth.uid(), 'super_admin') then
-    raise exception 'Only management (the Super Administrator) can approve or reject this request';
+    raise exception 'Only Management can approve or reject this request';
   end if;
   if _decision not in ('approve', 'reject') then raise exception 'Unknown decision'; end if;
   if coalesce(_key, '') = '' then return jsonb_build_object('status', 'key_required'); end if;
@@ -763,7 +763,7 @@ begin
   end if;
 
   if not public.has_role(auth.uid(), 'super_admin') then
-    raise exception 'Only management (the Super Administrator) can approve or reject payments';
+    raise exception 'Only Management can approve or reject payments';
   end if;
   if _decision not in ('approve', 'reject') then raise exception 'Unknown decision'; end if;
   if coalesce(_key, '') = '' then return jsonb_build_object('status', 'key_required'); end if;
@@ -814,7 +814,7 @@ declare
   _check text;
 begin
   if not public.has_role(auth.uid(), 'super_admin') then
-    raise exception 'Only management (the Super Administrator) can delete a payment';
+    raise exception 'Only Management can delete a payment';
   end if;
   if coalesce(trim(_reason), '') = '' then raise exception 'Please give a reason'; end if;
   select * into p from public.payments where id = _payment_id for update;

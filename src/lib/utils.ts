@@ -4,7 +4,7 @@ import type { AppRole, DocumentStatus, LearningMode, StudentStatus } from "./typ
 export const cn = (...inputs: ClassValue[]) => clsx(inputs);
 
 export const ROLE_LABELS: Record<AppRole, string> = {
-  super_admin: "Super Administrator",
+  super_admin: "Management",
   admin: "Administrator",
   facilitator: "Facilitator",
   staff: "Staff member (staff portal)",

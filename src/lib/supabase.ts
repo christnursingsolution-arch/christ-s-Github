@@ -31,7 +31,7 @@ export async function sendApplicantEmail(applicationId: string, force = false): 
   return invokeEmailFunction({ application_id: applicationId, force });
 }
 
-/** Email a payslip to the staff member (Super Administrators only). */
+/** Email a payslip to the staff member (Management only). */
 export function sendPayslipEmail(payslipId: string) {
   return invokeEmailFunction({ run: "payslip", payslip_id: payslipId });
 }
