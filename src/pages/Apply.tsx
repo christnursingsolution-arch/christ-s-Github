@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { feeTotals } from "@/pages/settings/Qualifications";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { CheckCircle2, FileUp, Send } from "lucide-react";
 import { Alert, Button, Field, Input, Select, Textarea } from "@/components/ui";
@@ -242,12 +241,9 @@ export default function Apply() {
                   )}
                   {(Number(selected.course_fee) > 0 || Number(selected.monthly_fee) > 0) && (
                     <div className="mt-2 border-t border-gold-300 pt-2">
-                      <div className="font-medium text-brand-900">Course fees (paid after you are accepted)</div>
-                      {Number(selected.course_fee) > 0 && <div>Full tuition fee: <strong className="text-brand-900">{formatRand(selected.course_fee)}</strong></div>}
-                      {Number(selected.monthly_fee) > 0 && <div>Or monthly: <strong className="text-brand-900">{formatRand(selected.monthly_fee)}</strong> per month{selected.monthly_payments ? ` for ${selected.monthly_payments} months` : ""}</div>}
-                      {feeTotals(selected).map((t) => (
-                        <div key={t.label} className="text-gold-800">{t.label}: {formatRand(t.excl)} excluding the registration fee · <strong className="text-brand-900">{formatRand(t.incl)}</strong> including it</div>
-                      ))}
+                      <div className="font-medium text-brand-900">Course fees <span className="font-normal text-gold-800">(excluding the registration fee, paid after you are accepted)</span></div>
+                      {Number(selected.course_fee) > 0 && <div>Full fee: <strong className="text-brand-900">{formatRand(selected.course_fee)}</strong></div>}
+                      {Number(selected.monthly_fee) > 0 && <div>{Number(selected.course_fee) > 0 ? "Or monthly" : "Monthly"}: <strong className="text-brand-900">{formatRand(selected.monthly_fee)}</strong> per month{selected.monthly_payments ? ` for ${selected.monthly_payments} months` : ""}</div>}
                     </div>
                   )}
                 </div>

@@ -223,7 +223,7 @@ All invoices are listed under Financial Management → Invoices; learners see th
 
 - **Settings → Courses & fees → Edit**: type the credits for Knowledge (KM), Practical skill (PM) and Work experience (WM) modules. The hours are worked out (1 credit = 10 notional hours) and the total credits and total notional hours are added up. No migration is needed for this part.
 - **Academic Management → modules**: typing a module's credits fills in its notional hours (credits × 10); each KM/PM/WM section shows its credits next to the hours.
-- **Course totals**: the full tuition and the monthly option total (monthly fee × months) are shown both excluding and including the registration fee – on the course form, the course list, the application form and the "application received" email.
+- **Course totals**: the full tuition and the monthly option total (monthly fee × months) are shown both excluding and including the registration fee – on the course form and the course list (for the office). The application form and email show the full fee and monthly fee once, excluding the registration fee.
 - **Entry requirement** (migration 033): typed by the office (or picked from suggestions). Shown on the course list, on the application form when the course is chosen, and in the "application received" email.
 
 ## CPD-accredited skills programmes and accreditation numbers ✅ (migration 034)
