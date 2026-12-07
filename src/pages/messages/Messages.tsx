@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, CheckCheck, ExternalLink, FileText, MessageSquare, Paperclip, Search, Send, X } from "lucide-react";
+import { ArrowLeft, Check, CheckCheck, ExternalLink, FileText, ImageIcon, Link2, MessageSquare, Paperclip, Search, Send, X } from "lucide-react";
 import { Alert, Badge, Button, Card, EmptyState, Input, PageHeader, Spinner } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
@@ -231,6 +231,22 @@ function Thread({ me, other, onBack }: { me: string; other: Contact; onBack: () 
   const [file, setFile] = useState<File | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const photoPicker = useRef<HTMLInputElement>(null);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkUrl, setLinkUrl] = useState("");
+  const [linkName, setLinkName] = useState("");
+
+  function addLink(e?: FormEvent) {
+    e?.preventDefault();
+    let url = linkUrl.trim();
+    if (!url) return;
+    if (!/^https?:\/\//i.test(url)) url = `https://${url.replace(/^\/+/, "")}`;
+    if (!/^https?:\/\/[^\s/]+\.[^\s]+$/i.test(url)) return setError("That doesn't look like a web link. Example: www.example.co.za/page");
+    setError("");
+    const line = linkName.trim() ? `${linkName.trim()}: ${url}` : url;
+    setText((t) => (t.trim() ? `${t.trimEnd()}\n${line}` : line));
+    setLinkUrl(""); setLinkName(""); setLinkOpen(false);
+  }
   const preview = useMemo(() => file?.type.startsWith("image/") ? URL.createObjectURL(file) : null, [file]);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
@@ -344,12 +360,27 @@ function Thread({ me, other, onBack }: { me: string; other: Contact; onBack: () 
             <button type="button" onClick={() => setFile(null)} className="rounded p-1 text-slate-500 hover:bg-slate-200" aria-label="Remove file"><X className="h-4 w-4" /></button>
           </div>
         )}
+        {linkOpen && (
+          <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-brand-200 bg-brand-50 p-2">
+            <Link2 className="h-4 w-4 text-brand-700" />
+            <Input autoFocus className="min-w-[12rem] flex-[2]" placeholder="Paste the link, e.g. https://…" value={linkUrl}
+              onChange={(e) => setLinkUrl(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") addLink(e as unknown as FormEvent); }} />
+            <Input className="min-w-[8rem] flex-1" placeholder="Name (optional)" value={linkName}
+              onChange={(e) => setLinkName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") addLink(e as unknown as FormEvent); }} />
+            <Button type="button" size="sm" onClick={() => addLink()} disabled={!linkUrl.trim()}>Add link</Button>
+            <button type="button" onClick={() => setLinkOpen(false)} className="rounded p-1 text-slate-500 hover:bg-slate-200" aria-label="Close"><X className="h-4 w-4" /></button>
+          </div>
+        )}
+        <input ref={picker} type="file" accept={FILE_TYPES} className="hidden"
+          onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ""; }} />
+        <input ref={photoPicker} type="file" accept="image/*" className="hidden"
+          onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ""; }} />
+        <div className="mb-2 flex flex-wrap gap-2">
+          <Button type="button" size="sm" variant="outline" onClick={() => picker.current?.click()}><Paperclip className="h-4 w-4" /> Add file</Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => photoPicker.current?.click()}><ImageIcon className="h-4 w-4" /> Add picture</Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => setLinkOpen((o) => !o)}><Link2 className="h-4 w-4" /> Add link</Button>
+        </div>
         <div className="flex items-end gap-2">
-          <input ref={picker} type="file" accept={FILE_TYPES} className="hidden"
-            onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ""; }} />
-          <Button type="button" variant="outline" onClick={() => picker.current?.click()} title="Attach a picture or document" aria-label="Attach a picture or document">
-            <Paperclip className="h-4 w-4" />
-          </Button>
           <textarea onPaste={(e) => { const f = e.clipboardData.files?.[0]; if (f) { e.preventDefault(); pickFile(f); } }} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} rows={1} maxLength={4000}
             placeholder={`Message ${other.full_name.split(" ")[0]}…  (Enter to send, Shift+Enter for a new line)`}
             className="max-h-40 min-h-[2.5rem] flex-1 resize-y rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200" />
