@@ -273,3 +273,9 @@ Only **Management** can:
 - see the academy's **money totals** on Financial Management (total outstanding, overdue, penalties), the list of all payments received, and PayFast takings. Administrators see each learner's account: what they paid and what they still owe, the arrears list and invoices.
 
 These limits are enforced by the database, not only hidden in the menu.
+
+### More Management-only pages (migration 039, email function)
+
+- **Website**, **Communication (SMS)** and **QCTO Compliance** are now Management only (menu, pages, database and the email function's SMS sending).
+- **Academic Management** is for Management and Administrators only; Facilitators no longer see it (they still record topics on the class register).
+- Cleaners and other support staff use the **Staff** role: they get **My Staff Portal** (messages, work, own register, payslips, documents) and the **Gate**.

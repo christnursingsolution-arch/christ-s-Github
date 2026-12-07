@@ -109,7 +109,7 @@ export default function App() {
               <Route path="students/:id/edit" element={<RequireRole roles={ADMIN}><StudentForm /></RequireRole>} />
               <Route path="admissions" element={<RequireRole roles={ADMIN}><AdmissionsList /></RequireRole>} />
               <Route path="admissions/:id" element={<RequireRole roles={ADMIN}><ApplicationDetail /></RequireRole>} />
-              <Route path="academics" element={<RequireRole roles={STAFF}><Academics /></RequireRole>} />
+              <Route path="academics" element={<RequireRole roles={ADMIN}><Academics /></RequireRole>} />
               <Route path="attendance" element={<RequireRole roles={STAFF}><AttendanceList /></RequireRole>} />
               <Route path="attendance/new" element={<RequireRole roles={STAFF}><Register /></RequireRole>} />
               <Route path="attendance/:id" element={<RequireRole roles={STAFF}><Register /></RequireRole>} />
@@ -125,11 +125,11 @@ export default function App() {
               <Route path="staff-inbox" element={<RequireRole roles={MGMT}><StaffInbox /></RequireRole>} />
               <Route path="practical" element={<RequireRole roles={STAFF}><Practical /></RequireRole>} />
               <Route path="practical/:id" element={<RequireRole roles={STAFF}><PlacementDetail /></RequireRole>} />
-              <Route path="qcto" element={<RequireRole roles={ADMIN}><Compliance /></RequireRole>} />
+              <Route path="qcto" element={<RequireRole roles={MGMT}><Compliance /></RequireRole>} />
               <Route path="documents" element={<RequireRole roles={ADMIN}><DocumentsOverview /></RequireRole>} />
               <Route path="finance" element={<RequireRole roles={ADMIN}><Finance /></RequireRole>} />
-              <Route path="website" element={<RequireRole roles={ADMIN}><WebsiteAdmin /></RequireRole>} />
-              <Route path="communication" element={<RequireRole roles={ADMIN}><Communication /></RequireRole>} />
+              <Route path="website" element={<RequireRole roles={MGMT}><WebsiteAdmin /></RequireRole>} />
+              <Route path="communication" element={<RequireRole roles={MGMT}><Communication /></RequireRole>} />
               <Route path="history" element={<RequireRole roles={MGMT}><History /></RequireRole>} />
               <Route path="settings" element={<RequireRole roles={MGMT}><Settings /></RequireRole>} />
               {PLANNED.map((item) => (

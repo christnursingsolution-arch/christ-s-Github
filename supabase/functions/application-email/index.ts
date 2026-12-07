@@ -704,6 +704,14 @@ Deno.serve(async (req) => {
       const { data: roles } = await db.from("user_roles").select("role").eq("user_id", who.user.id);
       return (roles ?? []).some((r: { role: string }) => r.role === "super_admin" || r.role === "admin");
     }
+    async function callerIsManagement() {
+      const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+      if (!token) return false;
+      const { data: who } = await db.auth.getUser(token).catch(() => ({ data: { user: null } }));
+      if (!who?.user) return false;
+      const { data: roles } = await db.from("user_roles").select("role").eq("user_id", who.user.id);
+      return (roles ?? []).some((r: { role: string }) => r.role === "super_admin");
+    }
 
     // Only the main address is used, even if SITE_URL was saved with a page on the end
     // (e.g. https://example.vercel.app/admissions -> https://example.vercel.app).
@@ -718,7 +726,7 @@ Deno.serve(async (req) => {
     // SMS: is it switched on, and how many credits are left (administrators)
     // ------------------------------------------------------------------
     if (run === "sms-status") {
-      if (!(await callerIsAdmin())) return json({ error: "Only administrators can see SMS settings." }, 403);
+      if (!(await callerIsManagement())) return json({ error: "Only Management can see SMS settings." }, 403);
       const sender = (Deno.env.get("SMS_SENDER") ?? "").trim().slice(0, 11);
       let credits: number | null = null;
       try {
@@ -736,7 +744,7 @@ Deno.serve(async (req) => {
     // SMS written by the office to learners, applicants and / or staff (administrators)
     // ------------------------------------------------------------------
     if (run === "sms-send") {
-      if (!(await callerIsAdmin())) return json({ error: "Only administrators can send SMS." }, 403);
+      if (!(await callerIsManagement())) return json({ error: "Only Management can send SMS." }, 403);
       const sender = (Deno.env.get("SMS_SENDER") ?? "").trim();
       if (!sender) return json({ error: "SMS is not switched on yet: add the SMS_SENDER secret in Supabase (see Communication -> SMS)." }, 400);
       const t = input as { message?: unknown; audience?: unknown; student_ids?: unknown; application_ids?: unknown; staff_ids?: unknown };
@@ -809,7 +817,7 @@ Deno.serve(async (req) => {
     // "You have a new message" email to staff (administrators only)
     // ------------------------------------------------------------------
     if (run === "staff-message") {
-      if (!(await callerIsAdmin())) return json({ error: "Only administrators can notify staff." }, 403);
+      if (!(await callerIsManagement())) return json({ error: "Only Management can notify staff." }, 403);
       const ids = (input as { message_ids?: unknown }).message_ids;
       if (!Array.isArray(ids) || !ids.length || ids.length > 300 || !ids.every((x) => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x))) return json({ error: "message_ids is required" }, 400);
       const [{ data: msgs }, { data: settings }] = await Promise.all([
