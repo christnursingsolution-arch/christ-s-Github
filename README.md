@@ -314,3 +314,11 @@ These limits are enforced by the database, not only hidden in the menu.
   - **Yes – manager is here:** the manager types their security code and it is done straight away.
   - Management always type their own code.
 - **History** (Management only) now records everything that is done, not only prints and downloads, in categories: **Uniforms**, **Payments & payment approvals**, **Applications & admissions**, **Learner registrations**, **Deregistrations & deletions**, **Staff & learner registration approvals**, and **Prints & downloads**. Each entry shows who did it, when, and whether a manager was on site (code typed) or it was sent for approval.
+
+## Confirmation of enrolment letter and student numbers (migration 044)
+
+- New student numbers look like `SN988000` – a random, unique number (never in counting order). Existing learners keep their numbers.
+- Every learner gets a private letter link: `/letter/<token>`. It shows the official *Confirmation of Enrolment* (student number, name, ID number, course, NQF level, SAQA ID, accreditation number, duration, commencement date) and can be printed or saved as a PDF.
+- The "approved" email no longer says congratulations. The **enrolled** email is the congratulations email, with the student number and a "View my confirmation letter" button.
+- Settings → Institution → *Confirmation of enrolment letter*: contact name, signatory, website, and the stamp/signature picture (uploaded there, not stored in the code).
+- Staff open the letter from the learner's file ("Enrolment letter"); learners open it from My Profile.

@@ -29,7 +29,7 @@ const ACTION_TONE: Record<ActivityAction, BadgeTone> = {
 const PLURAL: Record<string, string> = {
   invoice: "invoices", payslip: "payslips", learner_document: "learner documents", application_document: "applicant documents",
   staff_document: "staff documents", compliance_document: "compliance documents", practical_document: "practical documents",
-  timetable: "timetables", marksheet: "mark sheets", logbook: "logbooks", compliance_report: "compliance reports", history: "history reports", student_card: "student cards",
+  timetable: "timetables", marksheet: "mark sheets", logbook: "logbooks", compliance_report: "compliance reports", history: "history reports", student_card: "student cards", enrolment_letter: "enrolment letters",
   payment: "payments", uniform_order: "uniform orders", uniform_item: "uniform items", application: "applications", learner: "learners",
   learner_course: "second courses", learner_request: "learner requests", portal_access: "portal registrations",
 };

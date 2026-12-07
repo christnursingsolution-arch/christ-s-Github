@@ -5,8 +5,9 @@ import { useInstitutionSettings } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
 import type { InstitutionSettings } from "@/lib/types";
 import { friendlyError } from "@/lib/utils";
+import { signatureUrl } from "@/pages/EnrolmentLetter";
 
-const TEXT_FIELDS = ["institution_name", "contact_phone", "contact_email", "bank_name", "account_name", "account_number", "branch_code", "account_type", "payment_instructions", "physical_address", "accreditation_number", "company_registration_number", "uif_reference_number", "paye_reference_number"] as const;
+const TEXT_FIELDS = ["institution_name", "contact_phone", "contact_email", "bank_name", "account_name", "account_number", "branch_code", "account_type", "payment_instructions", "physical_address", "accreditation_number", "company_registration_number", "uif_reference_number", "paye_reference_number", "letter_contact_name", "letter_signatory", "letter_website"] as const;
 type Values = Record<(typeof TEXT_FIELDS)[number], string> & { require_fee_before_enrolment: boolean; minimum_attendance_percent: string; payment_window_start_day: string; payment_due_day: string; late_penalty_percent: string; payment_reminders_enabled: boolean; default_pass_mark_percent: string; payfast_enabled: boolean; gate_block_overdue: boolean; birthday_wishes_enabled: boolean; birthday_wishes_staff: boolean; birthday_sms_enabled: boolean; birthday_message: string };
 
 export default function InstitutionSettingsTab() {
@@ -220,8 +221,68 @@ export default function InstitutionSettingsTab() {
           </label>
         )}
       </Card>
+      {settings.data && "letter_signatory" in settings.data && (
+        <Card>
+          <CardHeader title="Confirmation of enrolment letter" description="Sent to every learner when they are enrolled. Also on the learner file and in the learner's portal." />
+          <div className="grid gap-4 p-5 sm:grid-cols-3">
+            <Field label="Contact person (top of the letter)"><Input value={values.letter_contact_name} onChange={set("letter_contact_name")} /></Field>
+            <Field label="Signed by"><Input value={values.letter_signatory} onChange={set("letter_signatory")} /></Field>
+            <Field label="Website"><Input value={values.letter_website} onChange={set("letter_website")} /></Field>
+            <div className="sm:col-span-3"><SignatureUpload path={(settings.data as { letter_signature_path?: string | null }).letter_signature_path ?? null} /></div>
+          </div>
+        </Card>
+      )}
       {message && <Alert tone={message.tone}>{message.text}</Alert>}
       <Button type="submit" variant="gold" loading={saving}>Save settings</Button>
     </form>
+  );
+}
+
+/** The stamp-and-signature picture printed at the bottom of the enrolment letter. Saved at once. */
+function SignatureUpload({ path }: { path: string | null }) {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const url = signatureUrl(path);
+
+  async function upload(file: File) {
+    setError("");
+    if (!file.type.startsWith("image/")) return setError("Choose a picture (PNG or JPG).");
+    if (file.size > 3 * 1024 * 1024) return setError("The picture must be smaller than 3 MB.");
+    setBusy(true);
+    const ext = file.name.split(".").pop()?.toLowerCase() || "png";
+    const newPath = `letters/${crypto.randomUUID()}.${ext}`;
+    const up = await supabase.storage.from("website").upload(newPath, file, { contentType: file.type });
+    if (up.error) { setBusy(false); return setError(friendlyError(up.error)); }
+    const { error } = await supabase.from("institution_settings").update({ letter_signature_path: newPath }).eq("id", true);
+    setBusy(false);
+    if (error) return setError(friendlyError(error));
+    if (path) void supabase.storage.from("website").remove([path]);
+    queryClient.invalidateQueries({ queryKey: ["institution_settings"] });
+  }
+
+  async function remove() {
+    if (!path || !confirm("Remove the stamp and signature from the letter?")) return;
+    setBusy(true);
+    const { error } = await supabase.from("institution_settings").update({ letter_signature_path: null }).eq("id", true);
+    setBusy(false);
+    if (error) return setError(friendlyError(error));
+    void supabase.storage.from("website").remove([path]);
+    queryClient.invalidateQueries({ queryKey: ["institution_settings"] });
+  }
+
+  return (
+    <div>
+      <div className="mb-1 text-sm font-medium text-slate-700">Stamp and signature</div>
+      <div className="flex flex-wrap items-center gap-4">
+        {url ? <img src={url} alt="Stamp and signature" className="h-28 rounded border border-slate-200 bg-white p-1" /> : <span className="text-sm text-slate-500">No picture yet – the letter is printed without a stamp and signature.</span>}
+        <label className="inline-flex cursor-pointer items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-brand-50">
+          {busy ? "Saving…" : url ? "Change picture" : "Upload picture"}
+          <input type="file" accept="image/*" className="hidden" disabled={busy} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+        </label>
+        {url && <Button type="button" size="sm" variant="ghost" onClick={remove}>Remove</Button>}
+      </div>
+      {error && <div className="mt-2"><Alert>{error}</Alert></div>}
+    </div>
   );
 }

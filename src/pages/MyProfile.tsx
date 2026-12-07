@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { UserRound } from "lucide-react";
-import { Card, CardHeader, EmptyState, PageHeader, Spinner } from "@/components/ui";
+import { Button, Card, CardHeader, EmptyState, PageHeader, Spinner } from "@/components/ui";
 import { StudentStatusBadge } from "@/components/StatusBadges";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
@@ -69,6 +69,15 @@ export default function MyProfile() {
             Timetables, results and announcements will appear here as those modules are added.
           </p>
         </Card>
+          {s.letter_token && s.status !== "pending" && (
+            <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
+              <div>
+                <div className="font-semibold text-brand-900">Confirmation of enrolment</div>
+                <div className="text-sm text-slate-500">Your official letter confirming your enrolment. Print it or save it as a PDF.</div>
+              </div>
+              <a href={`/letter/${s.letter_token}`} target="_blank" rel="noopener"><Button variant="gold">View my letter</Button></a>
+            </Card>
+          )}
           <TuitionPanel student={s} editable={false} />
           <UniformsPanel student={s} editable={false} />
           <PracticalPanel studentId={s.id} staff={false} />

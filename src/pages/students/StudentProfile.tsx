@@ -2,7 +2,7 @@ import { fileNameOf, logActivity } from "@/lib/activity";
 import { useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Camera, Download, IdCard, Mail, Pencil, Trash2, Upload, UserPlus, UserRound } from "lucide-react";
+import { ArrowLeft, Camera, Download, FileText, IdCard, Mail, Pencil, Trash2, Upload, UserPlus, UserRound } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, PageHeader, Select, Spinner } from "@/components/ui";
 import { DocumentStatusBadge, StudentStatusBadge } from "@/components/StatusBadges";
 import { PaymentsPanel } from "@/components/PaymentsPanel";
@@ -303,6 +303,7 @@ export default function StudentProfile() {
           <>
             <Link to="/students"><Button variant="outline"><ArrowLeft className="h-4 w-4" /> All learners</Button></Link>
             {isAdmin && <Link to={`/students/${s.id}/card`}><Button variant="outline"><IdCard className="h-4 w-4" /> Student card</Button></Link>}
+            {isAdmin && s.letter_token && <a href={`/letter/${s.letter_token}`} target="_blank" rel="noopener"><Button variant="outline"><FileText className="h-4 w-4" /> Enrolment letter</Button></a>}
             {isAdmin && <Link to={`/students/${s.id}/edit`}><Button variant="gold"><Pencil className="h-4 w-4" /> Edit</Button></Link>}
             {isAdmin && <Button variant="outline" onClick={() => setDeleting(true)} className="text-red-600 hover:bg-red-50" title="Delete learner file"><Trash2 className="h-4 w-4" /></Button>}
           </>

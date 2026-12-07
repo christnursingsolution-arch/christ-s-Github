@@ -188,7 +188,7 @@ async function loadContext(db: Db, app: Record<string, any>) {
   const [{ data: settings }, { data: qual }, { data: student }, { data: paid }, { data: files }, { data: docs }] = await Promise.all([
     db.from("institution_settings").select("*").maybeSingle(),
     app.qualification_id ? db.from("qualifications").select("*").eq("id", app.qualification_id).maybeSingle() : Promise.resolve({ data: null }),
-    app.student_id ? db.from("students").select("student_number, group_id").eq("id", app.student_id).maybeSingle() : Promise.resolve({ data: null }),
+    app.student_id ? db.from("students").select("student_number, group_id, letter_token, registration_date").eq("id", app.student_id).maybeSingle() : Promise.resolve({ data: null }),
     db.from("payments").select("amount").eq("application_id", app.id).eq("category", "registration_fee"),
     db.storage.from("application-files").list(app.id),
     db.from("onboarding_documents").select("*").eq("is_active", true).order("sort_order").order("title"),
@@ -1371,10 +1371,10 @@ Deno.serve(async (req) => {
         break;
       }
       case "approved": {
-        subject = `Congratulations ${app.first_names} – your application has been approved`;
+        subject = `Your application has been approved – next steps (${app.reference_number})`;
         const lead = Number(settings?.onboarding_lead_business_days ?? 5);
         body = `<p>Dear ${name},</p>
-          <p><strong style="color:${GREEN};font-size:17px">Congratulations!</strong> We are delighted to inform you that your application (<strong>${ref}</strong>) for ${programme} has been <strong style="color:${GREEN}">approved</strong>. Welcome to ${esc(institution)}!</p>
+          <p>Your application (<strong>${ref}</strong>) for ${programme} has been <strong style="color:${GREEN}">approved</strong>. Please complete the steps below. Once you are enrolled you will receive your student number and your confirmation of enrolment letter.</p>
           ${classDetails(ctx)}
           ${settings?.uniform_info ? `<p style="margin-bottom:4px"><strong>Compulsory uniform</strong></p>${box(esc(settings.uniform_info).replace(/\n/g, "<br>"))}` : ""}
           ${ctx.docs.length ? `<p style="margin-bottom:4px"><strong>Documents to read, sign and return</strong></p>
@@ -1401,14 +1401,20 @@ Deno.serve(async (req) => {
           ${app.decision_reason ? box(`<strong>Reason:</strong> ${esc(app.decision_reason)}`) : ""}
           <p>You are welcome to contact our office if you have any questions, or to apply again for a future intake.</p>`;
         break;
-      case "enrolled":
-        subject = `Welcome to ${institution} – you are enrolled`;
+      case "enrolled": {
+        subject = `Congratulations ${app.first_names} – you have been accepted and enrolled`;
+        const letterUrl = siteUrl && student?.letter_token ? `${siteUrl}/letter/${student.letter_token}` : null;
         body = `<p>Dear ${name},</p>
-          <p>Welcome! You are now <strong style="color:${GREEN}">enrolled</strong> for ${programme}.</p>
+          <p><strong style="color:${GREEN};font-size:17px">Congratulations!</strong> We are delighted to inform you that you have been <strong style="color:${GREEN}">accepted and enrolled</strong> for ${programme}. Welcome to ${esc(institution)}!</p>
           ${student?.student_number ? box(`Your student number:<br><span style="font-size:22px;font-weight:700;color:${GREEN};font-family:monospace">${esc(student.student_number)}</span>`) : ""}
-          <p>Please use your student number in all communication with us. Our office will share your timetable and class details.</p>
-          ${trackButton}`;
+          <p>Please use your student number in all communication with us.</p>
+          ${letterUrl ? `<p style="margin-bottom:4px"><strong>Your confirmation of enrolment letter</strong></p>
+            <p style="margin-top:0">Your official letter confirming your enrolment is ready. Open it to print it or save it as a PDF – keep it safe, you may need it for bursaries, employers or other institutions.</p>
+            ${button(letterUrl, "View my confirmation letter")}` : ""}
+          ${classDetails(ctx)}
+          <p>Our office will share your timetable and class details. If you have any questions, please contact our office.</p>`;
         break;
+      }
     }
 
     const footer = `${esc(institution)}${contact ? ` · ${contact}` : ""}<br>This is an automatic message about application ${ref}.`;
@@ -1428,9 +1434,9 @@ Deno.serve(async (req) => {
       submitted: `${institution}: Hi ${app.first_names}, we received your application ${app.reference_number}. It is now in process.${trackUrl ? ` Track it: ${trackUrl}` : ""}`,
       under_review: `${institution}: Your application ${app.reference_number} is being reviewed.`,
       provisionally_accepted: `${institution}: Hi ${app.first_names}, your application ${app.reference_number} is provisionally accepted. Please check your email for what is still needed${app.provisional_due ? ` by ${fmtDate(app.provisional_due)}` : ""}.${owing > 0 ? ` Reg. fee ${rand(owing)}: pay ${settings?.payfast_enabled ? "online, " : ""}by EFT (ref: your ID no.) or at our office.` : ""}${trackUrl ? ` ${owing > 0 ? "Upload / pay" : "Upload"} here: ${trackUrl}` : ""}`,
-      approved: `${institution}: Congratulations ${app.first_names}! Your application ${app.reference_number} is approved. Check your email for class details and documents to sign.${trackUrl ? ` ${trackUrl}` : ""}`,
+      approved: `${institution}: Hi ${app.first_names}, your application ${app.reference_number} is approved. Check your email for the next steps and documents to sign.${trackUrl ? ` ${trackUrl}` : ""}`,
       rejected: `${institution}: Your application ${app.reference_number} was not successful. Please check your email for details.`,
-      enrolled: `${institution}: Welcome! You are enrolled.${student?.student_number ? ` Student number: ${student.student_number}.` : ""}`,
+      enrolled: `${institution}: Congratulations ${app.first_names}! You are accepted and enrolled.${student?.student_number ? ` Student number: ${student.student_number}.` : ""} Your confirmation letter is in your email.`,
     };
     if (smsText[status]) await sendSms(db, apiKey, app, status, smsText[status]);
 

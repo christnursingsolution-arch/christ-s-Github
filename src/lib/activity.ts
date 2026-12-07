@@ -50,6 +50,7 @@ export const ITEM_TYPES: Record<string, string> = {
   compliance_report: "QCTO compliance report",
   history: "History report",
   student_card: "Student card",
+  enrolment_letter: "Enrolment letter",
   payment: "Payment",
   uniform_order: "Uniform order",
   uniform_item: "Uniform (item / price)",

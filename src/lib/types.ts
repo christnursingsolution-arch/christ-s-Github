@@ -91,6 +91,7 @@ export interface Student extends LearnerDemographics {
   notes: string | null;
   /** Student card (migration 032): secret number in the QR code; changes when a card is reissued. */
   card_token?: string;
+  letter_token?: string;
   card_issued_at?: string;
   card_valid_until?: string | null;
   created_at: string;
@@ -263,6 +264,10 @@ export interface InstitutionSettings {
   company_registration_number?: string | null;
   uif_reference_number?: string | null;
   paye_reference_number?: string | null;
+  letter_contact_name?: string | null;
+  letter_signatory?: string | null;
+  letter_website?: string | null;
+  letter_signature_path?: string | null;
   accreditation_type: string | null;
   accreditation_start_date: string | null;
   accreditation_expiry_date: string | null;
