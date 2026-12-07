@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { feeTotals } from "@/pages/settings/Qualifications";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { CheckCircle2, FileUp, Send } from "lucide-react";
 import { Alert, Button, Field, Input, Select, Textarea } from "@/components/ui";
@@ -236,6 +237,9 @@ export default function Apply() {
                       <div className="font-medium text-brand-900">Course fees (paid after you are accepted)</div>
                       {Number(selected.course_fee) > 0 && <div>Full tuition fee: <strong className="text-brand-900">{formatRand(selected.course_fee)}</strong></div>}
                       {Number(selected.monthly_fee) > 0 && <div>Or monthly: <strong className="text-brand-900">{formatRand(selected.monthly_fee)}</strong> per month{selected.monthly_payments ? ` for ${selected.monthly_payments} months` : ""}</div>}
+                      {feeTotals(selected).map((t) => (
+                        <div key={t.label} className="text-gold-800">{t.label}: {formatRand(t.excl)} excluding the registration fee · <strong className="text-brand-900">{formatRand(t.incl)}</strong> including it</div>
+                      ))}
                     </div>
                   )}
                 </div>

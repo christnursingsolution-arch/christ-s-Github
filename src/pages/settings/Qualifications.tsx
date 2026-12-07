@@ -91,12 +91,7 @@ export default function Qualifications() {
             <Field label="Number of monthly payments" hint="How many months, e.g. 12.">
               <Input type="number" min={1} max={60} value={values.monthly_payments} onChange={set("monthly_payments")} />
             </Field>
-            {Number(values.monthly_fee) > 0 && Number(values.monthly_payments) > 0 && (
-              <div className="text-sm text-slate-600 sm:col-span-2 lg:col-span-3">
-                Monthly option total: {formatRand(Number(values.monthly_fee) * Number(values.monthly_payments))}
-                {Number(values.course_fee) > 0 && ` (full tuition fee: ${formatRand(Number(values.course_fee))})`}
-              </div>
-            )}
+            <FeeTotals reg={Number(values.registration_fee || 0)} full={Number(values.course_fee || 0)} monthly={Number(values.monthly_fee || 0)} months={Number(values.monthly_payments || 0)} />
             <Field label="Entry requirement" className="sm:col-span-2 lg:col-span-3"
               hint={entryReady ? "Type it in, or pick a suggestion. Shown on the application form and in the email applicants receive." : "Run migration 033 in Supabase first (see the README) to save this."}>
               <Input list="entry-suggestions" value={values.entry_requirement} onChange={set("entry_requirement")} placeholder="e.g. Grade 12 (Matric pass)" />
@@ -148,6 +143,7 @@ export default function Qualifications() {
                     <Badge tone={Number(q.registration_fee) > 0 ? "gold" : "red"}>Registration fee {Number(q.registration_fee) > 0 ? formatRand(q.registration_fee) : "not set"}</Badge>
                     <Badge tone={Number(q.course_fee) > 0 ? "gold" : "slate"}>Full tuition {Number(q.course_fee) > 0 ? formatRand(q.course_fee) : "not set"}</Badge>
                     {Number(q.monthly_fee) > 0 && <Badge tone="gold">Monthly {formatRand(q.monthly_fee)}{q.monthly_payments ? ` × ${q.monthly_payments}` : ""}</Badge>}
+                    {feeTotals(q).map((t) => <Badge key={t.label} tone="slate">{t.label}: {formatRand(t.excl)} excl. / {formatRand(t.incl)} incl. registration</Badge>)}
                     {q.entry_requirement && <Badge tone="blue">Entry: {q.entry_requirement}</Badge>}
                     {q.qcto_code && <Badge tone="green">QCTO {q.qcto_code}</Badge>}
                     {q.saqa_id && <Badge>SAQA {q.saqa_id}</Badge>}
@@ -163,6 +159,42 @@ export default function Qualifications() {
           </ul>
         )}
       </Card>
+    </div>
+  );
+}
+
+/** Course totals without and with the registration fee (full tuition and the monthly option). */
+export function feeTotals(q: { registration_fee: number | string; course_fee: number | string; monthly_fee: number | string; monthly_payments: number | string | null }) {
+  const reg = Number(q.registration_fee || 0);
+  const out: { label: string; excl: number; incl: number }[] = [];
+  if (Number(q.course_fee) > 0) out.push({ label: "Full tuition", excl: Number(q.course_fee), incl: Number(q.course_fee) + reg });
+  const months = Number(q.monthly_payments || 0);
+  if (Number(q.monthly_fee) > 0 && months > 0) {
+    const total = Math.round(Number(q.monthly_fee) * months * 100) / 100;
+    out.push({ label: "Monthly option total", excl: total, incl: total + reg });
+  }
+  return out;
+}
+
+function FeeTotals({ reg, full, monthly, months }: { reg: number; full: number; monthly: number; months: number }) {
+  const rows = feeTotals({ registration_fee: reg, course_fee: full, monthly_fee: monthly, monthly_payments: months });
+  if (!rows.length) return null;
+  return (
+    <div className="overflow-hidden rounded-xl border border-gold-300 text-sm sm:col-span-2 lg:col-span-3">
+      <table className="w-full">
+        <thead className="bg-gold-100 text-left text-xs uppercase text-gold-800">
+          <tr><th className="px-4 py-2">Course total</th><th className="px-4 py-2 text-right">Excluding registration fee</th><th className="px-4 py-2 text-right">Including registration fee ({formatRand(reg)})</th></tr>
+        </thead>
+        <tbody className="divide-y divide-gold-200 bg-gold-50/50">
+          {rows.map((r) => (
+            <tr key={r.label}>
+              <td className="px-4 py-2 text-slate-700">{r.label}{r.label.startsWith("Monthly") ? ` (${formatRand(monthly)} × ${months})` : ""}</td>
+              <td className="px-4 py-2 text-right font-medium">{formatRand(r.excl)}</td>
+              <td className="px-4 py-2 text-right font-bold text-brand-900">{formatRand(r.incl)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

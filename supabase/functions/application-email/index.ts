@@ -105,6 +105,20 @@ function detailsTable(sections: [string, [string, unknown][]][]) {
 const button = (href: string, label: string) =>
   `<p style="margin:22px 0;text-align:center"><a href="${esc(href)}" style="display:inline-block;background:${GREEN};color:#ffffff;text-decoration:none;font-weight:700;padding:12px 26px;border-radius:10px;border-bottom:3px solid ${GOLD}">${esc(label)}</a></p>`;
 
+/** Course totals without and with the registration fee (full tuition and the monthly option). */
+function courseTotals(qual: Record<string, any> | null, registration: unknown): [string, unknown][] {
+  if (!qual) return [];
+  const reg = Number(registration || 0);
+  const rows: [string, unknown][] = [];
+  if (Number(qual.course_fee) > 0) rows.push(["Full tuition total", `${rand(Number(qual.course_fee))} excl. registration · ${rand(Number(qual.course_fee) + reg)} incl. registration`]);
+  const months = Number(qual.monthly_payments || 0);
+  if (Number(qual.monthly_fee) > 0 && months > 0) {
+    const total = Math.round(Number(qual.monthly_fee) * months * 100) / 100;
+    rows.push(["Monthly option total", `${rand(total)} excl. registration · ${rand(total + reg)} incl. registration`]);
+  }
+  return rows;
+}
+
 const box = (inner: string) =>
   `<div style="margin:18px 0;padding:14px 16px;border-radius:12px;background:#fef9d4;border:1px dashed #e0c200">${inner}</div>`;
 
@@ -1030,7 +1044,8 @@ Deno.serve(async (req) => {
             ["Course", [["Course applied for", qual?.title], ["Entry requirement", qual?.entry_requirement], ["Learning mode", MODES[app.learning_mode] ?? app.learning_mode],
               ["Registration fee", Number(app.registration_fee_due) > 0 ? `${rand(app.registration_fee_due)} (non-refundable)` : null],
               ["Full tuition fee", Number(qual?.course_fee) > 0 ? rand(qual.course_fee) : null],
-              ["Monthly fee option", Number(qual?.monthly_fee) > 0 ? `${rand(qual.monthly_fee)} per month${qual.monthly_payments ? ` for ${qual.monthly_payments} months` : ""}` : null]]],
+              ["Monthly fee option", Number(qual?.monthly_fee) > 0 ? `${rand(qual.monthly_fee)} per month${qual.monthly_payments ? ` for ${qual.monthly_payments} months` : ""}` : null],
+              ...courseTotals(qual, app.registration_fee_due)]],
             ["Personal details", [["Full names", app.first_names], ["Surname", app.surname], ["ID / passport number", maskId(app.id_number)],
               ["Date of birth", app.date_of_birth], ["Gender", app.gender], ["Nationality", app.nationality], ["Home language", app.home_language]]],
             ["Contact details", [["Cellphone", app.phone], ["Alternative number", app.alternative_phone], ["Email", app.email],
