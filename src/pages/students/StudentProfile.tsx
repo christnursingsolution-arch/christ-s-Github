@@ -2,12 +2,12 @@ import { fileNameOf, logActivity } from "@/lib/activity";
 import { useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Camera, Download, IdCard, Pencil, Trash2, Upload, UserRound } from "lucide-react";
+import { ArrowLeft, Camera, Download, IdCard, Mail, Pencil, Trash2, Upload, UserPlus, UserRound } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, PageHeader, Select, Spinner } from "@/components/ui";
 import { DocumentStatusBadge, StudentStatusBadge } from "@/components/StatusBadges";
 import { PaymentsPanel } from "@/components/PaymentsPanel";
 import { CoursesPanel, sendStudentAction, useStudentCourses } from "@/components/CoursesPanel";
-import { ApprovalDialog } from "@/components/ApprovalDialog";
+import { ApprovalDialog, approvalProblem } from "@/components/ApprovalDialog";
 import { HoursProgress } from "@/components/HoursProgress";
 import { PracticalPanel } from "@/components/PracticalPanel";
 import { AssessmentsPanel } from "@/components/AssessmentsPanel";
@@ -15,7 +15,7 @@ import { TuitionPanel } from "@/components/TuitionPanel";
 import { InvoicesPanel } from "@/components/InvoicesPanel";
 import { useAuth } from "@/hooks/useAuth";
 import { useFacilitators, useGroups, useQualifications } from "@/hooks/useReferenceData";
-import { STUDENT_FILES_BUCKET, supabase } from "@/lib/supabase";
+import { sendLoginEmail, STUDENT_FILES_BUCKET, supabase } from "@/lib/supabase";
 import type { DocumentStatus, Profile, Student, StudentDocument } from "@/lib/types";
 import { cn, DOC_STATUS_LABELS, formatDate, friendlyError, fullName, MODE_LABELS, isBirthdayToday } from "@/lib/utils";
 
@@ -162,7 +162,12 @@ export function DocumentChecklist({ studentId, documents, editable, ownerName }:
 
 function PortalAccess({ student }: { student: Student }) {
   const queryClient = useQueryClient();
+  const { hasRole } = useAuth();
+  const isManagement = hasRole("super_admin");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [creating, setCreating] = useState(false);
   const learners = useQuery({
     queryKey: ["student-logins"],
     queryFn: async () => {
@@ -181,17 +186,59 @@ function PortalAccess({ student }: { student: Student }) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["student", student.id] }),
     onError: (e) => setError(friendlyError(e)),
   });
+  async function sendDetails() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    const r = await sendLoginEmail({ run: "login-details", student_id: student.id });
+    setBusy(false);
+    if (r.ok) setNotice(`Login details and a link to set a new password: ${r.message}`); else setError(r.message);
+  }
   return (
     <Card>
-      <CardHeader title="Learner portal access" description="Link this file to the learner's own login so they can view their record." />
+      <CardHeader title="Learner portal access" description="The learner's own login to view their record, marks, timetable and fees." />
       <div className="space-y-3 p-5">
-        <Select value={student.user_id ?? ""} disabled={save.isPending} onChange={(e) => { setError(""); save.mutate(e.target.value || null); }}>
+        <Select value={student.user_id ?? ""} disabled={save.isPending} onChange={(e) => { setError(""); setNotice(""); save.mutate(e.target.value || null); }}>
           <option value="">No portal login linked</option>
           {learners.data?.map((p) => <option key={p.id} value={p.id}>{p.full_name || p.email} ({p.email})</option>)}
         </Select>
-        <p className="text-xs text-slate-500">The learner creates an account on the sign-in page. Management then gives it the Student role under Settings → Users & roles, and it appears here.</p>
+        {student.user_id ? (
+          <Button variant="outline" loading={busy} onClick={sendDetails} className="w-full" title="Also for a forgotten password">
+            <Mail className="h-4 w-4" /> Send login details
+          </Button>
+        ) : isManagement ? (
+          <>
+            <Button variant="gold" className="w-full" disabled={!student.email} onClick={() => { setError(""); setNotice(""); setCreating(true); }}>
+              <UserPlus className="h-4 w-4" /> Create login and email it
+            </Button>
+            {!student.email && <p className="text-xs text-red-600">Add the learner's email address first (Edit).</p>}
+          </>
+        ) : null}
+        <p className="text-xs text-slate-500">
+          {student.user_id
+            ? "“Send login details” emails the learner their login and a link to choose a new password (also when they forgot it)."
+            : "Management can create the learner's login here: they get an email with a button to choose their password. If the learner registered themselves, Management approves them under Settings → Users & roles."}
+        </p>
         {error && <Alert>{error}</Alert>}
+        {notice && <Alert tone="green">{notice}</Alert>}
       </div>
+      <ApprovalDialog
+        open={creating}
+        title="Create learner login"
+        description={<>A login is created for <strong>{fullName(student)}</strong> ({student.email}) and they get an email to choose their password.</>}
+        code="required"
+        confirmLabel="Create and email"
+        onClose={() => setCreating(false)}
+        onSubmit={async ({ code }) => {
+          const r = await sendLoginEmail({ run: "login-details", student_id: student.id, key: code });
+          if (r.status) return approvalProblem(r.status) ?? "That security code is not correct.";
+          if (!r.ok) return r.message;
+          setNotice(r.message);
+          queryClient.invalidateQueries({ queryKey: ["student", student.id] });
+          queryClient.invalidateQueries({ queryKey: ["student-logins"] });
+          return null;
+        }}
+      />
     </Card>
   );
 }

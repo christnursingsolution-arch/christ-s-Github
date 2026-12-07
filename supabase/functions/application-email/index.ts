@@ -966,9 +966,9 @@ Deno.serve(async (req) => {
       const isAdmin = isManagement || callerRoles.includes("admin");
 
       // A one-time link that signs the person in and lets them choose a password.
-      async function passwordLink(email: string, type: "recovery" | "invite", fullName?: string) {
+      async function passwordLink(email: string, type: "recovery" | "invite", fullName?: string, requestedAs = "staff") {
         const { data, error } = await db.auth.admin.generateLink(type === "invite"
-          ? { type, email, options: { redirectTo: setPasswordUrl, data: { full_name: fullName ?? "", requested_as: "staff" } } }
+          ? { type, email, options: { redirectTo: setPasswordUrl, data: { full_name: fullName ?? "", requested_as: requestedAs } } }
           : { type, email, options: { redirectTo: setPasswordUrl } });
         if (error) throw error;
         return { link: data.properties?.action_link as string, userId: data.user?.id as string | undefined };
@@ -1026,6 +1026,7 @@ Deno.serve(async (req) => {
       if (!isAdmin) return json({ error: "Only administrators can send login details." }, 403);
       const userId = (input as { user_id?: unknown }).user_id;
       const staffId = (input as { staff_id?: unknown }).staff_id;
+      const studentId = (input as { student_id?: unknown }).student_id;
       const isUuid = (v: unknown) => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
 
       if (run === "access-approved") {
@@ -1040,13 +1041,20 @@ Deno.serve(async (req) => {
         return json({ sent: prof.email });
       }
 
-      // login-details: for an existing login (user_id), or a staff file (staff_id).
+      // login-details: for an existing login (user_id), a staff file (staff_id) or a learner file (student_id).
       let targetUser: string | null = isUuid(userId) ? (userId as string) : null;
       let staff: { id: string; user_id: string | null; first_names: string; surname: string; email: string | null } | null = null;
+      let isLearner = false;
       if (isUuid(staffId)) {
         const { data } = await db.from("staff_members").select("id, user_id, first_names, surname, email").eq("id", staffId).maybeSingle();
         if (!data) return json({ error: "Staff file not found" }, 404);
         staff = data;
+        targetUser = data.user_id ?? null;
+      } else if (isUuid(studentId)) {
+        const { data } = await db.from("students").select("id, user_id, first_names, surname, email").eq("id", studentId).maybeSingle();
+        if (!data) return json({ error: "Learner file not found" }, 404);
+        staff = data;
+        isLearner = true;
         targetUser = data.user_id ?? null;
       }
 
@@ -1061,13 +1069,13 @@ Deno.serve(async (req) => {
         return json({ sent: prof.email });
       }
 
-      // A staff file without a login: Management creates one and sends the invitation.
-      if (!staff) return json({ error: "user_id or staff_id is required" }, 400);
-      if (!isManagement) return json({ error: "This staff member has no login yet. Only Management can create one." }, 403);
+      // A staff or learner file without a login: Management creates one and sends the invitation.
+      if (!staff) return json({ error: "user_id, staff_id or student_id is required" }, 400);
+      if (!isManagement) return json({ error: `This ${isLearner ? "learner" : "staff member"} has no login yet. Only Management can create one.` }, 403);
       const email = (staff.email ?? "").trim().toLowerCase();
-      if (!validEmail(email)) return json({ error: "Add a valid email address on the staff file first." }, 400);
-      const role = String((input as { role?: unknown }).role ?? "");
-      if (!["staff", "facilitator", "admin", "super_admin"].includes(role)) return json({ error: "Choose the access to give." }, 400);
+      if (!validEmail(email)) return json({ error: `Add a valid email address on the ${isLearner ? "learner" : "staff"} file first.` }, 400);
+      const role = isLearner ? "student" : String((input as { role?: unknown }).role ?? "");
+      if (!["staff", "facilitator", "admin", "super_admin", "student"].includes(role)) return json({ error: "Choose the access to give." }, 400);
       const key = String((input as { key?: unknown }).key ?? "");
       const asCaller = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
         auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${token}` } },
@@ -1076,13 +1084,13 @@ Deno.serve(async (req) => {
       if (checkErr) return json({ error: checkErr.message }, 400);
       if (check !== "ok") return json({ status: check === "not_set" ? "no_key_set" : check === "locked" ? "locked" : "wrong_key" });
       const { data: existing } = await db.from("profiles").select("id").eq("email", email).maybeSingle();
-      if (existing) return json({ error: "Someone already registered with this email. Approve them on Settings → Users & roles and link this staff file." }, 400);
+      if (existing) return json({ error: `Someone already registered with this email. Approve them on Settings → Users & roles and link this ${isLearner ? "learner" : "staff"} file.` }, 400);
 
       const name = `${staff.first_names} ${staff.surname}`.trim();
-      const { link, userId: newId } = await passwordLink(email, "invite", name);
+      const { link, userId: newId } = await passwordLink(email, "invite", name, isLearner ? "learner" : "staff");
       if (!newId) return json({ error: "The login could not be created." }, 502);
       const { data: res, error: decErr } = await asCaller.rpc("decide_user_access", {
-        _user_id: newId, _decision: "approve", _role: role, _link_id: staff.id, _note: "Login created from the staff file", _key: key,
+        _user_id: newId, _decision: "approve", _role: role, _link_id: staff.id, _note: `Login created from the ${isLearner ? "learner" : "staff"} file`, _key: key,
       });
       if (decErr || (res as { status?: string })?.status !== "done") {
         await db.auth.admin.deleteUser(newId).catch(() => null);
