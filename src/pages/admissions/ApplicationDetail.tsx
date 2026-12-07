@@ -69,6 +69,16 @@ export default function ApplicationDetail() {
   const [ask, setAsk] = useState<{ kind: "application_status" | "application_enrol"; title: string; text: string; payload: Record<string, unknown> } | null>(null);
   const [sent, setSent] = useState("");
 
+  // Management already approved a step for this application: the next steps need no new request.
+  const cleared = useQuery({
+    queryKey: ["approvals", "application-cleared", id],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("action_requests").select("id, label, decided_at").eq("target_id", id!).eq("status", "approved").in("kind", ["application_status", "application_enrol"]).order("decided_at", { ascending: false }).limit(1);
+      if (error) return null;
+      return (data as { id: string; label: string; decided_at: string | null }[])[0] ?? null;
+    },
+  });
+
   const waiting = useQuery({
     queryKey: ["approvals", "application", id],
     queryFn: async () => {
@@ -178,7 +188,7 @@ export default function ApplicationDetail() {
       setAskProv(true);
       return setError("Please list what is still needed (one item per line), then click “Confirm: provisionally accept”.");
     }
-    if (status === "approved" || status === "provisionally_accepted") {
+    if ((status === "approved" || status === "provisionally_accepted") && !cleared.data) {
       // Acceptance needs Management: open the "manager on site?" dialog.
       setBusy(null);
       const payload: Record<string, unknown> = { status, review_notes: notes.trim() || "" };
@@ -191,7 +201,9 @@ export default function ApplicationDetail() {
       return;
     }
     const update: Record<string, unknown> = { status, review_notes: notes.trim() || null, reviewed_by: user.user?.id, reviewed_at: new Date().toISOString() };
+    if (status === "approved") update.group_id = groupId || null;
     if (status === "rejected") update.decision_reason = reason.trim();
+    if (status === "provisionally_accepted") Object.assign(update, provisionalFields());
     const { error } = await supabase.from("applications").update(update as never).eq("id", a.id);
     setBusy(null);
     if (error) return setError(/provisional/i.test(error.message) ? "Run migration 030 in Supabase first (see the README)." : friendlyError(error));
@@ -232,8 +244,20 @@ export default function ApplicationDetail() {
     refresh();
   }
 
-  function enrol() {
+  async function enrol() {
     setError("");
+    if (cleared.data) {
+      // Management already approved this application – enrol straight away.
+      setBusy("enrol");
+      const { data, error } = await supabase.rpc("enrol_application", { _application_id: a.id, _group_id: groupId || null });
+      setBusy(null);
+      if (error) return setError(friendlyError(error));
+      await notifyApplicant(a.id);
+      await refresh();
+      queryClient.invalidateQueries({ queryKey: ["students"] });
+      navigate(`/students/${data as string}`);
+      return;
+    }
     const g = groups.data?.find((x) => x.id === groupId);
     setAsk({ kind: "application_enrol", title: "Enrol learner", text: `Enrol ${fullName(a)} as a learner${g ? ` in ${g.name}` : ""}. A student number is given and the congratulations email with the confirmation letter is sent.`, payload: { group_id: groupId || "" } });
   }
@@ -249,6 +273,7 @@ export default function ApplicationDetail() {
       return null;
     }
     setSent("");
+    cleared.refetch();
     await notifyApplicant(a.id);
     await refresh();
     if (ask!.kind === "application_enrol" && r.result?.student_id) {
@@ -296,7 +321,10 @@ export default function ApplicationDetail() {
             </div>
           </Alert>
         </div>
-      ) : sent ? <div className="mb-4"><Alert tone="green">{sent}</Alert></div> : null}
+      ) : sent ? <div className="mb-4"><Alert tone="green">{sent}</Alert></div>
+        : cleared.data && a.status !== "enrolled" && a.status !== "rejected" && a.status !== "withdrawn" ? (
+          <div className="mb-4"><Alert tone="green"><strong>Management approved this application</strong>{cleared.data.decided_at ? ` on ${formatDate(cleared.data.decided_at)}` : ""}. You can carry on (approve, enrol) without sending another request.</Alert></div>
+        ) : null}
       {dup && (dup.students.length > 0 || dup.others.length > 0) && (
         <div className="mb-4">
           <Alert tone="gold">

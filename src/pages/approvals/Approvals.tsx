@@ -1,10 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCircle2, KeyRound, Paperclip, X } from "lucide-react";
+import { Check, CheckCircle2, FileText, KeyRound, Paperclip, X } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Spinner } from "@/components/ui";
 import { ApprovalDialog, approvalProblem } from "@/components/ApprovalDialog";
-import { openPop } from "@/components/PaymentsPanel";
+import { openPop, POP_BUCKET } from "@/components/PaymentsPanel";
 import { useAuth } from "@/hooks/useAuth";
 import { useGroups, useQualifications } from "@/hooks/useReferenceData";
 import { notifyApplicant, supabase, sendUniformEmail } from "@/lib/supabase";
@@ -97,11 +97,11 @@ function useApprovals(showDone: boolean) {
   return useQuery({
     queryKey: ["approvals", "list", showDone],
     queryFn: async () => {
-      const statuses = showDone ? ["pending", "approved", "rejected", "cancelled"] : ["pending"];
+      const statuses = showDone ? ["approved", "rejected", "cancelled"] : ["pending"];
       const [s, p, x, people] = await Promise.all([
-        supabase.from("student_requests").select("*").in("status", statuses).order("requested_at", { ascending: false }).limit(100),
-        supabase.from("payment_requests").select("*").in("status", statuses).order("requested_at", { ascending: false }).limit(100),
-        supabase.from("action_requests").select("*").in("status", statuses).order("requested_at", { ascending: false }).limit(100),
+        supabase.from("student_requests").select("*").in("status", statuses).order("requested_at", { ascending: false }).limit(300),
+        supabase.from("payment_requests").select("*").in("status", statuses).order("requested_at", { ascending: false }).limit(300),
+        supabase.from("action_requests").select("*").in("status", statuses).order("requested_at", { ascending: false }).limit(300),
         supabase.from("profiles").select("id, full_name, email"),
       ]);
       if (s.error && !/student_requests/.test(s.error.message)) throw s.error;
@@ -291,13 +291,22 @@ export default function Approvals() {
       <PageHeader
         title="Approvals"
         description={isManagement
-          ? "Requests from administrators that need management approval. Type your security code to approve or reject."
+          ? "Requests from administrators that need management approval, with the learner's details, documents and proof of payment. Type your security code to approve or reject."
           : "Requests you sent to management. Nothing changes until management approves."}
-        actions={<label className="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show handled requests</label>}
       />
-      {isManagement && <ManagementCode />}
+      {isManagement && !showDone && <ManagementCode />}
+      <div className="mb-6 flex gap-1 rounded-xl border border-slate-200 bg-white p-1">
+        {([[false, "Waiting for a decision"], [true, "History – approved and declined"]] as const).map(([done, label]) => (
+          <button key={label} onClick={() => setShowDone(done)}
+            className={`flex-1 rounded-lg px-4 py-2 text-sm font-medium transition ${showDone === done ? "bg-brand-800 text-white shadow" : "text-slate-600 hover:bg-brand-50"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
-      {list.isLoading ? <Spinner /> : list.error ? <Alert>{friendlyError(list.error)}</Alert> : (
+      {list.isLoading ? <Spinner /> : list.error ? <Alert>{friendlyError(list.error)}</Alert> : showDone ? (
+        <DecisionHistory data={list.data!} />
+      ) : (
         <div className="space-y-6">
           {list.data!.missing && <Alert tone="gold">Run database update 036 in Supabase to switch on approvals.</Alert>}
           {list.data!.actionsMissing && <Alert tone="gold">Run database update 045 in Supabase to switch on approvals for applications, uniform cancellations and invoices.</Alert>}
@@ -321,6 +330,7 @@ export default function Approvals() {
                         </Link>
                       )}
                       <PersonCard person={list.data!.personOf({ kind: "action", row: r })} />
+                      {r.kind.startsWith("application") && <ApplicationEvidence applicationId={r.target_id} />}
                       {decided(r, list.data!.name)}
                     </div>
                     {actions({ kind: "action", row: r })}
@@ -350,7 +360,9 @@ export default function Approvals() {
                         {r.student_id ? <Link to={`/students/${r.student_id}`} className="font-medium text-brand-700 hover:underline">Learner file →</Link>
                           : r.application_id && <Link to={`/admissions/${r.application_id}`} className="font-medium text-brand-700 hover:underline">Application →</Link>}
                       </div>
+                      {r.pop_path && <PopPreview path={r.pop_path} />}
                       <PersonCard person={list.data!.personOf({ kind: "payment", row: r })} />
+                      {!r.student_id && r.application_id && <ApplicationEvidence applicationId={r.application_id} />}
                       {decided(r, list.data!.name)}
                     </div>
                     {actions({ kind: "payment", row: r })}
@@ -420,5 +432,192 @@ export default function Approvals() {
         }}
       />
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Documents and proof of payment, so Management can check before accepting
+// ---------------------------------------------------------------------
+const APP_BUCKET = "application-files";
+const APP_FILE_LABELS: Record<string, string> = {
+  "id-copy": "Certified copy of ID / passport",
+  "school-certificate": "School certificate / report",
+  "proof-of-residence": "Proof of residence",
+  "proof-of-payment": "Proof of payment",
+};
+const REQUIRED_FILES = ["id-copy", "school-certificate", "proof-of-residence"];
+const fileLabel = (name: string) => {
+  const base = name.replace(/\.[^.]+$/, "");
+  return APP_FILE_LABELS[base] ?? (name.startsWith("signed-") ? `Signed: ${base.slice(7).replace(/-\d+$/, "").replace(/-/g, " ")}` : name.startsWith("extra-") ? `Extra document: ${base.slice(6).replace(/-\d+$/, "").replace(/-/g, " ")}` : name);
+};
+
+async function openSigned(bucket: string, path: string) {
+  const { data, error } = await supabase.storage.from(bucket).createSignedUrl(path, 300);
+  if (error) return alert(friendlyError(error));
+  window.open(data.signedUrl, "_blank", "noopener");
+}
+
+/** The applicant's uploaded documents and their registration fee payments with POP. */
+function ApplicationEvidence({ applicationId }: { applicationId: string }) {
+  const q = useQuery({
+    queryKey: ["approvals", "evidence", applicationId],
+    queryFn: async () => {
+      const [files, paid, waiting] = await Promise.all([
+        supabase.storage.from(APP_BUCKET).list(applicationId),
+        supabase.from("payments").select("id, amount, payment_date, method, reference, pop_path, category").eq("application_id", applicationId),
+        supabase.from("payment_requests").select("id, amount, payment_date, method, reference, pop_path, category, status").eq("application_id", applicationId).eq("status", "pending"),
+      ]);
+      return {
+        files: (files.data ?? []).filter((f) => f.name && !f.name.startsWith(".")).map((f) => f.name),
+        paid: (paid.data ?? []) as { id: string; amount: number; payment_date: string; method: string; reference: string | null; pop_path: string | null }[],
+        waiting: (waiting.data ?? []) as { id: string; amount: number; payment_date: string; pop_path: string | null }[],
+      };
+    },
+  });
+  if (q.isLoading) return <div className="mt-2 text-xs text-slate-400">Loading documents…</div>;
+  if (!q.data) return null;
+  const { files, paid, waiting } = q.data;
+  const have = new Set(files.map((f) => f.replace(/\.[^.]+$/, "")));
+  const missing = REQUIRED_FILES.filter((f) => !have.has(f));
+  return (
+    <div className="mt-2 rounded-lg border border-brand-100 bg-white px-3 py-2 text-xs">
+      <div className="mb-1 font-semibold text-brand-900">Documents sent with the application</div>
+      {!files.length ? <div className="text-red-600">No documents uploaded.</div> : (
+        <div className="flex flex-wrap gap-1.5">
+          {files.map((f) => (
+            <button key={f} onClick={() => openSigned(APP_BUCKET, `${applicationId}/${f}`)}
+              className="inline-flex items-center gap-1 rounded-full border border-brand-200 bg-brand-50 px-2.5 py-1 font-medium text-brand-800 hover:bg-brand-100">
+              <FileText className="h-3 w-3" /> {fileLabel(f)}
+            </button>
+          ))}
+        </div>
+      )}
+      {missing.length > 0 && <div className="mt-1 text-red-600">Missing: {missing.map((m) => APP_FILE_LABELS[m]).join(", ")}</div>}
+      <div className="mb-1 mt-2 font-semibold text-brand-900">Registration fee payments</div>
+      {!paid.length && !waiting.length ? <div className="text-slate-500">No payments recorded yet.</div> : (
+        <ul className="space-y-1">
+          {paid.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center gap-2">
+              <Badge tone="green">Accepted</Badge> {formatRand(p.amount)} · {formatDate(p.payment_date)}{p.reference ? ` · Ref ${p.reference}` : ""}
+              {p.pop_path ? <button onClick={() => openPop(p.pop_path!)} className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline"><Paperclip className="h-3 w-3" /> POP</button> : <span className="text-slate-400">no POP</span>}
+            </li>
+          ))}
+          {waiting.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center gap-2">
+              <Badge tone="gold">Waiting for approval</Badge> {formatRand(p.amount)} · {formatDate(p.payment_date)}
+              {p.pop_path ? <button onClick={() => openPop(p.pop_path!)} className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline"><Paperclip className="h-3 w-3" /> POP</button> : <span className="text-red-600">no POP</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** A small picture of the proof of payment (or a button for a PDF). */
+function PopPreview({ path }: { path: string }) {
+  const url = useQuery({
+    queryKey: ["pop-url", path],
+    staleTime: 4 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.storage.from(POP_BUCKET).createSignedUrl(path, 300);
+      if (error) return null;
+      return data.signedUrl;
+    },
+  });
+  const isImage = /\.(jpe?g|png|webp|heic)$/i.test(path);
+  if (isImage && url.data) {
+    return (
+      <button onClick={() => window.open(url.data!, "_blank", "noopener")} className="mt-2 block overflow-hidden rounded-lg border border-slate-200 hover:border-brand-400" title="Open the proof of payment">
+        <img src={url.data} alt="Proof of payment" className="h-32 w-auto max-w-[16rem] object-cover" />
+        <span className="block bg-slate-50 px-2 py-1 text-left text-[11px] font-medium text-brand-700">Proof of payment – click to enlarge</span>
+      </button>
+    );
+  }
+  return (
+    <button onClick={() => openPop(path)} className="mt-2 inline-flex items-center gap-2 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-xs font-semibold text-brand-800 hover:bg-brand-100">
+      <FileText className="h-4 w-4" /> Open proof of payment (PDF)
+    </button>
+  );
+}
+
+// ---------------------------------------------------------------------
+// History: everything Management approved or declined
+// ---------------------------------------------------------------------
+type HistoryType = "all" | "applications" | "payments" | "uniforms" | "invoices" | "learners";
+type ApprovalsData = NonNullable<ReturnType<typeof useApprovals>["data"]>;
+
+function DecisionHistory({ data }: { data: ApprovalsData }) {
+  const [type, setType] = useState<HistoryType>("all");
+  const [outcome, setOutcome] = useState<"all" | "approved" | "rejected" | "cancelled">("all");
+  const [search, setSearch] = useState("");
+  const rows = useMemo(() => {
+    const out: { id: string; type: Exclude<HistoryType, "all">; title: string; label: string; detail: string | null; status: "approved" | "rejected" | "cancelled"; with: string | null; requested_by: string | null; requested_at: string; decided_by: string | null; decided_at: string | null; note: string | null; item: Item }[] = [];
+    for (const r of data.actions) out.push({
+      id: r.id, type: r.kind.startsWith("application") ? "applications" : r.kind === "uniform_cancel" ? "uniforms" : "invoices",
+      title: ACTION_TITLES[r.kind], label: r.label, detail: r.details, status: r.status as "approved", with: r.approved_with,
+      requested_by: r.requested_by, requested_at: r.requested_at, decided_by: r.decided_by, decided_at: r.decided_at, note: r.decision_note, item: { kind: "action", row: r },
+    });
+    for (const r of data.payments) out.push({
+      id: r.id, type: r.category === "uniform" ? "uniforms" : "payments",
+      title: r.category === "uniform" ? "Uniform payment" : "Payment", label: `${formatRand(r.amount)} – ${r.payer_label}`, detail: `${PAYMENT_CATEGORY_LABELS[r.category]} · ${PAYMENT_METHOD_LABELS[r.method]}${r.reference ? ` · Ref ${r.reference}` : ""}`,
+      status: r.status as "approved", with: r.approved_with, requested_by: r.requested_by, requested_at: r.requested_at, decided_by: r.decided_by, decided_at: r.decided_at, note: r.decision_note, item: { kind: "payment", row: r },
+    });
+    for (const r of data.learners) out.push({
+      id: r.id, type: "learners", title: r.action === "delete" ? "Delete learner" : "Deregister",
+      label: `${r.action === "delete" ? "Delete learner file" : `Deregister from ${r.course_label ?? "course"}`} – ${r.student_label}`, detail: `Reason: ${r.reason}`,
+      status: r.status as "approved", with: r.approved_with, requested_by: r.requested_by, requested_at: r.requested_at, decided_by: r.decided_by, decided_at: r.decided_at, note: r.decision_note, item: { kind: "student", row: r },
+    });
+    const term = search.trim().toLowerCase();
+    return out
+      .filter((r) => (type === "all" || r.type === type) && (outcome === "all" || r.status === outcome))
+      .filter((r) => !term || `${r.label} ${r.detail ?? ""} ${r.note ?? ""} ${data.name(r.requested_by)} ${data.name(r.decided_by)}`.toLowerCase().includes(term))
+      .sort((a, b) => (b.decided_at ?? b.requested_at).localeCompare(a.decided_at ?? a.requested_at));
+  }, [data, type, outcome, search]);
+
+  const TYPES: [HistoryType, string][] = [["all", "All"], ["applications", "Applications"], ["payments", "Payments"], ["uniforms", "Uniforms"], ["invoices", "Invoices"], ["learners", "Deregister / delete"]];
+  const OUTCOMES: [typeof outcome, string][] = [["all", "Any outcome"], ["approved", "Approved"], ["rejected", "Declined"], ["cancelled", "Withdrawn"]];
+  const chip = (active: boolean) => `rounded-full px-3 py-1 text-xs font-medium ${active ? "bg-brand-800 text-white" : "bg-slate-100 text-slate-600 hover:bg-brand-50"}`;
+
+  return (
+    <Card>
+      <CardHeader title="Decision history" description="Every request Management approved or declined, and requests that were withdrawn – newest first." />
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-5 py-3">
+        {TYPES.map(([k, l]) => <button key={k} className={chip(type === k)} onClick={() => setType(k)}>{l}</button>)}
+        <span className="mx-1 h-5 w-px bg-slate-200" />
+        {OUTCOMES.map(([k, l]) => <button key={k} className={chip(outcome === k)} onClick={() => setOutcome(k)}>{l}</button>)}
+        <Input className="ml-auto h-8 w-56 text-sm" placeholder="Search name, number…" value={search} onChange={(e) => setSearch(e.target.value)} />
+      </div>
+      {!rows.length ? <EmptyState icon={<CheckCircle2 className="h-8 w-8" />} title="Nothing here yet" /> : (
+        <ul className="divide-y divide-slate-100">
+          {rows.map((r) => {
+            const person = data.personOf(r.item);
+            return (
+              <li key={r.id} className="flex flex-wrap items-start gap-3 px-5 py-3">
+                <div className="w-28 shrink-0 text-xs text-slate-500">{r.decided_at ? formatDate(r.decided_at) : formatDate(r.requested_at)}</div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <Badge tone="blue">{r.title}</Badge>
+                    <span className="font-semibold text-slate-800">{r.label}</span>
+                    <Badge tone={r.status === "approved" ? "green" : r.status === "rejected" ? "red" : "slate"}>{r.status === "approved" ? "Approved" : r.status === "rejected" ? "Declined" : "Withdrawn"}</Badge>
+                  </div>
+                  {r.detail && <div className="text-xs text-slate-500">{r.detail}</div>}
+                  <div className="text-xs text-slate-500">
+                    Asked by {data.name(r.requested_by)} on {formatDate(r.requested_at)} · {r.status === "approved" ? "approved" : r.status === "rejected" ? "declined" : "withdrawn"} by {data.name(r.decided_by)}
+                    {r.with === "key" && " (manager on site – security code typed)"}
+                  </div>
+                  {r.note && <div className="text-xs text-slate-700">Note: {r.note}</div>}
+                  {person && (
+                    <Link to={person.kind === "student" ? `/students/${person.id}` : `/admissions/${person.id}`} className="text-xs font-medium text-brand-700 hover:underline">
+                      {person.first_names} {person.surname}{person.number ? ` (${person.number})` : ""} →
+                    </Link>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Card>
   );
 }

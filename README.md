@@ -351,3 +351,14 @@ These limits are enforced by the database, not only hidden in the menu.
 - **Admissions** shows "Answered by … · date" on every application, "Not answered yet" for new ones, and "Waiting for Management" when it has been sent for approval.
 - **Website → Enquiries** shows who answered each enquiry and when.
 - When one person answers a new application or enquiry, its bell notice closes for everyone, so the same one is not answered twice.
+
+## Approved once, then the admin carries on; decision history; documents and POP (migration 047)
+
+- Once Management (or a manager on site with the code) has approved a step for an application, for example a provisional acceptance, the administrator can do the next steps for that application (approve, enrol) without sending another request. The application page says "Management approved this application".
+- If Management declines a request, nothing changes and the application stays blocked.
+- **Approvals → History – approved and declined** lists every decision, newest first. It can be filtered by type (applications, payments, uniforms, invoices, deregister/delete) and outcome, and searched. Each entry shows who asked, who decided, when and the note.
+- Every request waiting for a decision shows:
+  - the learner's or applicant's details;
+  - for applications: the documents the applicant uploaded, with buttons to open them, plus a warning about any that are missing;
+  - the registration fee payments with their POP;
+  - for payments: a preview of the proof of payment.
