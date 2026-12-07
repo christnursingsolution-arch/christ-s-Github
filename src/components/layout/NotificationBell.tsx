@@ -58,6 +58,18 @@ export function useNotifications() {
     return () => { void supabase.removeChannel(channel); };
   }, [uid, queryClient]);
 
+  // When a new notice arrives (for example "Management approved: Payment …"),
+  // reload what is on screen so payments, applications and orders show the change.
+  const newest = query.data?.[0]?.id;
+  const seen = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!newest) return;
+    if (seen.current && seen.current !== newest) {
+      queryClient.invalidateQueries({ predicate: (q) => !["notifications", "chat"].includes(String(q.queryKey[0])) });
+    }
+    seen.current = newest;
+  }, [newest, queryClient]);
+
   return query;
 }
 

@@ -28,6 +28,7 @@ export function usePayments({ applicationId, studentId }: { applicationId?: stri
   return useQuery({
     queryKey: paymentsKey({ applicationId, studentId }),
     enabled: Boolean(applicationId || studentId),
+    refetchInterval: 20_000, // shows a payment as soon as Management accepts it
     queryFn: async () => {
       let q = supabase.from("payments").select("*").order("payment_date", { ascending: false });
       q = applicationId ? q.eq("application_id", applicationId) : q.eq("student_id", studentId!);
@@ -52,6 +53,7 @@ export function usePaymentRequests({ applicationId, studentId }: { applicationId
   return useQuery({
     queryKey: ["payments", "requests", applicationId ?? null, studentId ?? null],
     enabled: Boolean(applicationId || studentId),
+    refetchInterval: 20_000,
     queryFn: async () => {
       let q = supabase.from("payment_requests").select("*").in("status", ["pending", "rejected"]).order("requested_at", { ascending: false });
       q = applicationId ? q.eq("application_id", applicationId) : q.eq("student_id", studentId!);
