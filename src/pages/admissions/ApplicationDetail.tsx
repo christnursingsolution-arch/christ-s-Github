@@ -79,6 +79,9 @@ export default function ApplicationDetail() {
     },
   });
 
+  // Provisionally accepted or approved can only happen with Management's approval, so the next steps are open too.
+  const isCleared = () => Boolean(cleared.data) || app.data?.status === "approved" || app.data?.status === "provisionally_accepted";
+
   const waiting = useQuery({
     queryKey: ["approvals", "application", id],
     queryFn: async () => {
@@ -188,7 +191,7 @@ export default function ApplicationDetail() {
       setAskProv(true);
       return setError("Please list what is still needed (one item per line), then click “Confirm: provisionally accept”.");
     }
-    if ((status === "approved" || status === "provisionally_accepted") && !cleared.data) {
+    if ((status === "approved" || status === "provisionally_accepted") && !isCleared()) {
       // Acceptance needs Management: open the "manager on site?" dialog.
       setBusy(null);
       const payload: Record<string, unknown> = { status, review_notes: notes.trim() || "" };
@@ -246,7 +249,7 @@ export default function ApplicationDetail() {
 
   async function enrol() {
     setError("");
-    if (cleared.data) {
+    if (isCleared()) {
       // Management already approved this application – enrol straight away.
       setBusy("enrol");
       const { data, error } = await supabase.rpc("enrol_application", { _application_id: a.id, _group_id: groupId || null });
@@ -322,8 +325,8 @@ export default function ApplicationDetail() {
           </Alert>
         </div>
       ) : sent ? <div className="mb-4"><Alert tone="green">{sent}</Alert></div>
-        : cleared.data && a.status !== "enrolled" && a.status !== "rejected" && a.status !== "withdrawn" ? (
-          <div className="mb-4"><Alert tone="green"><strong>Management approved this application</strong>{cleared.data.decided_at ? ` on ${formatDate(cleared.data.decided_at)}` : ""}. You can carry on (approve, enrol) without sending another request.</Alert></div>
+        : isCleared() && a.status !== "enrolled" && a.status !== "rejected" && a.status !== "withdrawn" ? (
+          <div className="mb-4"><Alert tone="green"><strong>Management approved this application</strong>{cleared.data?.decided_at ? ` on ${formatDate(cleared.data.decided_at)}` : ""}. You can carry on (approve, enrol) without sending another request.</Alert></div>
         ) : null}
       {dup && (dup.students.length > 0 || dup.others.length > 0) && (
         <div className="mb-4">

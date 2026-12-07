@@ -362,3 +362,9 @@ These limits are enforced by the database, not only hidden in the menu.
   - for applications: the documents the applicant uploaded, with buttons to open them, plus a warning about any that are missing;
   - the registration fee payments with their POP;
   - for payments: a preview of the proof of payment.
+
+## No second request (migration 048)
+
+- An application that Management already approved is never sent to Management again. This covers applications that are provisionally accepted or approved, and applications Management approved a request for. The admin's next step (approve, enrol) happens at once, even if "Send to Management" is chosen. The History records "Management already approved this application".
+- The same payment (same learner, type, amount, date and reference) cannot be sent twice. The admin is told it is already waiting or already approved. A genuine second payment needs its own reference.
+- The same uniform order cannot be captured twice while its payment waits for approval.
