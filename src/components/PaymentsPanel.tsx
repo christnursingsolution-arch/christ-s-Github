@@ -4,6 +4,7 @@ import { Clock, Paperclip, Plus, Trash2 } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, Field, Input, Select, Spinner } from "@/components/ui";
 import { ApprovalDialog, approvalProblem, ManagerCodeChoice, ON_SITE_NEEDS_CODE } from "@/components/ApprovalDialog";
 import { useAuth } from "@/hooks/useAuth";
+import { useStaffNames } from "@/hooks/useStaffNames";
 import { supabase } from "@/lib/supabase";
 import type { Payment, PaymentCategory, PaymentMethod, PaymentRequest } from "@/lib/types";
 import { formatDate, formatRand, friendlyError, PAYMENT_CATEGORY_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/utils";
@@ -72,6 +73,25 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
   const queryClient = useQueryClient();
   const payments = usePayments({ applicationId, studentId });
   const requests = usePaymentRequests({ applicationId, studentId });
+  const who = useStaffNames();
+  // How each recorded payment was accepted by Management.
+  const accepted = useQuery({
+    queryKey: ["payments", "accepted", (payments.data ?? []).map((p) => p.id).join(",")],
+    enabled: Boolean(payments.data?.length),
+    queryFn: async () => {
+      const ids = (payments.data ?? []).map((p) => p.id);
+      const { data, error } = await supabase.from("payment_requests").select("payment_id, approved_with, decided_by, decided_at, requested_by").in("payment_id", ids);
+      if (error) return new Map<string, { approved_with: string | null; decided_by: string | null; decided_at: string | null; requested_by: string | null }>();
+      return new Map((data as { payment_id: string; approved_with: string | null; decided_by: string | null; decided_at: string | null; requested_by: string | null }[]).map((r) => [r.payment_id, r]));
+    },
+  });
+  const acceptedText = (p: Payment) => {
+    if (p.method === "payfast") return { tone: "green" as const, text: "Paid online – confirmed by PayFast" };
+    const r = accepted.data?.get(p.id);
+    if (!r) return { tone: "slate" as const, text: "Recorded before Management approval was switched on" };
+    if (r.approved_with === "key") return { tone: "green" as const, text: `Accepted with the manager's code on site${r.decided_at ? ` · ${formatDate(r.decided_at)}` : ""}${r.requested_by ? ` · captured by ${who(r.requested_by)}` : ""}` };
+    return { tone: "green" as const, text: `Accepted by Management${r.decided_by ? ` (${who(r.decided_by)})` : ""}${r.decided_at ? ` · ${formatDate(r.decided_at)}` : ""}` };
+  };
   const [pop, setPop] = useState<File | null>(null);
   const [code, setCode] = useState("");
   const [onSite, setOnSite] = useState(false);
@@ -136,7 +156,7 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
     setOpen(false);
     setNotice(status === "recorded"
       ? "Payment recorded."
-      : "Payment sent to management for approval. It will count once management approves it.");
+      : "Payment sent to Management. It is NOT on the account yet – it is recorded only when Management accepts it on their Approvals page. You will get a notification.");
     refresh();
   }
 
@@ -179,7 +199,7 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
                 <div className="text-sm font-semibold text-slate-800">
                   {formatRand(r.amount)} <span className="font-normal text-slate-500">· {PAYMENT_CATEGORY_LABELS[r.category]}</span>{" "}
                   {r.status === "pending"
-                    ? <Badge tone="gold"><Clock className="mr-1 inline h-3 w-3" />Waiting for management</Badge>
+                    ? <Badge tone="gold"><Clock className="mr-1 inline h-3 w-3" />Waiting for Management – not on the account yet</Badge>
                     : <Badge tone="red">Rejected</Badge>}
                 </div>
                 <div className="text-xs text-slate-500">{formatDate(r.payment_date)} · {PAYMENT_METHOD_LABELS[r.method]}{r.reference ? ` · Ref ${r.reference}` : ""} · sent {formatDate(r.requested_at)}</div>
@@ -204,6 +224,7 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
                 <div className="text-sm font-semibold text-slate-800">{formatRand(p.amount)} <span className="font-normal text-slate-500">· {PAYMENT_CATEGORY_LABELS[p.category]}</span></div>
                 <div className="text-xs text-slate-500">{formatDate(p.payment_date)} · {PAYMENT_METHOD_LABELS[p.method]}{p.reference ? ` · Ref ${p.reference}` : ""}</div>
                 {p.notes && <div className="text-xs text-slate-400">{p.notes}</div>}
+                {(() => { const a = acceptedText(p); return <div className={`text-xs font-medium ${a.tone === "green" ? "text-brand-700" : "text-slate-400"}`}>✓ {a.text}</div>; })()}
               </div>
               <div className="flex items-center gap-1">
                 {p.pop_path && <button onClick={() => openPop(p.pop_path!)} className="rounded p-1 text-slate-400 hover:bg-brand-50 hover:text-brand-700" title="View proof of payment"><Paperclip className="h-4 w-4" /></button>}
