@@ -303,7 +303,9 @@ export default function StudentProfile() {
           <>
             <Link to="/students"><Button variant="outline"><ArrowLeft className="h-4 w-4" /> All learners</Button></Link>
             {isAdmin && <Link to={`/students/${s.id}/card`}><Button variant="outline"><IdCard className="h-4 w-4" /> Student card</Button></Link>}
-            {isAdmin && s.letter_token && <a href={`/letter/${s.letter_token}`} target="_blank" rel="noopener"><Button variant="outline"><FileText className="h-4 w-4" /> Enrolment letter</Button></a>}
+            {isAdmin && (s.letter_token
+              ? <a href={`/letter/${s.letter_token}`} target="_blank" rel="noopener"><Button variant="outline"><FileText className="h-4 w-4" /> Enrolment letter</Button></a>
+              : <Button variant="outline" onClick={() => alert("The enrolment letter is not switched on yet.\n\nRun database update 044 (enrolment letter and student numbers) in Supabase, then refresh this page.")}><FileText className="h-4 w-4" /> Enrolment letter</Button>)}
             {isAdmin && <Link to={`/students/${s.id}/edit`}><Button variant="gold"><Pencil className="h-4 w-4" /> Edit</Button></Link>}
             {isAdmin && <Button variant="outline" onClick={() => setDeleting(true)} className="text-red-600 hover:bg-red-50" title="Delete learner file"><Trash2 className="h-4 w-4" /></Button>}
           </>

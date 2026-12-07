@@ -134,7 +134,7 @@ export default function EnrolmentLetter() {
         {d?.found && <Button variant="gold" onClick={print}><Printer className="h-4 w-4" /> Print / save as PDF</Button>}
       </div>
       {q.isLoading ? <Spinner /> : q.error || !d?.found ? (
-        <div className="mx-auto max-w-xl px-4"><Alert>We could not find this letter. Please check the link, or contact the office.</Alert></div>
+        <div className="mx-auto max-w-xl px-4"><Alert>{q.error && /enrolment_letter/i.test(String((q.error as Error).message)) ? "Letters are not switched on yet. Run database update 044 in Supabase (see the README)." : "We could not find this letter. Please check the link, or contact the office."}</Alert></div>
       ) : <LetterBody d={d} />}
     </div>
   );
