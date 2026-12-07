@@ -1,5 +1,5 @@
 import {
-  Award, BarChart3, CheckCheck, BookOpen, BriefcaseBusiness, Globe, MessagesSquare, Boxes, CalendarCheck, CalendarDays, ClipboardCheck, FileText,
+  Award, BarChart3, CheckCheck, Shirt, BookOpen, BriefcaseBusiness, Globe, MessagesSquare, Boxes, CalendarCheck, CalendarDays, ClipboardCheck, FileText,
   GraduationCap, HeartPulse, History, LayoutDashboard, Megaphone, ScanLine, Settings, ShieldCheck, UserCheck, UserPlus, Users, Wallet,
   type LucideIcon,
 } from "lucide-react";
@@ -20,6 +20,7 @@ export interface NavItem {
 const ADMIN: AppRole[] = ["super_admin", "admin"];
 const STAFF: AppRole[] = ["super_admin", "admin", "facilitator"];
 const MGMT: AppRole[] = ["super_admin"];
+const MARKERS: AppRole[] = ["super_admin", "facilitator"];
 
 // The 16 CNS-IMS modules, in menu order.
 export const NAV_ITEMS: NavItem[] = [
@@ -43,10 +44,10 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "attendance", label: "Attendance Management", path: "/attendance", icon: CalendarCheck, roles: STAFF, phase: "live",
     summary: "Daily registers and notional hours.",
     planned: ["Daily registers by class and group", "Arrival and departure times", "Automatic hour calculation", "Accumulated hours towards the 1,350 notional hours", "Facilitator attendance", "Monthly and absentee reports"] },
-  { key: "assessments", label: "Assessment Management", path: "/assessments", icon: ClipboardCheck, roles: STAFF, phase: "live",
+  { key: "assessments", label: "Assessment Management", path: "/assessments", icon: ClipboardCheck, roles: MARKERS, phase: "live",
     summary: "Marks, competence and moderation.",
     planned: ["Assessment schedules", "Facilitators capture marks directly", "Competent / Not Yet Competent results", "Assessment attempts and re-assessments", "Moderation status", "Management access to all records"] },
-  { key: "finance", label: "Financial Management", path: "/finance", icon: Wallet, roles: ADMIN, phase: "live",
+  { key: "finance", label: "Financial Management", path: "/finance", icon: Wallet, roles: MGMT, phase: "live",
     summary: "Student accounts, payments and balances.",
     planned: ["Student accounts opened automatically", "Registration and monthly tuition fees", "Invoices and automatic receipts", "Payment allocation and history", "Outstanding balances and overdue reminders", "Discounts, sponsorships and financial reports"] },
   { key: "facilitators", label: "Facilitator & Staff", path: "/facilitators", icon: UserCheck, roles: MGMT, phase: "live",
@@ -65,19 +66,22 @@ export const NAV_ITEMS: NavItem[] = [
     planned: ["Upload documents to each learner file", "Outstanding documents across all learners", "Document reminders", "Document type configuration"] },
   { key: "website", label: "Website", path: "/website", icon: Globe, roles: MGMT, phase: "live",
     summary: "Your public website: courses, adverts, news and enquiries.", planned: [] },
-  { key: "graduation", label: "Graduation Management", path: "/graduation", icon: GraduationCap, roles: ADMIN, phase: 6,
+  { key: "graduation", label: "Graduation Management", path: "/graduation", icon: GraduationCap, roles: MGMT, phase: 6,
     summary: "Eligibility, fees and certificates.",
     planned: ["Graduation eligibility check", "Outstanding academic and financial requirements", "Graduation fees and attendance", "Certificate numbers, preparation and collection", "Replacement certificate requests"] },
-  { key: "inventory", label: "Inventory & Uniforms", path: "/inventory", icon: Boxes, roles: ADMIN, phase: 6,
-    summary: "Uniforms, textbooks and equipment.",
-    planned: ["Uniform orders, sizes, payments and collection", "Textbooks and learning materials", "Practical equipment and allocation", "Stock levels"] },
+  { key: "inventory", label: "Inventory", path: "/inventory", icon: Boxes, roles: MGMT, phase: 6,
+    summary: "Textbooks, learning materials and equipment.",
+    planned: ["Textbooks and learning materials", "Practical equipment and allocation", "Stock levels"] },
+  { key: "uniforms", label: "Uniforms", path: "/uniforms", icon: Shirt, roles: ADMIN, phase: 6,
+    summary: "Learner uniforms.",
+    planned: ["Uniform orders and sizes", "Uniform payments", "Collection"] },
   { key: "reports", label: "Reports & Analytics", path: "/reports", icon: BarChart3, roles: ADMIN, phase: 6,
     summary: "Academic, financial and compliance reports.",
     planned: ["Enrolment, revenue, attendance and performance graphs", "Export to Excel and PDF", "Management reports"] },
   { key: "communication", label: "Communication", path: "/communication", icon: Megaphone, roles: MGMT, phase: "live",
     summary: "SMS to learners, applicants and staff, and the automatic SMS.",
     planned: ["Registration confirmations", "Outstanding document and payment reminders", "Assessment and timetable announcements", "Attendance warnings", "Graduation and completion notices", "Email and WhatsApp integration"] },
-  { key: "approvals", label: "Approvals", path: "/approvals", icon: CheckCheck, roles: ADMIN, phase: "live",
+  { key: "approvals", label: "Approvals", path: "/approvals", icon: CheckCheck, roles: MGMT, phase: "live",
     summary: "Payments, deregistrations and deletions waiting for management approval.", planned: [] },
   { key: "gate", label: "Gate", path: "/gate", icon: ScanLine, roles: ["super_admin", "admin", "staff"], phase: "live",
     summary: "Scan student cards at the entrance.", planned: [] },

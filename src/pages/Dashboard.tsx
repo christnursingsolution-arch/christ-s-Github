@@ -141,7 +141,8 @@ export default function Dashboard() {
 
 /** Management sees what is waiting for their approval. */
 function ApprovalsCard() {
-  const { isAdmin, hasRole } = useAuth();
+  const { hasRole } = useAuth();
+  const isAdmin = hasRole("super_admin"); // approvals are for Management only
   const pending = usePendingApprovals(isAdmin);
   // Registrations are approved on System Settings, which only Management opens.
   const registrations = hasRole("super_admin") ? pending.data?.registrations ?? 0 : 0;

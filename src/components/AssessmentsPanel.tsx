@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ClipboardCheck } from "lucide-react";
 import { Alert, Badge, Card, CardHeader, EmptyState, Spinner } from "@/components/ui";
 import { lookup, useModules } from "@/hooks/useReferenceData";
+import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import type { Assessment, AssessmentResult } from "@/lib/types";
 import { ASSESSMENT_TYPE_LABELS, formatDate, friendlyError, OUTCOME_LABELS, moduleLabel } from "@/lib/utils";
@@ -11,6 +12,7 @@ type Row = AssessmentResult & { assessments: Assessment | null };
 
 /** A learner's assessment results, grouped by module. Learners only see published results. */
 export function AssessmentsPanel({ studentId, staff }: { studentId: string; staff: boolean }) {
+  const canOpen = useAuth().hasRole("super_admin", "facilitator");
   const modules = useModules();
   const moduleMap = lookup(modules.data);
   const results = useQuery({
@@ -56,7 +58,7 @@ export function AssessmentsPanel({ studentId, staff }: { studentId: string; staf
                     <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
                       <div className="min-w-0">
                         <div className="font-medium text-slate-800">
-                          {staff ? <Link to={`/assessments/${a.id}`} className="hover:text-brand-700 hover:underline">{a.title}</Link> : a.title}
+                          {staff && canOpen ? <Link to={`/assessments/${a.id}`} className="hover:text-brand-700 hover:underline">{a.title}</Link> : a.title}
                         </div>
                         <div className="text-xs text-slate-500">
                           {formatDate(a.assessment_date)} · {ASSESSMENT_TYPE_LABELS[a.assessment_type].split(" (")[0]}{a.attempt > 1 ? ` · re-assessment` : ""}

@@ -54,6 +54,7 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30
 const STAFF: AppRole[] = ["super_admin", "admin", "facilitator"];
 const ADMIN: AppRole[] = ["super_admin", "admin"];
 const MGMT: AppRole[] = ["super_admin"];
+const MARKERS: AppRole[] = ["super_admin", "facilitator"];
 
 /** Signed in with at least one role, otherwise sign-in page / awaiting-access screen. */
 function Protected({ children }: { children: ReactNode }) {
@@ -104,7 +105,7 @@ export default function App() {
               <Route path="students/:id" element={<RequireRole roles={STAFF}><StudentProfile /></RequireRole>} />
               <Route path="students/:id/card" element={<RequireRole roles={ADMIN}><StudentCardPage /></RequireRole>} />
               <Route path="cards" element={<RequireRole roles={ADMIN}><StudentCardsBatch /></RequireRole>} />
-              <Route path="approvals" element={<RequireRole roles={ADMIN}><Approvals /></RequireRole>} />
+              <Route path="approvals" element={<RequireRole roles={MGMT}><Approvals /></RequireRole>} />
               <Route path="gate" element={<RequireRole roles={["super_admin", "admin", "staff"]}><Gate /></RequireRole>} />
               <Route path="students/:id/edit" element={<RequireRole roles={ADMIN}><StudentForm /></RequireRole>} />
               <Route path="admissions" element={<RequireRole roles={ADMIN}><AdmissionsList /></RequireRole>} />
@@ -113,9 +114,9 @@ export default function App() {
               <Route path="attendance" element={<RequireRole roles={STAFF}><AttendanceList /></RequireRole>} />
               <Route path="attendance/new" element={<RequireRole roles={STAFF}><Register /></RequireRole>} />
               <Route path="attendance/:id" element={<RequireRole roles={STAFF}><Register /></RequireRole>} />
-              <Route path="assessments" element={<RequireRole roles={STAFF}><AssessmentList /></RequireRole>} />
-              <Route path="assessments/new" element={<RequireRole roles={STAFF}><Marksheet /></RequireRole>} />
-              <Route path="assessments/:id" element={<RequireRole roles={STAFF}><Marksheet /></RequireRole>} />
+              <Route path="assessments" element={<RequireRole roles={MARKERS}><AssessmentList /></RequireRole>} />
+              <Route path="assessments/new" element={<RequireRole roles={MARKERS}><Marksheet /></RequireRole>} />
+              <Route path="assessments/:id" element={<RequireRole roles={MARKERS}><Marksheet /></RequireRole>} />
               <Route path="facilitators" element={<RequireRole roles={MGMT}><StaffList /></RequireRole>} />
               <Route path="facilitators/register" element={<RequireRole roles={MGMT}><StaffRegister /></RequireRole>} />
               <Route path="facilitators/new" element={<RequireRole roles={MGMT}><StaffProfile /></RequireRole>} />
@@ -127,7 +128,7 @@ export default function App() {
               <Route path="practical/:id" element={<RequireRole roles={STAFF}><PlacementDetail /></RequireRole>} />
               <Route path="qcto" element={<RequireRole roles={MGMT}><Compliance /></RequireRole>} />
               <Route path="documents" element={<RequireRole roles={ADMIN}><DocumentsOverview /></RequireRole>} />
-              <Route path="finance" element={<RequireRole roles={ADMIN}><Finance /></RequireRole>} />
+              <Route path="finance" element={<RequireRole roles={MGMT}><Finance /></RequireRole>} />
               <Route path="website" element={<RequireRole roles={MGMT}><WebsiteAdmin /></RequireRole>} />
               <Route path="communication" element={<RequireRole roles={MGMT}><Communication /></RequireRole>} />
               <Route path="history" element={<RequireRole roles={MGMT}><History /></RequireRole>} />

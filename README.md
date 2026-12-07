@@ -279,3 +279,10 @@ These limits are enforced by the database, not only hidden in the menu.
 - **Website**, **Communication (SMS)** and **QCTO Compliance** are now Management only (menu, pages, database and the email function's SMS sending).
 - **Academic Management** is for Management and Administrators only; Facilitators no longer see it (they still record topics on the class register).
 - Cleaners and other support staff use the **Staff** role: they get **My Staff Portal** (messages, work, own register, payslips, documents) and the **Gate**.
+
+### Administrators lose more pages (migration 040)
+
+- **Assessment Management** is for Management and Facilitators only. Administrators can still see results on the learner file, but cannot create, mark or moderate assessments. Only Management moderates.
+- **Financial Management**, **Graduation**, **Inventory** and **Approvals** are Management only. Administrators still see each learner's payments and outstanding balance on the learner file, and still send payments with a POP for approval.
+- **Uniforms** is a separate item that Administrators keep.
+- **Payslips** are made by Management only. Staff (including administrators) receive theirs in **My Staff Portal** and by email.
