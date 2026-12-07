@@ -12,6 +12,60 @@
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
+-- 0. Helpers (also in 043 – repeated so this update works on its own)
+-- ---------------------------------------------------------------------
+alter table public.activity_log drop constraint if exists activity_log_action_check;
+alter table public.activity_log add constraint activity_log_action_check check (action in (
+  'print', 'download', 'export',
+  'create', 'submit', 'record', 'approve', 'reject', 'cancel', 'register', 'status', 'delete', 'request'));
+alter table public.activity_log add column if not exists category text not null default 'prints';
+create index if not exists activity_log_category_idx on public.activity_log (category, created_at desc);
+
+-- Write one history entry as the logged-in person (or "Online form" when
+-- nobody is logged in). Only the triggers below call it.
+create or replace function public.record_event(
+  _category text, _action text, _item_type text, _item_id text, _label text, _details text default null)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+begin
+  insert into public.activity_log (user_id, user_name, user_email, action, category, item_type, item_id, item_label, details)
+  select uid,
+         case when uid is null then 'Online form' else nullif(trim(p.full_name), '') end,
+         case when uid is null then null else coalesce(p.email, (select u.email from auth.users u where u.id = uid)) end,
+         _action, _category, left(_item_type, 40), left(_item_id, 100),
+         left(coalesce(nullif(trim(_label), ''), 'Unnamed'), 300), left(_details, 500)
+  from (select 1) one
+  left join public.profiles p on p.id = uid;
+exception when others then
+  -- History must never stop the real work.
+  null;
+end;
+$$;
+revoke all on function public.record_event(text, text, text, text, text, text) from public, anon, authenticated;
+
+create or replace function public.how_approved(_with text)
+returns text
+language sql
+immutable
+as $$
+  select case _with
+    when 'key' then 'Manager on site – security code typed'
+    when 'management' then 'Done by Management'
+    else 'Sent to Management for approval' end;
+$$;
+
+create or replace function public.rand_text(_n numeric)
+returns text
+language sql
+immutable
+as $$ select 'R' || to_char(coalesce(_n, 0), 'FM999G999G990D00'); $$;
+
+-- ---------------------------------------------------------------------
 -- 1. Notifications
 -- ---------------------------------------------------------------------
 create table if not exists public.notifications (
@@ -468,20 +522,24 @@ security definer
 set search_path = public
 as $$
 begin
-  if tg_op = 'INSERT' then
-    if new.status = 'pending' then
-      perform public.notify_roles(array['super_admin']::public.app_role[], 'approval', 'Waiting for your approval: ' || new.label,
-        coalesce(new.details, 'Sent by ' || coalesce((select full_name from public.profiles where id = new.requested_by), 'an administrator')),
-        '/approvals', new.id);
+  begin
+    if tg_op = 'INSERT' then
+      if new.status = 'pending' then
+        perform public.notify_roles(array['super_admin']::public.app_role[], 'approval', 'Waiting for your approval: ' || new.label,
+          coalesce(new.details, 'Sent by ' || coalesce((select full_name from public.profiles where id = new.requested_by), 'an administrator')),
+          '/approvals', new.id);
+      end if;
+    elsif new.status is distinct from old.status and old.status = 'pending' then
+      perform public.close_notifications(new.id);
+      if new.status <> 'cancelled' or new.decided_by is distinct from new.requested_by then
+        perform public.notify_user(new.requested_by, 'decision',
+          'Management ' || public.decision_word(new.status) || ': ' || new.label,
+          new.decision_note, coalesce(new.link, '/'), null);
+      end if;
     end if;
-  elsif new.status is distinct from old.status and old.status = 'pending' then
-    perform public.close_notifications(new.id);
-    if new.status <> 'cancelled' or new.decided_by is distinct from new.requested_by then
-      perform public.notify_user(new.requested_by, 'decision',
-        'Management ' || public.decision_word(new.status) || ': ' || new.label,
-        new.decision_note, coalesce(new.link, '/'), null);
-    end if;
-  end if;
+  exception when others then
+    null; -- a notification must never stop the real work
+  end;
   return null;
 end;
 $$;
@@ -496,25 +554,31 @@ security definer
 set search_path = public
 as $$
 declare
-  what text := case when new.category = 'uniform' then 'Uniform payment' else 'Payment' end
-               || ' ' || public.rand_text(new.amount) || ' – ' || new.payer_label;
-  lnk text := case when new.student_id is not null then '/students/' || new.student_id
-                   when new.application_id is not null then '/admissions/' || new.application_id else '/' end;
+  what text;
+  lnk text;
 begin
-  if tg_op = 'INSERT' then
-    if new.status = 'pending' then
-      perform public.notify_roles(array['super_admin']::public.app_role[], 'approval', 'Waiting for your approval: ' || what,
-        'Sent by ' || coalesce((select full_name from public.profiles where id = new.requested_by), 'an administrator')
-          || case when new.pop_path is null then '' else ' · proof of payment attached' end,
-        '/approvals', new.id);
+  begin
+    what := case when new.category = 'uniform' then 'Uniform payment' else 'Payment' end
+                 || ' ' || public.rand_text(new.amount) || ' – ' || new.payer_label;
+    lnk := case when new.student_id is not null then '/students/' || new.student_id
+                     when new.application_id is not null then '/admissions/' || new.application_id else '/' end;
+    if tg_op = 'INSERT' then
+      if new.status = 'pending' then
+        perform public.notify_roles(array['super_admin']::public.app_role[], 'approval', 'Waiting for your approval: ' || what,
+          'Sent by ' || coalesce((select full_name from public.profiles where id = new.requested_by), 'an administrator')
+            || case when new.pop_path is null then '' else ' · proof of payment attached' end,
+          '/approvals', new.id);
+      end if;
+    elsif new.status is distinct from old.status and old.status = 'pending' then
+      perform public.close_notifications(new.id);
+      if new.status <> 'cancelled' or new.decided_by is distinct from new.requested_by then
+        perform public.notify_user(new.requested_by, 'decision', 'Management ' || public.decision_word(new.status) || ': ' || what,
+          new.decision_note, lnk, null);
+      end if;
     end if;
-  elsif new.status is distinct from old.status and old.status = 'pending' then
-    perform public.close_notifications(new.id);
-    if new.status <> 'cancelled' or new.decided_by is distinct from new.requested_by then
-      perform public.notify_user(new.requested_by, 'decision', 'Management ' || public.decision_word(new.status) || ': ' || what,
-        new.decision_note, lnk, null);
-    end if;
-  end if;
+  exception when others then
+    null; -- a notification must never stop the real work
+  end;
   return null;
 end;
 $$;
@@ -529,21 +593,26 @@ security definer
 set search_path = public
 as $$
 declare
-  what text := case new.action when 'delete' then 'Delete learner file' else 'Deregister' || coalesce(' from ' || new.course_label, '') end
-               || ' – ' || new.student_label;
+  what text;
 begin
-  if tg_op = 'INSERT' then
-    if new.status = 'pending' then
-      perform public.notify_roles(array['super_admin']::public.app_role[], 'approval', 'Waiting for your approval: ' || what,
-        'Reason: ' || new.reason, '/approvals', new.id);
+  begin
+    what := case new.action when 'delete' then 'Delete learner file' else 'Deregister' || coalesce(' from ' || new.course_label, '') end
+                 || ' – ' || new.student_label;
+    if tg_op = 'INSERT' then
+      if new.status = 'pending' then
+        perform public.notify_roles(array['super_admin']::public.app_role[], 'approval', 'Waiting for your approval: ' || what,
+          'Reason: ' || new.reason, '/approvals', new.id);
+      end if;
+    elsif new.status is distinct from old.status and old.status = 'pending' then
+      perform public.close_notifications(new.id);
+      if new.status <> 'cancelled' or new.decided_by is distinct from new.requested_by then
+        perform public.notify_user(new.requested_by, 'decision', 'Management ' || public.decision_word(new.status) || ': ' || what,
+          new.decision_note, case when new.student_id is null or (new.status = 'approved' and new.action = 'delete') then '/students' else '/students/' || new.student_id end, null);
+      end if;
     end if;
-  elsif new.status is distinct from old.status and old.status = 'pending' then
-    perform public.close_notifications(new.id);
-    if new.status <> 'cancelled' or new.decided_by is distinct from new.requested_by then
-      perform public.notify_user(new.requested_by, 'decision', 'Management ' || public.decision_word(new.status) || ': ' || what,
-        new.decision_note, case when new.student_id is null or (new.status = 'approved' and new.action = 'delete') then '/students' else '/students/' || new.student_id end, null);
-    end if;
-  end if;
+  exception when others then
+    null; -- a notification must never stop the real work
+  end;
   return null;
 end;
 $$;
@@ -559,13 +628,17 @@ security definer
 set search_path = public
 as $$
 begin
-  if new.access_status = 'pending' and (tg_op = 'INSERT' or old.access_status is distinct from 'pending') then
-    perform public.notify_roles(array['super_admin']::public.app_role[], 'registration',
-      'New registration waiting: ' || coalesce(nullif(trim(new.full_name), ''), new.email, 'someone'),
-      coalesce('Joining as ' || new.requested_as, null), '/settings', new.id);
-  elsif tg_op = 'UPDATE' and old.access_status = 'pending' and new.access_status <> 'pending' then
-    perform public.close_notifications(new.id);
-  end if;
+  begin
+    if new.access_status = 'pending' and (tg_op = 'INSERT' or old.access_status is distinct from 'pending') then
+      perform public.notify_roles(array['super_admin']::public.app_role[], 'registration',
+        'New registration waiting: ' || coalesce(nullif(trim(new.full_name), ''), new.email, 'someone'),
+        coalesce('Joining as ' || new.requested_as, null), '/settings', new.id);
+    elsif tg_op = 'UPDATE' and old.access_status = 'pending' and new.access_status <> 'pending' then
+      perform public.close_notifications(new.id);
+    end if;
+  exception when others then
+    null; -- a notification must never stop the real work
+  end;
   return null;
 end;
 $$;
@@ -581,10 +654,14 @@ security definer
 set search_path = public
 as $$
 begin
-  perform public.notify_roles(array['admin', 'super_admin']::public.app_role[], 'application',
-    'New application: ' || concat_ws(' ', new.first_names, new.surname),
-    coalesce(new.reference_number, '') || coalesce(' · ' || (select q.title from public.qualifications q where q.id = new.qualification_id), ''),
-    '/admissions/' || new.id, null);
+  begin
+    perform public.notify_roles(array['admin', 'super_admin']::public.app_role[], 'application',
+      'New application: ' || concat_ws(' ', new.first_names, new.surname),
+      coalesce(new.reference_number, '') || coalesce(' · ' || (select q.title from public.qualifications q where q.id = new.qualification_id), ''),
+      '/admissions/' || new.id, null);
+  exception when others then
+    null; -- a notification must never stop the real work
+  end;
   return null;
 end;
 $$;
