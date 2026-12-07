@@ -7,7 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useFacilitators, useGroupModules, useGroups, useModules, useQualifications } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
 import type { CurriculumModule, ModuleTopic, ModuleType } from "@/lib/types";
-import { cn, formatHours, friendlyError, MODULE_TYPE_LABELS } from "@/lib/utils";
+import { cn, CPD_TYPE_LABELS, formatHours, friendlyError, MODULE_TYPE_LABELS, moduleLabel } from "@/lib/utils";
 
 const TYPES: ModuleType[] = ["knowledge", "practical", "work_experience"];
 const TARGET: Record<ModuleType, "knowledge_hours" | "practical_hours" | "work_experience_hours"> = {
@@ -100,6 +100,7 @@ function Curriculum({ qualificationId, editable }: { qualificationId: string; ed
     const payload = {
       qualification_id: qualificationId, module_type: form.module_type, code: form.code.trim() || null, title: form.title.trim(),
       nqf_level: num(form.nqf_level), credits: num(form.credits), notional_hours: num(form.notional_hours),
+      ...(cpd ? { code: null, nqf_level: null, credits: null, notional_hours: null } : {}),
     };
     const { error } = editing === "new"
       ? await supabase.from("modules").insert({ ...payload, sort_order: (modules.data?.length ?? 0) + 1 })
@@ -120,40 +121,33 @@ function Curriculum({ qualificationId, editable }: { qualificationId: string; ed
   const set = (k: keyof ModuleForm) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   if (modules.isLoading) return <Spinner />;
-  // CPD skills programmes have no QCTO modules (KM / PM / WM).
-  if (qual?.course_type === "cpd" && !modules.data?.length) {
-    return (
-      <Card>
-        <div className="space-y-2 p-6 text-sm text-slate-600">
-          <p className="font-semibold text-brand-900">CPD-accredited skills programme</p>
-          <p>This course is skills-based: it has no SAQA/QCTO codes and no Knowledge, Practical or Work experience modules.</p>
-          <p>Record attendance registers for the class without choosing a module – the hours count towards the learner's total training hours{qual.notional_hours ? ` (${qual.notional_hours} hours)` : ""}.</p>
-          {qual.cpd_accredited_by && <p>Accredited by: <strong>{qual.cpd_accredited_by}</strong>{qual.cpd_points != null ? ` · ${qual.cpd_points} CPD points` : ""}</p>}
-        </div>
-      </Card>
-    );
-  }
+  // CPD skills programmes: only Theory and Practical units – no codes, NQF level, credits or hours.
+  const cpd = qual?.course_type === "cpd";
+  const types = cpd ? TYPES.filter((t) => t !== "work_experience") : TYPES;
+  const L = cpd ? CPD_TYPE_LABELS : MODULE_TYPE_LABELS;
 
   return (
     <div className="space-y-6">
       {error && <Alert>{error}</Alert>}
       {editing && (
         <Card>
-          <CardHeader title={editing === "new" ? "Add module" : "Edit module"} />
+          <CardHeader title={cpd ? (editing === "new" ? "Add a theory or practical part" : "Edit part") : editing === "new" ? "Add module" : "Edit module"} />
           <form onSubmit={save} className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label="Module type" required>
+            <Field label={cpd ? "Theory or practical" : "Module type"} required>
               <Select value={form.module_type} onChange={set("module_type")}>
-                {TYPES.map((t) => <option key={t} value={t}>{MODULE_TYPE_LABELS[t].short} – {MODULE_TYPE_LABELS[t].long}</option>)}
+                {types.map((t) => <option key={t} value={t}>{cpd ? L[t].long : `${L[t].short} – ${L[t].long}`}</option>)}
               </Select>
             </Field>
-            <Field label="Module code" hint="As in the QCTO curriculum document."><Input value={form.code} onChange={set("code")} /></Field>
-            <Field label="Title" required><Input value={form.title} onChange={set("title")} required /></Field>
+            {!cpd && <Field label="Module code" hint="As in the QCTO curriculum document."><Input value={form.code} onChange={set("code")} /></Field>}
+            <Field label="Title" required className={cpd ? "sm:col-span-1 lg:col-span-2" : undefined}><Input value={form.title} onChange={set("title")} required placeholder={cpd ? "e.g. Vital signs" : undefined} /></Field>
+            {!cpd && <>
             <Field label="NQF level"><Input type="number" min={1} max={10} value={form.nqf_level} onChange={set("nqf_level")} /></Field>
             <Field label="Credits" hint="1 credit = 10 notional hours.">
               <Input type="number" min={0} value={form.credits}
                 onChange={(e) => { const c = e.target.value; setForm((f) => ({ ...f, credits: c, notional_hours: c === "" ? "" : String(Math.round(Number(c) * 10)) })); }} />
             </Field>
             <Field label="Notional hours" hint="Filled in from the credits. Change it only if the curriculum says otherwise."><Input type="number" min={0} value={form.notional_hours} onChange={set("notional_hours")} /></Field>
+            </>}
             <div className="flex gap-2 sm:col-span-2 lg:col-span-3">
               <Button type="submit" variant="gold" loading={saving}>Save</Button>
               <Button type="button" variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
@@ -162,7 +156,10 @@ function Curriculum({ qualificationId, editable }: { qualificationId: string; ed
         </Card>
       )}
 
-      {TYPES.map((type) => {
+      {cpd && (
+        <Alert tone="gold">CPD-accredited skills programme{qual?.cpd_accredited_by ? ` (${qual.cpd_accredited_by})` : ""}: it is made up of <strong>Theory</strong> and <strong>Practical</strong> only – no codes, credits or hours. Add each part below; open a part to list its topics.</Alert>
+      )}
+      {types.map((type) => {
         const list = (modules.data ?? []).filter((m) => m.module_type === type);
         const hours = list.reduce((s, m) => s + (m.notional_hours ?? 0), 0);
         const credits = list.reduce((s, m) => s + (m.credits ?? 0), 0);
@@ -170,12 +167,12 @@ function Curriculum({ qualificationId, editable }: { qualificationId: string; ed
         return (
           <Card key={type}>
             <CardHeader
-              title={`${MODULE_TYPE_LABELS[type].short} · ${MODULE_TYPE_LABELS[type].long}`}
-              description={`${list.length} module(s) · ${credits} credits${target ? ` of ${Math.round(target / 10)}` : ""} · ${formatHours(hours)} notional hours${target ? ` of ${formatHours(target)} required` : ""}`}
-              action={editable && !editing && <Button size="sm" variant="outline" onClick={() => start("new", type)}><Plus className="h-4 w-4" /> Add {MODULE_TYPE_LABELS[type].short}</Button>}
+              title={cpd ? L[type].long : `${L[type].short} · ${L[type].long}`}
+              description={cpd ? `${list.length} part(s)` : `${list.length} module(s) · ${credits} credits${target ? ` of ${Math.round(target / 10)}` : ""} · ${formatHours(hours)} notional hours${target ? ` of ${formatHours(target)} required` : ""}`}
+              action={editable && !editing && <Button size="sm" variant="outline" onClick={() => start("new", type)}><Plus className="h-4 w-4" /> Add {cpd ? L[type].long.toLowerCase() : L[type].short}</Button>}
             />
             {!list.length ? (
-              <p className="px-5 py-4 text-sm text-slate-400">No {MODULE_TYPE_LABELS[type].long.toLowerCase()} captured yet.</p>
+              <p className="px-5 py-4 text-sm text-slate-400">No {L[type].long.toLowerCase()} {cpd ? "parts " : ""}captured yet.</p>
             ) : (
               <ul className="divide-y divide-slate-100">
                 {list.map((m) => (
@@ -245,7 +242,7 @@ function Allocations({ qualificationId }: { qualificationId: string }) {
               const current = allocations.data?.find((a) => a.group_id === g.id && a.module_id === m.id);
               return (
                 <div key={m.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-2.5">
-                  <span className="text-sm text-slate-700"><Badge tone="green">{MODULE_TYPE_LABELS[m.module_type].short}</Badge> <span className="ml-1">{m.code && <span className="mr-1 font-mono text-xs text-brand-700">{m.code}</span>}{m.title}</span></span>
+                  <span className="text-sm text-slate-700"><Badge tone="green">{moduleLabel(m).short}</Badge> <span className="ml-1">{m.code && <span className="mr-1 font-mono text-xs text-brand-700">{m.code}</span>}{m.title}</span></span>
                   <Select className="h-9 w-60 text-sm" value={current?.facilitator_id ?? ""} onChange={(e) => assign(g.id, m.id, e.target.value)}>
                     <option value="">Not allocated</option>
                     {facilitators.data?.map((f) => <option key={f.id} value={f.id}>{f.full_name || f.email}</option>)}

@@ -51,7 +51,7 @@ export function HoursProgress({ studentId, qualificationId }: { studentId: strin
 
   return (
     <Card>
-      <CardHeader title="Attendance & hours"
+      <CardHeader title={cpd ? "Attendance" : "Attendance & hours"}
         description={h ? `${h.sessions_attended} of ${h.sessions_recorded} sessions attended` : "No registers recorded yet"}
         action={pct !== null && <Badge tone={pct >= min ? "green" : "red"}>{pct}% attendance</Badge>} />
       {hours.isLoading ? <Spinner /> : (
@@ -61,11 +61,15 @@ export function HoursProgress({ studentId, qualificationId }: { studentId: strin
               <AlertTriangle className="h-4 w-4" /> Below the {min}% minimum attendance requirement.
             </div>
           )}
-          {/* CPD skills programmes have no KM/PM/WM modules – only the total training hours. */}
-          {!cpd && types.map(([t, v, target]) => <Bar key={t} label={`${MODULE_TYPE_LABELS[t].short} · ${MODULE_TYPE_LABELS[t].long}`} value={v} target={target} />)}
-          <div className={cpd ? "" : "border-t border-slate-100 pt-4"}>
-            <Bar label={cpd ? "Training hours" : "Total notional hours"} value={Number(h?.total_hours ?? 0)} target={q?.notional_hours ?? null} />
-          </div>
+          {/* CPD skills programmes have no hours – only theory and practical sessions, so only attendance is shown. */}
+          {cpd ? (
+            <p className="text-sm text-slate-600">CPD skills programme (theory and practical) – there are no hours to complete. Attendance at the sessions is shown above.</p>
+          ) : <>
+            {types.map(([t, v, target]) => <Bar key={t} label={`${MODULE_TYPE_LABELS[t].short} · ${MODULE_TYPE_LABELS[t].long}`} value={v} target={target} />)}
+            <div className="border-t border-slate-100 pt-4">
+              <Bar label="Total notional hours" value={Number(h?.total_hours ?? 0)} target={q?.notional_hours ?? null} />
+            </div>
+          </>}
           {!cpd && Number(h?.unassigned_hours ?? 0) > 0 && (
             <p className="text-xs text-slate-500">{formatHours(h!.unassigned_hours)} h were recorded in sessions without a module.</p>
           )}

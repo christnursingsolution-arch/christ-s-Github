@@ -7,7 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { lookup, useFacilitators, useGroups, useInstitutionSettings, useModules } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
 import type { LogbookEntry, Placement, PlacementStatus, PlacementType, Student, Workplace } from "@/lib/types";
-import { cn, formatDate, formatHours, friendlyError, fullName, MODULE_TYPE_LABELS } from "@/lib/utils";
+import { cn, formatDate, formatHours, friendlyError, fullName, moduleLabel } from "@/lib/utils";
 import { complianceStatus, ComplianceStatusBadge } from "@/pages/qcto/Compliance";
 import {
   FileInput, HoursBar, openPracticalFile, PLACEMENT_STATUS, PLACEMENT_TYPE_LABELS, practicalError, uploadPracticalFile,
@@ -266,7 +266,7 @@ export function PlacementForm({ placement, defaultStudentId, onDone }: { placeme
       <Field label="Module">
         <Select value={f.module_id} onChange={set("module_id")} disabled={!firstStudent}>
           <option value="">Not module-specific</option>
-          {(modules.data ?? []).filter((m) => m.is_active && m.module_type !== "knowledge").map((m) => <option key={m.id} value={m.id}>{MODULE_TYPE_LABELS[m.module_type].short} · {m.code ? `${m.code} ` : ""}{m.title}</option>)}
+          {(modules.data ?? []).filter((m) => m.is_active && m.module_type !== "knowledge").map((m) => <option key={m.id} value={m.id}>{moduleLabel(m).short} · {m.code ? `${m.code} ` : ""}{m.title}</option>)}
         </Select>
       </Field>
       <Field label="Type">
@@ -368,7 +368,7 @@ function PlacementsTab({ isAdmin }: { isAdmin: boolean }) {
                     </td>
                     <td className="px-4 py-3">
                       <div>{wpMap.get(p.workplace_id)?.name ?? "—"}</div>
-                      <div className="text-xs text-slate-500">{m ? `${MODULE_TYPE_LABELS[m.module_type].short} · ${m.code ?? m.title}` : PLACEMENT_TYPE_LABELS[p.placement_type]}{p.supervisor_name ? ` · ${p.supervisor_name}` : ""}</div>
+                      <div className="text-xs text-slate-500">{m ? `${moduleLabel(m).short} · ${m.code ?? m.title}` : PLACEMENT_TYPE_LABELS[p.placement_type]}{p.supervisor_name ? ` · ${p.supervisor_name}` : ""}</div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3">{formatDate(p.start_date)}{p.end_date ? <div className="text-xs text-slate-500">to {formatDate(p.end_date)}</div> : null}</td>
                     <td className="px-4 py-3">

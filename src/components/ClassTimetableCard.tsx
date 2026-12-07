@@ -1,6 +1,6 @@
 import { Badge, Card, CardHeader, EmptyState, Spinner } from "@/components/ui";
 import { lookup, useFacilitators, useModules } from "@/hooks/useReferenceData";
-import { formatDate, MODULE_TYPE_LABELS, shortTime } from "@/lib/utils";
+import { formatDate, shortTime, moduleLabel } from "@/lib/utils";
 import { activeOn, DAY_NAMES, EVENT_KIND_LABELS, useTimetable, useTimetableEvents } from "@/pages/timetables/Timetable";
 
 /** The weekly timetable of one class (shown on the learner file). */
@@ -48,7 +48,7 @@ export function ClassTimetableCard({ groupId }: { groupId: string | null }) {
                   return (
                     <div key={s.id} className="flex flex-wrap items-center gap-2 text-slate-700">
                       <span className="font-medium">{shortTime(s.start_time)}–{shortTime(s.end_time)}</span>
-                      {m ? <><Badge tone="green">{MODULE_TYPE_LABELS[m.module_type].short}</Badge> {m.code ?? m.title}</> : "Class"}
+                      {m ? <><Badge tone="green">{moduleLabel(m).short}</Badge> {m.code ?? m.title}</> : "Class"}
                       {s.venue && <span className="text-slate-500">· {s.venue}</span>}
                       {facMap.get(s.facilitator_id ?? "")?.full_name && <span className="text-slate-500">· {facMap.get(s.facilitator_id ?? "")?.full_name}</span>}
                     </div>

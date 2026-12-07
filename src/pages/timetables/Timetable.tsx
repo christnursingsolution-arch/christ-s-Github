@@ -8,7 +8,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { lookup, useFacilitators, useGroups, useModules } from "@/hooks/useReferenceData";
 import { sendTimetableEmail, supabase } from "@/lib/supabase";
 import type { TimetableEvent, TimetableEventKind, TimetableSlot } from "@/lib/types";
-import { cn, formatDate, friendlyError, MODULE_TYPE_LABELS, shortTime } from "@/lib/utils";
+import { cn, formatDate, friendlyError, shortTime, moduleLabel } from "@/lib/utils";
 
 export const DAY_NAMES = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const todayIso = () => new Date().toISOString().slice(0, 10);
@@ -129,7 +129,7 @@ function SlotForm({ slot, venues, defaults, onDone }: { slot: TimetableSlot | nu
       <Field label="Module">
         <Select value={f.module_id} onChange={set("module_id")} disabled={!f.group_id}>
           <option value="">General / not module-specific</option>
-          {(modules.data ?? []).filter((m) => m.is_active).map((m) => <option key={m.id} value={m.id}>{MODULE_TYPE_LABELS[m.module_type].short} · {m.code ? `${m.code} ` : ""}{m.title}</option>)}
+          {(modules.data ?? []).filter((m) => m.is_active).map((m) => <option key={m.id} value={m.id}>{moduleLabel(m).short} · {m.code ? `${m.code} ` : ""}{m.title}</option>)}
         </Select>
       </Field>
       <Field label="Facilitator">
@@ -395,7 +395,7 @@ export default function Timetable() {
     return (
       <div key={s.id} className={cn("break-inside-avoid rounded-lg border p-2 text-xs", running ? "border-brand-200 bg-brand-50" : "border-dashed border-slate-200 bg-slate-50 opacity-60")}>
         <div className={cn("font-semibold text-brand-900", cancelled && "line-through")}>{shortTime(s.start_time)}–{shortTime(s.end_time)}</div>
-        <div className="text-slate-800">{m ? <><Badge tone="green">{MODULE_TYPE_LABELS[m.module_type].short}</Badge> {m.code ?? m.title}</> : "General"}</div>
+        <div className="text-slate-800">{m ? <><Badge tone="green">{moduleLabel(m).short}</Badge> {m.code ?? m.title}</> : "General"}</div>
         {view !== "class" && <div className="text-slate-600">{groupMap.get(s.group_id)?.name}</div>}
         {view !== "facilitator" && <div className="text-slate-600">{facMap.get(s.facilitator_id ?? "")?.full_name ?? (s.facilitator_id ? "Facilitator" : "No facilitator")}</div>}
         {view !== "venue" && s.venue && <div className="text-slate-500">{s.venue}</div>}

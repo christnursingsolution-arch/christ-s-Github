@@ -7,7 +7,7 @@ import { lookup, useModules } from "@/hooks/useReferenceData";
 import { useTeachingGroups } from "@/hooks/useTeachingGroups";
 import { supabase } from "@/lib/supabase";
 import type { Assessment, AssessmentType } from "@/lib/types";
-import { ASSESSMENT_TYPE_LABELS, formatDate, friendlyError, MODULE_TYPE_LABELS } from "@/lib/utils";
+import { ASSESSMENT_TYPE_LABELS, formatDate, friendlyError, moduleLabel } from "@/lib/utils";
 
 type Row = Assessment & { assessment_results: { status: string; outcome: string | null; percent: number | null }[] };
 
@@ -73,7 +73,7 @@ export default function AssessmentList() {
                         <div className="text-xs text-slate-500">{formatDate(a.assessment_date)} · {ASSESSMENT_TYPE_LABELS[a.assessment_type].split(" (")[0]}{a.attempt > 1 ? ` · re-assessment ${a.attempt}` : ""}</div>
                       </td>
                       <td className="px-4 py-3 text-slate-700">{groupMap.get(a.group_id)?.name ?? "—"}</td>
-                      <td className="hidden px-4 py-3 text-slate-700 md:table-cell">{m ? <><Badge tone="green">{MODULE_TYPE_LABELS[m.module_type].short}</Badge> <span className="ml-1 whitespace-nowrap">{m.code ?? m.title}</span></> : <span className="text-slate-400">General</span>}</td>
+                      <td className="hidden px-4 py-3 text-slate-700 md:table-cell">{m ? <><Badge tone="green">{moduleLabel(m).short}</Badge> <span className="ml-1 whitespace-nowrap">{m.code ?? m.title}</span></> : <span className="text-slate-400">General</span>}</td>
                       <td className="px-4 py-3">
                         {!a.assessment_results.length ? <span className="text-slate-400">Not marked yet</span> : (
                           <div className="flex flex-wrap gap-1">

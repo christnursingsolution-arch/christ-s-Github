@@ -8,7 +8,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { lookup, useFacilitators, useGroups, useInstitutionSettings, useModules } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
 import type { Placement } from "@/lib/types";
-import { formatDate, friendlyError, fullName, MODULE_TYPE_LABELS } from "@/lib/utils";
+import { formatDate, friendlyError, fullName, moduleLabel } from "@/lib/utils";
 import { PlacementForm, useStudentsLite } from "./Practical";
 import { HoursBar, LogbookPanel, PLACEMENT_STATUS, PLACEMENT_TYPE_LABELS, practicalError, usePlacementProgress, useWorkplaces, WORKPLACE_KINDS } from "./practicalShared";
 
@@ -90,7 +90,7 @@ export default function PlacementDetail() {
         {editing && <PlacementForm placement={p} onDone={() => { setEditing(false); queryClient.invalidateQueries({ queryKey: ["placement", id] }); }} />}
         <dl className="grid gap-5 p-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
           {row("Workplace", w && <>{w.name}<div className="text-xs text-slate-500">{WORKPLACE_KINDS[w.kind] ?? w.kind}{w.town ? ` · ${w.town}` : ""}</div>{w.address && <div className="text-xs text-slate-500">{w.address}</div>}</>)}
-          {row("Module", m ? `${MODULE_TYPE_LABELS[m.module_type].short} · ${m.code ? `${m.code} ` : ""}${m.title}` : PLACEMENT_TYPE_LABELS[p.placement_type])}
+          {row("Module", m ? `${moduleLabel(m).short} · ${m.code ? `${m.code} ` : ""}${m.title}` : PLACEMENT_TYPE_LABELS[p.placement_type])}
           {row("Dates", `${formatDate(p.start_date)}${p.end_date ? ` – ${formatDate(p.end_date)}` : ""}`)}
           {row("Hours", <HoursBar progress={progress.data?.get(p.id)} required={p.required_hours} />)}
           {row("Workplace supervisor / mentor", p.supervisor_name && <>{p.supervisor_name}{p.supervisor_position && <span className="text-slate-500"> ({p.supervisor_position})</span>}<div className="text-xs text-slate-500">{[p.supervisor_phone, p.supervisor_email].filter(Boolean).join(" · ")}</div></>)}

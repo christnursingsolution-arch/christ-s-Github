@@ -116,6 +116,21 @@ export const MODULE_TYPE_LABELS: Record<import("./types").ModuleType, { short: s
   work_experience: { short: "WM", long: "Work experience modules" },
 };
 
+/** CPD skills programmes have Theory and Practical parts (stored as knowledge / practical units). */
+export const CPD_TYPE_LABELS: Record<import("./types").ModuleType, { short: string; long: string }> = {
+  knowledge: { short: "Theory", long: "Theory" },
+  practical: { short: "Practical", long: "Practical" },
+  work_experience: { short: "Work", long: "Workplace" },
+};
+
+/** Courses that are CPD skills programmes (filled in whenever the course list is loaded). */
+export const CPD_COURSES = new Set<string>();
+
+/** "KM" / "PM" / "WM" for QCTO modules, "Theory" / "Practical" for CPD programme units. */
+export function moduleLabel(m: { module_type: import("./types").ModuleType; qualification_id?: string | null }) {
+  return (m.qualification_id && CPD_COURSES.has(m.qualification_id) ? CPD_TYPE_LABELS : MODULE_TYPE_LABELS)[m.module_type];
+}
+
 export const ATTENDANCE_LABELS: Record<import("./types").AttendanceStatus, string> = {
   present: "Present", late: "Late", absent: "Absent", excused: "Excused",
 };

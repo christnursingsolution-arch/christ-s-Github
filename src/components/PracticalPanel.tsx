@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { Badge, Button, Card, CardHeader, EmptyState, Spinner } from "@/components/ui";
 import { lookup, useModules } from "@/hooks/useReferenceData";
-import { formatDate, MODULE_TYPE_LABELS } from "@/lib/utils";
+import { formatDate, moduleLabel } from "@/lib/utils";
 import { PlacementForm } from "@/pages/practical/Practical";
 import { HoursBar, LogbookPanel, PLACEMENT_STATUS, PLACEMENT_TYPE_LABELS, usePlacementProgress, usePlacements, useWorkplaces } from "@/pages/practical/practicalShared";
 
@@ -45,7 +45,7 @@ export function PracticalPanel({ studentId, staff, isAdmin = false }: { studentI
                 <div>
                   <div className="font-semibold text-brand-900">{w?.name ?? "Workplace"}</div>
                   <div className="text-xs text-slate-500">
-                    {m ? `${MODULE_TYPE_LABELS[m.module_type].short} · ${m.code ?? m.title}` : PLACEMENT_TYPE_LABELS[p.placement_type]} · {formatDate(p.start_date)}{p.end_date ? ` – ${formatDate(p.end_date)}` : ""}
+                    {m ? `${moduleLabel(m).short} · ${m.code ?? m.title}` : PLACEMENT_TYPE_LABELS[p.placement_type]} · {formatDate(p.start_date)}{p.end_date ? ` – ${formatDate(p.end_date)}` : ""}
                   </div>
                   {p.supervisor_name && <div className="text-xs text-slate-500">Supervisor: {p.supervisor_name}{p.supervisor_phone ? ` · ${p.supervisor_phone}` : ""}</div>}
                   {!staff && w?.address && <div className="text-xs text-slate-500">{w.address}{w.town ? `, ${w.town}` : ""}</div>}

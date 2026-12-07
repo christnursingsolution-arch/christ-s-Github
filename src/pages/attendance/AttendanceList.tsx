@@ -8,7 +8,7 @@ import { lookup, useFacilitators, useInstitutionSettings, useModules, useQualifi
 import { useTeachingGroups } from "@/hooks/useTeachingGroups";
 import { supabase } from "@/lib/supabase";
 import type { ClassSession, LearnerHours, Student } from "@/lib/types";
-import { cn, formatDate, formatHours, friendlyError, fullName, MODULE_TYPE_LABELS, shortTime } from "@/lib/utils";
+import { cn, formatDate, formatHours, friendlyError, fullName, shortTime, moduleLabel } from "@/lib/utils";
 
 function Registers({ groupId }: { groupId: string }) {
   const groups = useTeachingGroups();
@@ -61,7 +61,7 @@ function Registers({ groupId }: { groupId: string }) {
                       <div className="text-xs text-slate-500">{shortTime(s.start_time)}–{shortTime(s.end_time)}</div>
                     </td>
                     <td className="px-4 py-3 text-slate-700">{groupMap.get(s.group_id)?.name ?? "—"}</td>
-                    <td className="px-4 py-3 text-slate-700">{m ? <><Badge tone="green">{MODULE_TYPE_LABELS[m.module_type].short}</Badge> <span className="ml-1">{m.code ?? m.title}</span></> : <span className="text-slate-400">General</span>}</td>
+                    <td className="px-4 py-3 text-slate-700">{m ? <><Badge tone="green">{moduleLabel(m).short}</Badge> <span className="ml-1">{m.code ?? m.title}</span></> : <span className="text-slate-400">General</span>}</td>
                     <td className="hidden px-4 py-3 text-slate-600 md:table-cell">{facMap.get(s.facilitator_id ?? "")?.full_name ?? "—"}</td>
                     <td className="px-4 py-3"><Badge tone={s.attendance.length && attended === s.attendance.length ? "green" : "gold"}>{attended}/{s.attendance.length} present</Badge></td>
                   </tr>
@@ -105,13 +105,13 @@ function HoursReport({ groupId }: { groupId: string }) {
 
   return (
     <Card>
-      <CardHeader title={`Hours report · ${group?.name ?? ""}`} description={qual ? `${qual.title}${qual.notional_hours ? ` · ${qual.notional_hours} ${cpd ? "training" : "notional"} hours` : ""}` : undefined} />
+      <CardHeader title={`Hours report · ${group?.name ?? ""}`} description={qual ? `${qual.title}${cpd ? " · CPD skills programme (theory and practical)" : qual.notional_hours ? ` · ${qual.notional_hours} notional hours` : ""}` : undefined} />
       {report.isLoading ? <Spinner /> : !report.data?.length ? <EmptyState title="No learners in this group" /> : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-brand-50 text-xs uppercase tracking-wide text-brand-800">
               <tr><th className="px-4 py-3">Learner</th>{!cpd && <><th className="px-4 py-3">KM h</th><th className="px-4 py-3">PM h</th><th className="px-4 py-3">WM h</th></>}
-                <th className="px-4 py-3">{cpd ? "Training hours" : "Total h"}</th><th className="px-4 py-3">Attendance</th></tr>
+                <th className="px-4 py-3">{cpd ? "Sessions attended" : "Total h"}</th><th className="px-4 py-3">Attendance</th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {report.data.map(({ student: s, hours: h }) => {
@@ -124,7 +124,7 @@ function HoursReport({ groupId }: { groupId: string }) {
                       <td className="px-4 py-3">{cell(Number(h?.practical_hours ?? 0), qual?.practical_hours)}</td>
                       <td className="px-4 py-3">{cell(Number(h?.work_experience_hours ?? 0), qual?.work_experience_hours)}</td>
                     </>}
-                    <td className="px-4 py-3 font-semibold text-brand-900">{cell(Number(h?.total_hours ?? 0), qual?.notional_hours)}</td>
+                    <td className="px-4 py-3 font-semibold text-brand-900">{cpd ? `${h?.sessions_attended ?? 0} of ${h?.sessions_recorded ?? 0}` : cell(Number(h?.total_hours ?? 0), qual?.notional_hours)}</td>
                     <td className="px-4 py-3">{pct === null ? <span className="text-slate-400">—</span> : <Badge tone={pct >= min ? "green" : "red"}>{pct}%</Badge>}</td>
                   </tr>
                 );

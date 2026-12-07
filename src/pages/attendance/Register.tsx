@@ -8,7 +8,7 @@ import { useFacilitators, useModules } from "@/hooks/useReferenceData";
 import { useTeachingGroups } from "@/hooks/useTeachingGroups";
 import { supabase } from "@/lib/supabase";
 import type { AttendanceRecord, AttendanceStatus, ClassSession, ModuleTopic, Student } from "@/lib/types";
-import { ATTENDANCE_LABELS, cn, formatHours, friendlyError, fullName, MODULE_TYPE_LABELS, shortTime } from "@/lib/utils";
+import { ATTENDANCE_LABELS, cn, formatHours, friendlyError, fullName, shortTime, moduleLabel } from "@/lib/utils";
 
 interface Mark { status: AttendanceStatus; arrival: string; departure: string; notes: string }
 const STATUSES: AttendanceStatus[] = ["present", "late", "absent", "excused"];
@@ -220,7 +220,7 @@ export default function Register() {
             <Field label="Module">
               <Select value={form.module_id} onChange={(e) => { setForm((f) => ({ ...f, module_id: e.target.value })); setTopicIds([]); }} disabled={!form.group_id}>
                 <option value="">{isAdmin ? "General / not module-specific" : "Select a module…"}</option>
-                {moduleOptions.map((m) => <option key={m.id} value={m.id}>{MODULE_TYPE_LABELS[m.module_type].short} · {m.code ? `${m.code} ` : ""}{m.title}</option>)}
+                {moduleOptions.map((m) => <option key={m.id} value={m.id}>{moduleLabel(m).short} · {m.code ? `${m.code} ` : ""}{m.title}</option>)}
               </Select>
             </Field>
             <Field label="Date" required><Input type="date" value={form.session_date} onChange={set("session_date")} required /></Field>

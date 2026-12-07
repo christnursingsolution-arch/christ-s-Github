@@ -5,7 +5,7 @@ import { Alert, Badge, Card, CardHeader, EmptyState, Spinner } from "@/component
 import { lookup, useModules } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
 import type { Assessment, AssessmentResult } from "@/lib/types";
-import { ASSESSMENT_TYPE_LABELS, formatDate, friendlyError, MODULE_TYPE_LABELS, OUTCOME_LABELS } from "@/lib/utils";
+import { ASSESSMENT_TYPE_LABELS, formatDate, friendlyError, OUTCOME_LABELS, moduleLabel } from "@/lib/utils";
 
 type Row = AssessmentResult & { assessments: Assessment | null };
 
@@ -47,7 +47,7 @@ export function AssessmentsPanel({ studentId, staff }: { studentId: string; staf
           return (
             <div key={moduleId || "general"}>
               <div className="border-y border-slate-100 bg-brand-50 px-5 py-2 text-xs font-semibold uppercase tracking-wide text-brand-800">
-                {m ? `${MODULE_TYPE_LABELS[m.module_type].short} · ${m.code ? `${m.code} ` : ""}${m.title}` : "General"}
+                {m ? `${moduleLabel(m).short} · ${m.code ? `${m.code} ` : ""}${m.title}` : "General"}
               </div>
               <ul className="divide-y divide-slate-100">
                 {list.map((r) => {

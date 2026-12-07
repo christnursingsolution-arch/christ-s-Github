@@ -7,7 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { lookup, useGroups, useInstitutionSettings, useModules } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
 import type { EmploymentType, Profile, StaffMember } from "@/lib/types";
-import { formatDate, friendlyError, MODULE_TYPE_LABELS } from "@/lib/utils";
+import { formatDate, friendlyError, moduleLabel } from "@/lib/utils";
 import { ComplianceStatusBadge, openComplianceFile, uploadComplianceFile } from "@/pages/qcto/Compliance";
 import { StaffPayPanel, WorkRegisterCard } from "./StaffPayPanel";
 import { PortalAccessCard } from "@/pages/staffportal/PortalAccessCard";
@@ -300,7 +300,7 @@ function TeachingLoad({ userId }: { userId: string }) {
                 {ownGroups.map((g) => <li key={g.id}><Badge tone="green">Class facilitator</Badge> <span className="ml-1">{g.name}</span></li>)}
                 {load.data?.alloc.map((a) => {
                   const m = moduleMap.get(a.module_id);
-                  return <li key={a.group_id + a.module_id}>{groupMap.get(a.group_id)?.name ?? "Class"} · {m ? `${MODULE_TYPE_LABELS[m.module_type].short} ${m.code ?? m.title}` : "Module"}</li>;
+                  return <li key={a.group_id + a.module_id}>{groupMap.get(a.group_id)?.name ?? "Class"} · {m ? `${moduleLabel(m).short} ${m.code ?? m.title}` : "Module"}</li>;
                 })}
               </ul>
             )}

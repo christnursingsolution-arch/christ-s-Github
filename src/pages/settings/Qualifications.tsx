@@ -19,8 +19,8 @@ const PARTS = [
   { key: "wm", hours: "work_experience_hours", label: "Work experience modules (WM)" },
 ] as const;
 export const HOURS_PER_CREDIT = 10;
-type Values = Record<(typeof TEXT)[number] | (typeof NUM)[number] | (typeof PARTS)[number]["key"] | "training_hours" | "accreditation_number", string> & { course_type: "qcto" | "cpd" };
-const EMPTY = { ...Object.fromEntries([...TEXT, ...NUM, ...PARTS.map((p) => p.key), "training_hours", "accreditation_number"].map((k) => [k, ""])), course_type: "qcto" } as Values;
+type Values = Record<(typeof TEXT)[number] | (typeof NUM)[number] | (typeof PARTS)[number]["key"] | "accreditation_number", string> & { course_type: "qcto" | "cpd" };
+const EMPTY = { ...Object.fromEntries([...TEXT, ...NUM, ...PARTS.map((p) => p.key), "accreditation_number"].map((k) => [k, ""])), course_type: "qcto" } as Values;
 const toCredits = (hours: number | null | undefined) => (hours == null ? "" : String(Math.round((hours / HOURS_PER_CREDIT) * 10) / 10));
 
 export default function Qualifications() {
@@ -50,7 +50,6 @@ export default function Qualifications() {
       ...(Object.fromEntries([...TEXT, ...NUM].map((k) => [k, q[k]?.toString() ?? ""])) as Values),
       ...Object.fromEntries(PARTS.map((p) => [p.key, toCredits(q[p.hours])])),
       course_type: q.course_type === "cpd" ? "cpd" : "qcto",
-      training_hours: q.notional_hours?.toString() ?? "",
       accreditation_number: accNo(q.id),
     });
   }
@@ -77,7 +76,7 @@ export default function Qualifications() {
     if (cpd) {
       // CPD skills programme: no SAQA/QCTO codes, credits or KM/PM/WM – just the total training hours.
       QCTO_ONLY.forEach((k) => (payload[k] = null));
-      payload.notional_hours = values.training_hours === "" ? null : Math.round(Number(values.training_hours));
+      payload.notional_hours = null;   // CPD programmes have no hours (theory and practical only)
     }
     if (cpdReady) payload.course_type = values.course_type;
     else ["cpd_accredited_by", "duration_text", "cpd_points"].forEach((k) => delete payload[k]);
@@ -150,8 +149,7 @@ export default function Qualifications() {
                 <Field label="CPD accredited by" hint="The body that accredited the programme."><Input value={values.cpd_accredited_by} onChange={set("cpd_accredited_by")} /></Field>
                 <Field label="CPD points (optional)"><Input type="number" min={0} step="0.5" value={values.cpd_points} onChange={set("cpd_points")} /></Field>
                 <Field label="Duration" hint="e.g. 12 months, or 6 weeks."><Input value={values.duration_text} onChange={set("duration_text")} /></Field>
-                <Field label="Total training hours" hint="Attendance registers count towards these hours."><Input type="number" min={0} value={values.training_hours} onChange={set("training_hours")} /></Field>
-                <p className="self-end pb-2 text-xs text-slate-500 sm:col-span-2 lg:col-span-1">Skills-based CPD programme: no SAQA/QCTO codes, credits or KM/PM/WM modules.</p>
+                <p className="self-end pb-2 text-xs text-slate-500 sm:col-span-1 lg:col-span-2">Skills-based CPD programme: <strong>theory and practical</strong> only – no SAQA/QCTO codes, credits, hours or KM/PM/WM modules. Add the theory and practical parts under Academic Management.</p>
               </>
             ) : (
               <>
@@ -204,7 +202,7 @@ export default function Qualifications() {
                     {Number(q.monthly_fee) > 0 && <Badge tone="gold">Monthly {formatRand(q.monthly_fee)}{q.monthly_payments ? ` × ${q.monthly_payments}` : ""}</Badge>}
                     {feeTotals(q).map((t) => <Badge key={t.label} tone="slate">{t.label}: {formatRand(t.excl)} excl. / {formatRand(t.incl)} incl. registration</Badge>)}
                     {q.entry_requirement && <Badge tone="blue">Entry: {q.entry_requirement}</Badge>}
-                    {q.course_type === "cpd" ? <Badge tone="blue">CPD skills programme{q.cpd_accredited_by ? ` · ${q.cpd_accredited_by}` : ""}</Badge> : null}
+                    {q.course_type === "cpd" ? <Badge tone="blue">CPD skills programme · theory &amp; practical{q.cpd_accredited_by ? ` · ${q.cpd_accredited_by}` : ""}</Badge> : null}
                     {accNo(q.id) && <Badge tone="green">Accreditation {accNo(q.id)}</Badge>}
                     {q.cpd_points != null && <Badge>{q.cpd_points} CPD points</Badge>}
                     {q.duration_text && <Badge>{q.duration_text}</Badge>}
@@ -212,7 +210,7 @@ export default function Qualifications() {
                     {q.saqa_id && <Badge>SAQA {q.saqa_id}</Badge>}
                     {q.nqf_level && <Badge>NQF {q.nqf_level}</Badge>}
                     {q.credits != null && <Badge>{q.credits} credits{q.knowledge_hours != null || q.practical_hours != null || q.work_experience_hours != null ? ` (KM ${toCredits(q.knowledge_hours) || 0} · PM ${toCredits(q.practical_hours) || 0} · WM ${toCredits(q.work_experience_hours) || 0})` : ""}</Badge>}
-                    {q.notional_hours != null && <Badge tone="gold">{q.notional_hours.toLocaleString()} {q.course_type === "cpd" ? "training" : "notional"} hours</Badge>}
+                    {q.notional_hours != null && <Badge tone="gold">{q.notional_hours.toLocaleString()} notional hours</Badge>}
                     {q.course_type !== "cpd" && !q.qcto_code && !q.saqa_id && <span className="text-slate-400">SAQA ID and QCTO code not captured yet</span>}
                   </div>
                 </div>

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import type { LearnerGroup, Profile, Qualification } from "@/lib/types";
+import { CPD_COURSES } from "@/lib/utils";
 
 export function useQualifications() {
   return useQuery({
@@ -8,6 +9,8 @@ export function useQualifications() {
     queryFn: async () => {
       const { data, error } = await supabase.from("qualifications").select("*").order("title");
       if (error) throw error;
+      CPD_COURSES.clear();
+      (data as Qualification[]).forEach((q) => { if (q.course_type === "cpd") CPD_COURSES.add(q.id); });
       return data as Qualification[];
     },
   });

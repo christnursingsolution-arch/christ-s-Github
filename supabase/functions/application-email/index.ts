@@ -1092,9 +1092,9 @@ Deno.serve(async (req) => {
           ${owing > 0 ? `<p>To complete your registration, please also pay the outstanding registration fee:</p>${bankDetails}` : ""}
           ${qual ? detailsTable([["Course information", [
             ["Course", qual.title],
-            ["Type", qual.course_type === "cpd" ? `CPD-accredited skills programme${qual.cpd_accredited_by ? ` (${qual.cpd_accredited_by})` : ""}` : null],
+            ["Type", qual.course_type === "cpd" ? `CPD-accredited skills programme – theory and practical${qual.cpd_accredited_by ? ` (${qual.cpd_accredited_by})` : ""}` : null],
             ["CPD points", qual.cpd_points], ["NQF level", qual.nqf_level], ["Credits", qual.credits],
-            ["Duration", [qual.duration_text, qual.notional_hours ? `${qual.notional_hours} ${qual.course_type === "cpd" ? "training" : "notional"} hours` : null].filter(Boolean).join(" · ") || null],
+            ["Duration", [qual.duration_text, qual.course_type !== "cpd" && qual.notional_hours ? `${qual.notional_hours} notional hours` : null].filter(Boolean).join(" · ") || null],
             ["Full tuition fee", Number(qual.course_fee) > 0 ? rand(qual.course_fee) : null],
             ["Monthly fee option", Number(qual.monthly_fee) > 0 ? `${rand(qual.monthly_fee)} per month${qual.monthly_payments ? ` for ${qual.monthly_payments} months` : ""}` : null],
           ]]]) : ""}

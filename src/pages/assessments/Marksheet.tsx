@@ -9,7 +9,7 @@ import { lookup, useFacilitators, useInstitutionSettings, useModules } from "@/h
 import { useTeachingGroups } from "@/hooks/useTeachingGroups";
 import { supabase } from "@/lib/supabase";
 import type { Assessment, AssessmentMarkStatus, AssessmentResult, AssessmentType, Student } from "@/lib/types";
-import { ASSESSMENT_TYPE_LABELS, ATTEMPT_LABELS, cn, formatDate, friendlyError, fullName, MODULE_TYPE_LABELS, OUTCOME_LABELS } from "@/lib/utils";
+import { ASSESSMENT_TYPE_LABELS, ATTEMPT_LABELS, cn, formatDate, friendlyError, fullName, OUTCOME_LABELS, moduleLabel } from "@/lib/utils";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -72,7 +72,7 @@ function DetailsForm({ current, onSaved, onCancel }: { current: Assessment | nul
       <Field label="Module">
         <Select value={form.module_id} onChange={set("module_id")} disabled={!form.group_id}>
           <option value="">General / not module-specific</option>
-          {moduleOptions.map((m) => <option key={m.id} value={m.id}>{MODULE_TYPE_LABELS[m.module_type].short} · {m.code ? `${m.code} ` : ""}{m.title}</option>)}
+          {moduleOptions.map((m) => <option key={m.id} value={m.id}>{moduleLabel(m).short} · {m.code ? `${m.code} ` : ""}{m.title}</option>)}
         </Select>
       </Field>
       <Field label="Assessment name" required className="sm:col-span-2"><Input value={form.title} onChange={set("title")} required placeholder="e.g. KM1 Test 1 – Infection control" /></Field>
@@ -290,7 +290,7 @@ export default function Marksheet() {
           <DetailsForm current={a} onSaved={() => { setEditing(false); refresh(); }} onCancel={() => setEditing(false)} />
         ) : (
           <div className="grid gap-4 p-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
-            <Detail label="Module">{module ? `${MODULE_TYPE_LABELS[module.module_type].short} · ${module.code ? `${module.code} ` : ""}${module.title}` : "General"}</Detail>
+            <Detail label="Module">{module ? `${moduleLabel(module).short} · ${module.code ? `${module.code} ` : ""}${module.title}` : "General"}</Detail>
             <Detail label="Total marks · pass mark">{Number(a.total_marks)} marks · {Number(a.pass_mark_percent)}%</Detail>
             <Detail label="Attempt">{ATTEMPT_LABELS[a.attempt]}{parent && <> of <Link to={`/assessments/${parent.id}`} className="text-brand-700 underline">{parent.title}</Link></>}</Detail>
             <Detail label="Facilitator">{facMap.get(a.facilitator_id ?? "")?.full_name ?? "—"}</Detail>

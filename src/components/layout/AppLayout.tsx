@@ -3,12 +3,14 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { ChevronsLeft, ChevronsRight, LogOut, Menu, X } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { NAV_ITEMS } from "@/lib/navigation";
+import { useQualifications } from "@/hooks/useReferenceData";
 import { useNavBadges } from "@/hooks/useNavBadges";
 import { cn, ROLE_LABELS } from "@/lib/utils";
 import { Logo } from "./Logo";
 
 export function AppLayout() {
   const { profile, primaryRole, hasRole, signOut, session } = useAuth();
+  useQualifications(); // so CPD units are labelled Theory / Practical everywhere
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
