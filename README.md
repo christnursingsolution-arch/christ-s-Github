@@ -78,7 +78,7 @@ All invoices are listed under Financial Management → Invoices; learners see th
 - Not successful: a reason is required and is included in the email and on the status page.
 - Applicants upload signed copies on their status page; due N business days (default 5) before classes start.
 - Daily reminders: deploy `supabase/cron/daily_reminders.sql` (pg_cron) with the `REMINDER_SECRET` secret.
-- Optional SMS through Brevo: set the `SMS_SENDER` secret (needs Brevo SMS credits).
+- Optional SMS through Brevo: set the `SMS_SENDER` secret (needs Brevo SMS credits). See **Communication (SMS)** below.
 - Settings → Classes & intakes (joining details) and Settings → New students (documents, uniform, deadline).
 
 ## Payment reminders ✅ (migration 012)
@@ -172,3 +172,14 @@ All invoices are listed under Financial Management → Invoices; learners see th
    from **Project Settings → API**. Never use the `service_role` key here.
 3. **Run locally:** `npm install` then `npm run dev`.
 4. **First login:** create an account on the sign-in page. The first account becomes Super Administrator.
+
+## Communication (SMS) ✅ (migration 029)
+- **Communication** in the menu (admins). SMS go through Brevo, the same account as the emails.
+- **Send an SMS**: to a class, all active learners, applicants (new / under review / approved), all active staff,
+  or learners chosen one by one. Untick anyone who should not get it. `{name}` puts in each person's first name.
+  The institution name is put at the start of every SMS; the page shows how many SMS credits it will use.
+- **Sent SMS**: every SMS sent from the page and who got it (or why not), plus the automatic SMS.
+- **Automatic SMS**: switch application updates, document reminders and payment reminders by SMS on or off,
+  and add a line at the end of your SMS (e.g. a WhatsApp number).
+- Switch SMS on: buy SMS credits in Brevo, add the `SMS_SENDER` secret (max 11 letters, e.g. `CNSAcademy`)
+  and redeploy the `Application-email` function. The page shows the credits left.

@@ -23,6 +23,12 @@
 //   SITE_URL          optional, your CNS-IMS address, e.g. https://cns-ims.vercel.app (used for the logo)
 //   REMINDER_SECRET   optional, any long random text; the daily reminder job sends it
 //   SMS_SENDER        optional, turns on SMS via Brevo (needs SMS credits), e.g. CNSAcademy (max 11 letters)
+//
+// SMS: { "run": "sms-status" } says whether SMS is on and how many Brevo SMS credits are left;
+// { "run": "sms-send", "message": "...", "audience": "...", "student_ids": [...],
+//   "application_ids": [...], "staff_ids": [...] } sends an SMS to those people (administrators only).
+// The automatic SMS (application updates, document and payment reminders) can each be switched
+// off under Communication -> SMS -> Automatic SMS.
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase automatically.
 //
 // Administrators can send the current email again with { "application_id": "...", "force": true }.
@@ -140,19 +146,40 @@ async function sendEmail(apiKey: string, from: { email: string; name: string }, 
   return { ok: res.ok, error: res.ok ? null : (await res.text()).slice(0, 500) };
 }
 
-// Optional SMS (Brevo transactional SMS). Only used when SMS_SENDER is set.
+/** Sends one SMS through Brevo. */
+async function brevoSms(apiKey: string, sender: string, to: string, text: string) {
+  try {
+    const res = await fetch("https://api.brevo.com/v3/transactionalSMS/sms", {
+      method: "POST",
+      headers: { "api-key": apiKey, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ sender: sender.slice(0, 11), recipient: to, content: text.slice(0, 640), type: "transactional" }),
+    });
+    return { ok: res.ok, error: res.ok ? null : smsError(res.status, await res.text()) };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message.slice(0, 300) };
+  }
+}
+
+/** Brevo's answer, in plain words where we know what it means. */
+function smsError(status: number, body: string) {
+  if (status === 402 || /credit/i.test(body)) return "Not enough SMS credits in Brevo – buy SMS credits in Brevo.";
+  if (status === 401) return "Brevo did not accept the API key.";
+  return `${status} ${body}`.slice(0, 500);
+}
+
+// Optional automatic SMS. Only used when SMS_SENDER is set and the matching switch is on
+// (Communication -> SMS -> Automatic SMS).
 async function sendSms(db: Db, apiKey: string, app: Record<string, any>, type: string, text: string) {
   const sender = Deno.env.get("SMS_SENDER");
-  const to = smsNumber(app.phone);
+  const to = smsNumber(app.phone) ?? smsNumber(app.alternative_phone);
   if (!sender || !to) return;
-  const res = await fetch("https://api.brevo.com/v3/transactionalSMS/sms", {
-    method: "POST",
-    headers: { "api-key": apiKey, "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ sender: sender.slice(0, 11), recipient: to, content: text.slice(0, 600), type: "transactional" }),
-  });
+  const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
+  const flag = type === "payment-reminder" ? "sms_payment_reminders" : type === "reminder" ? "sms_document_reminders" : "sms_application_updates";
+  if ((settings as Record<string, unknown> | null)?.[flag] === false) return;
+  const r = await brevoSms(apiKey, sender, to, text);
   await db.from("email_log").insert({
     application_id: app.id, student_id: app.student_id, email_type: `sms:${type}`, to_email: to,
-    subject: text.slice(0, 120), success: res.ok, error: res.ok ? null : (await res.text()).slice(0, 500),
+    subject: text.slice(0, 120), success: r.ok, error: r.error,
   });
 }
 
@@ -573,8 +600,10 @@ Deno.serve(async (req) => {
     if (run === "payfast-start") return await startPayfast(req, input as Record<string, unknown>);
 
     const apiKey = Deno.env.get("BREVO_API_KEY");
-    const fromEmail = Deno.env.get("EMAIL_FROM");
-    if (!apiKey || !fromEmail) return json({ skipped: "Email is not configured yet (BREVO_API_KEY / EMAIL_FROM)." });
+    const fromEmail = Deno.env.get("EMAIL_FROM") ?? "";
+    const smsRun = run === "sms-status" || run === "sms-send";
+    if (!apiKey && run === "sms-status") return json({ configured: false, missing: "BREVO_API_KEY" });
+    if (!apiKey || (!fromEmail && !smsRun)) return json({ skipped: "Email is not configured yet (BREVO_API_KEY / EMAIL_FROM)." });
 
     const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
       auth: { persistSession: false },
@@ -597,6 +626,97 @@ Deno.serve(async (req) => {
       try { return new URL(raw.includes("://") ? raw : `https://${raw}`).origin; } catch { return ""; }
     })();
     const logoUrl = siteUrl ? `${siteUrl}/logo.png` : null;
+
+    // ------------------------------------------------------------------
+    // SMS: is it switched on, and how many credits are left (administrators)
+    // ------------------------------------------------------------------
+    if (run === "sms-status") {
+      if (!(await callerIsAdmin())) return json({ error: "Only administrators can see SMS settings." }, 403);
+      const sender = (Deno.env.get("SMS_SENDER") ?? "").trim().slice(0, 11);
+      let credits: number | null = null;
+      try {
+        const res = await fetch("https://api.brevo.com/v3/account", { headers: { "api-key": apiKey, Accept: "application/json" } });
+        if (res.ok) {
+          const acc = await res.json() as { plan?: { type?: string; credits?: number }[] };
+          const sms = (acc.plan ?? []).find((p) => p.type === "sms");
+          credits = sms ? Number(sms.credits ?? 0) : 0;
+        }
+      } catch { /* credits unknown */ }
+      return json({ configured: !!sender, sender: sender || null, missing: sender ? null : "SMS_SENDER", credits });
+    }
+
+    // ------------------------------------------------------------------
+    // SMS written by the office to learners, applicants and / or staff (administrators)
+    // ------------------------------------------------------------------
+    if (run === "sms-send") {
+      if (!(await callerIsAdmin())) return json({ error: "Only administrators can send SMS." }, 403);
+      const sender = (Deno.env.get("SMS_SENDER") ?? "").trim();
+      if (!sender) return json({ error: "SMS is not switched on yet: add the SMS_SENDER secret in Supabase (see Communication -> SMS)." }, 400);
+      const t = input as { message?: unknown; audience?: unknown; student_ids?: unknown; application_ids?: unknown; staff_ids?: unknown };
+      const message = typeof t.message === "string" ? t.message.trim() : "";
+      if (!message || message.length > 480) return json({ error: "Write a message of up to 480 characters." }, 400);
+      const ids = (v: unknown) => Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x)) : [];
+      const studentIds = [...new Set(ids(t.student_ids))];
+      const applicationIds = [...new Set(ids(t.application_ids))];
+      const staffIds = [...new Set(ids(t.staff_ids))];
+      const total = studentIds.length + applicationIds.length + staffIds.length;
+      if (!total) return json({ error: "Choose who should get the SMS." }, 400);
+      if (total > 500) return json({ error: "You can send to at most 500 people at a time." }, 400);
+      const audience = typeof t.audience === "string" && t.audience.trim() ? t.audience.trim().slice(0, 200) : "Chosen people";
+
+      const [{ data: settings }, { data: sts }, { data: apps }, { data: staff }] = await Promise.all([
+        db.from("institution_settings").select("*").maybeSingle(),
+        studentIds.length ? db.from("students").select("id, first_names, surname, phone, alternative_phone").in("id", studentIds) : Promise.resolve({ data: [] }),
+        applicationIds.length ? db.from("applications").select("id, first_names, surname, phone, alternative_phone").in("id", applicationIds) : Promise.resolve({ data: [] }),
+        staffIds.length ? db.from("staff_members").select("id, first_names, surname, phone").in("id", staffIds) : Promise.resolve({ data: [] }),
+      ]);
+      const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
+      const signature = String((settings as Record<string, unknown> | null)?.sms_signature ?? "").trim();
+      type Person = { kind: "student_id" | "application_id" | "staff_id"; id: string; first_names: string; surname: string; phone?: string | null; alternative_phone?: string | null };
+      const people: Person[] = [
+        ...((sts ?? []) as any[]).map((p) => ({ ...p, kind: "student_id" as const })),
+        ...((apps ?? []) as any[]).map((p) => ({ ...p, kind: "application_id" as const })),
+        ...((staff ?? []) as any[]).map((p) => ({ ...p, kind: "staff_id" as const })),
+      ];
+
+      const { data: batch, error: bErr } = await db.from("sms_batches").insert({
+        message, audience, recipient_count: people.length, created_by: await (async () => {
+          const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+          const { data: who } = await db.auth.getUser(token).catch(() => ({ data: { user: null } }));
+          return who?.user?.id ?? null;
+        })(),
+      }).select("id").single();
+      if (bErr) return json({ error: bErr.message.includes("sms_batches") ? "Run migration 029 in Supabase first (see the README)." : bErr.message }, 500);
+
+      const seen = new Set<string>();
+      const rows: Record<string, unknown>[] = [];
+      const jobs: { row: Record<string, unknown>; to: string; text: string }[] = [];
+      for (const p of people) {
+        const name = `${p.first_names ?? ""} ${p.surname ?? ""}`.trim() || "Unknown";
+        const to = smsNumber(p.phone) ?? smsNumber(p.alternative_phone);
+        const row: Record<string, unknown> = { batch_id: batch.id, [p.kind]: p.id, name, phone: to ?? (p.phone || null), success: false, error: null };
+        rows.push(row);
+        if (!to) { row.error = "No valid cellphone number"; continue; }
+        if (seen.has(to)) { row.error = "Same number as someone above – sent once"; continue; }
+        seen.add(to);
+        const first = String(p.first_names ?? "").trim().split(/\s+/)[0] || "";
+        const body = message.replace(/\{name\}/gi, first);
+        jobs.push({ row, to, text: `${institution}: ${body}${signature ? `\n${signature}` : ""}` });
+      }
+      // A few at a time, so a big class does not take too long.
+      for (let i = 0; i < jobs.length; i += 5) {
+        await Promise.all(jobs.slice(i, i + 5).map(async (j) => {
+          const r = await brevoSms(apiKey, sender, j.to, j.text);
+          j.row.success = r.ok;
+          j.row.error = r.error;
+        }));
+      }
+      for (let i = 0; i < rows.length; i += 200) await db.from("sms_recipients").insert(rows.slice(i, i + 200));
+      const sent = rows.filter((r) => r.success).length;
+      await db.from("sms_batches").update({ sent_count: sent, failed_count: rows.length - sent }).eq("id", batch.id);
+      const firstError = (rows.find((r) => !r.success && jobs.some((j) => j.row === r))?.error as string | undefined) ?? null;
+      return json({ sent_count: sent, failed_count: rows.length - sent, batch_id: batch.id, first_error: firstError });
+    }
 
     // ------------------------------------------------------------------
     // "You have a new message" email to staff (administrators only)

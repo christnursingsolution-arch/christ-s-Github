@@ -40,6 +40,7 @@ import StaffInbox from "@/pages/staffportal/StaffInbox";
 import { AwaitingAccess, SetupRequired } from "@/pages/StatusScreens";
 import { CoursePage, PostPage, PublicHome, VisitorHome } from "@/pages/website/PublicSite";
 import WebsiteAdmin from "@/pages/website/WebsiteAdmin";
+import Communication from "@/pages/communication/Communication";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } } });
 
@@ -114,6 +115,7 @@ export default function App() {
               <Route path="documents" element={<RequireRole roles={ADMIN}><DocumentsOverview /></RequireRole>} />
               <Route path="finance" element={<RequireRole roles={ADMIN}><Finance /></RequireRole>} />
               <Route path="website" element={<RequireRole roles={ADMIN}><WebsiteAdmin /></RequireRole>} />
+              <Route path="communication" element={<RequireRole roles={ADMIN}><Communication /></RequireRole>} />
               <Route path="settings" element={<RequireRole roles={ADMIN}><Settings /></RequireRole>} />
               {PLANNED.map((item) => (
                 <Route key={item.key} path={item.path.slice(1)} element={<RequireRole roles={item.roles}><ModulePlaceholder item={item} /></RequireRole>} />
