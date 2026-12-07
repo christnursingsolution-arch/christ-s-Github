@@ -262,7 +262,7 @@ Second-course learners appear on that class's register, marksheets, class cards 
 - **Send login details** (Users & roles, and the staff file → Staff portal card): emails the person their login details with a button to choose a new password. Use it when someone forgot their password. Administrators may send it too.
 - **Staff file without a login**: Management clicks **Create login and email it**, chooses the access and types the security code. The staff member gets an email with a "Choose my password" button.
 - **Forgot password?** on the sign-in page now sends the academy's own email (through the email function) with a link to `/set-password`, where the person chooses a new password.
-- **One-time setup in Supabase:** Authentication → URL Configuration → **Redirect URLs** → add `https://YOUR-SITE/set-password` (your CNS-IMS address). Without it the email links open the home page instead of the "Choose your password" page.
+- **Password links** go straight to `https://YOUR-SITE/set-password`. The one-time code is only used when the person clicks **Save password**, so links still work after email scanners (Gmail, Outlook) open them. This needs the Edge Function secret **`SITE_URL`** = your CNS-IMS address (e.g. `https://cns-ims.vercel.app`). Without `SITE_URL`, "Forgot password?" falls back to Supabase's own email, which needs Authentication → URL Configuration → Site URL set to your address and `https://YOUR-SITE/set-password` added under Redirect URLs.
 
 ## What Administrators cannot see ✅ (migration 038)
 

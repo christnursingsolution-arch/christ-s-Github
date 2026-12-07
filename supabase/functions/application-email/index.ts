@@ -965,13 +965,20 @@ Deno.serve(async (req) => {
       const isManagement = callerRoles.includes("super_admin");
       const isAdmin = isManagement || callerRoles.includes("admin");
 
-      // A one-time link that signs the person in and lets them choose a password.
+      // A one-time link straight to our own "Choose your password" page. The
+      // page checks the code only when the person saves their new password, so
+      // email scanners that open links cannot use it up, and no Supabase
+      // redirect settings are needed.
       async function passwordLink(email: string, type: "recovery" | "invite", fullName?: string, requestedAs = "staff") {
         const { data, error } = await db.auth.admin.generateLink(type === "invite"
           ? { type, email, options: { redirectTo: setPasswordUrl, data: { full_name: fullName ?? "", requested_as: requestedAs } } }
           : { type, email, options: { redirectTo: setPasswordUrl } });
         if (error) throw error;
-        return { link: data.properties?.action_link as string, userId: data.user?.id as string | undefined };
+        const hashed = data.properties?.hashed_token as string | undefined;
+        const link = setPasswordUrl && hashed
+          ? `${setPasswordUrl}?token_hash=${encodeURIComponent(hashed)}&type=${type}&email=${encodeURIComponent(email)}`
+          : (data.properties?.action_link as string);
+        return { link, userId: data.user?.id as string | undefined };
       }
 
       async function sendAccessEmail(opts: { to: string; name: string; roles: string[]; kind: "approved" | "details" | "invite" | "forgot"; link?: string; note?: string }) {
@@ -1010,6 +1017,7 @@ Deno.serve(async (req) => {
       }
 
       if (run === "forgot-password") {
+        if (!siteUrl) return json({ fallback: true });
         // Always the same answer, so nobody can find out which emails are registered.
         const email = String((input as { email?: unknown }).email ?? "").trim().toLowerCase();
         if (!validEmail(email)) return json({ ok: true });
