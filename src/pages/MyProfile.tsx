@@ -5,7 +5,7 @@ import { StudentStatusBadge } from "@/components/StatusBadges";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import type { Student } from "@/lib/types";
-import { formatDate, fullName, MODE_LABELS } from "@/lib/utils";
+import { formatDate, fullName, isBirthdayToday, MODE_LABELS } from "@/lib/utils";
 import { DocumentChecklist, useStudentFile } from "./students/StudentProfile";
 import { HoursProgress } from "@/components/HoursProgress";
 import { AssessmentsPanel } from "@/components/AssessmentsPanel";
@@ -42,6 +42,12 @@ export default function MyProfile() {
   return (
     <div>
       <PageHeader title={`Welcome, ${s.first_names}`} description="Your Christ Nursing Solution learner portal" />
+      {isBirthdayToday(s.date_of_birth, s.id_number) && (
+        <div className="mb-6 rounded-2xl bg-gradient-to-r from-gold-300 to-gold-400 px-6 py-4 text-brand-950 shadow-sm">
+          <div className="text-xl font-bold">🎂 Happy birthday, {s.first_names}!</div>
+          <div className="text-sm">Everyone at Christ Nursing Solution Academy wishes you a wonderful day.</div>
+        </div>
+      )}
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
         <Card>

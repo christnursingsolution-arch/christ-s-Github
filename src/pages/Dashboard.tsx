@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { BirthdaysCard } from "@/components/BirthdaysCard";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, CheckCircle2, FileWarning, Hourglass, Inbox, UserCheck, Users, type LucideIcon } from "lucide-react";
 import { Card, CardHeader, PageHeader, Spinner } from "@/components/ui";
@@ -114,6 +115,7 @@ export default function Dashboard() {
             </ul>
           )}
         </Card>
+        <BirthdaysCard />
 
         <Card>
           <CardHeader title="System roadmap" description="Modules being added to CNS-IMS" />

@@ -7,7 +7,7 @@ import type { InstitutionSettings } from "@/lib/types";
 import { friendlyError } from "@/lib/utils";
 
 const TEXT_FIELDS = ["institution_name", "contact_phone", "contact_email", "bank_name", "account_name", "account_number", "branch_code", "account_type", "payment_instructions", "physical_address", "accreditation_number", "company_registration_number", "uif_reference_number", "paye_reference_number"] as const;
-type Values = Record<(typeof TEXT_FIELDS)[number], string> & { require_fee_before_enrolment: boolean; minimum_attendance_percent: string; payment_window_start_day: string; payment_due_day: string; late_penalty_percent: string; payment_reminders_enabled: boolean; default_pass_mark_percent: string; payfast_enabled: boolean; gate_block_overdue: boolean };
+type Values = Record<(typeof TEXT_FIELDS)[number], string> & { require_fee_before_enrolment: boolean; minimum_attendance_percent: string; payment_window_start_day: string; payment_due_day: string; late_penalty_percent: string; payment_reminders_enabled: boolean; default_pass_mark_percent: string; payfast_enabled: boolean; gate_block_overdue: boolean; birthday_wishes_enabled: boolean; birthday_wishes_staff: boolean; birthday_sms_enabled: boolean; birthday_message: string };
 
 export default function InstitutionSettingsTab() {
   const settings = useInstitutionSettings();
@@ -30,6 +30,10 @@ export default function InstitutionSettingsTab() {
         default_pass_mark_percent: String(s.default_pass_mark_percent ?? 50),
         payfast_enabled: s.payfast_enabled ?? false,
         gate_block_overdue: s.gate_block_overdue ?? false,
+        birthday_wishes_enabled: s.birthday_wishes_enabled ?? true,
+        birthday_wishes_staff: s.birthday_wishes_staff ?? true,
+        birthday_sms_enabled: s.birthday_sms_enabled ?? false,
+        birthday_message: s.birthday_message ?? "",
       });
     }
   }, [settings.data]);
@@ -56,6 +60,13 @@ export default function InstitutionSettingsTab() {
     if (settings.data && "payfast_enabled" in settings.data) payload.payfast_enabled = values!.payfast_enabled;
     // Only once migration 032 (student cards) has been run.
     if (settings.data && "gate_block_overdue" in settings.data) payload.gate_block_overdue = values!.gate_block_overdue;
+    // Only once migration 035 (birthdays) has been run.
+    if (settings.data && "birthday_wishes_enabled" in settings.data) {
+      payload.birthday_wishes_enabled = values!.birthday_wishes_enabled;
+      payload.birthday_wishes_staff = values!.birthday_wishes_staff;
+      payload.birthday_sms_enabled = values!.birthday_sms_enabled;
+      payload.birthday_message = values!.birthday_message.trim() || null;
+    }
     if (hasPassMark) payload.default_pass_mark_percent = Math.min(100, Math.max(0, Number(values!.default_pass_mark_percent || 50)));
     // Only fields that exist in the database (newer ones need their migration first).
     TEXT_FIELDS.forEach((k) => { if (settings.data && k in settings.data) payload[k] = values![k].trim() || null; });
@@ -150,6 +161,37 @@ export default function InstitutionSettingsTab() {
             </span>
           </span>
         </label>
+        {settings.data && "birthday_wishes_enabled" in settings.data && (
+          <div className="space-y-3 border-t border-slate-100 px-5 py-4 text-sm">
+            <div className="font-medium text-slate-800">🎂 Birthday wishes</div>
+            <label className="flex items-start gap-3">
+              <input type="checkbox" className="mt-0.5 h-5 w-5 accent-brand-700" checked={values.birthday_wishes_enabled}
+                onChange={(e) => setValues((v) => v && { ...v, birthday_wishes_enabled: e.target.checked })} />
+              <span>
+                <span className="font-medium text-slate-800">Send birthday wishes automatically</span>
+                <span className="block text-slate-500">Each morning, learners whose birthday it is get a “Happy birthday” email, and the office email gets a list of today's birthdays. Staff also see the birthdays on their dashboard. The date of birth comes from the learner file, or from the South African ID number.</span>
+              </span>
+            </label>
+            {values.birthday_wishes_enabled && (
+              <div className="space-y-3 pl-8">
+                <label className="flex items-center gap-3">
+                  <input type="checkbox" className="h-4 w-4 accent-brand-700" checked={values.birthday_wishes_staff}
+                    onChange={(e) => setValues((v) => v && { ...v, birthday_wishes_staff: e.target.checked })} />
+                  <span>Also wish <strong>staff</strong> a happy birthday</span>
+                </label>
+                <label className="flex items-center gap-3">
+                  <input type="checkbox" className="h-4 w-4 accent-brand-700" checked={values.birthday_sms_enabled}
+                    onChange={(e) => setValues((v) => v && { ...v, birthday_sms_enabled: e.target.checked })} />
+                  <span>Also send an <strong>SMS</strong> (uses SMS credits)</span>
+                </label>
+                <Field label="Your own birthday message (optional)" hint="Leave empty for our standard message. {name} is replaced by the person's first name.">
+                  <Textarea rows={3} value={values.birthday_message} placeholder="e.g. Happy birthday {name}! The whole CNS family wishes you a blessed day."
+                    onChange={(e) => setValues((v) => v && { ...v, birthday_message: e.target.value })} />
+                </Field>
+              </div>
+            )}
+          </div>
+        )}
         {settings.data && "gate_block_overdue" in settings.data && (
           <label className="flex items-start gap-3 border-t border-slate-100 px-5 py-4 text-sm">
             <input type="checkbox" className="mt-0.5 h-5 w-5 accent-brand-700" checked={values.gate_block_overdue}

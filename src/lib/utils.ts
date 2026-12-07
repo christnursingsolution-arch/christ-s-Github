@@ -154,3 +154,15 @@ export const OUTCOME_LABELS: Record<import("./types").AssessmentOutcome, string>
 };
 
 export const ATTEMPT_LABELS = ["", "1st attempt", "Re-assessment (2nd attempt)", "Re-assessment (3rd attempt)"];
+
+/** True when today (in South Africa) is this person's birthday – from the date of birth or a South African ID number. */
+export function isBirthdayToday(dob: string | null | undefined, idNumber?: string | null) {
+  let md = dob ? dob.slice(5, 10) : null;
+  const id = (idNumber ?? "").replace(/\s/g, "");
+  if (!md && /^\d{13}$/.test(id)) md = `${id.slice(2, 4)}-${id.slice(4, 6)}`;
+  if (!md) return false;
+  const today = new Date(Date.now() + 2 * 3600 * 1000).toISOString().slice(5, 10);
+  const y = new Date().getFullYear();
+  const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  return md === today || (!leap && md === "02-29" && today === "02-28");
+}

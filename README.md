@@ -232,3 +232,11 @@ All invoices are listed under Financial Management → Invoices; learners see th
 - **Learning mode on the application form**: occupational (QCTO) qualifications are face-to-face only (no choice shown); only CPD skills programmes let the applicant choose online, face-to-face or blended.
 - **Accreditation number** on every course (QCTO or CPD). It is the same number as on the QCTO Compliance page.
 - For CPD courses: Academic Management shows **Theory** and **Practical** sections (each part with its topics, no codes, credits or hours); registers, timetables and assessments label them Theory / Practical; learner files and the hours report show attendance only (no hours); the application form, emails and the website course (when filled in from the course) say "CPD-accredited skills programme".
+
+## Birthday wishes ✅ (migration 035)
+
+- **Every morning at 08:00** (the daily reminder job, `supabase/cron/daily_reminders.sql`): learners (pending or active) whose birthday it is get a "Happy birthday" email – and an SMS if switched on. Staff too, if switched on. The office email (Institution settings → contact email) gets a list of today's birthdays.
+- **Birthdays card** on the Dashboard (administrators, facilitators) and on My Staff Portal (all staff): today's birthdays highlighted, then the next 30 days. Only names, the day and the class / job title are shown.
+- The learner file shows "🎂 Birthday today"; learners see a birthday greeting on their portal.
+- Date of birth: from the learner file / staff file (staff now have a **Date of birth** field), or read from a South African ID number. 29 February birthdays are celebrated on 28 February in other years.
+- **Settings → Institution & banking → Birthday wishes**: on/off, also staff, also SMS (uses SMS credits, off by default), and your own message (`{name}` = first name).

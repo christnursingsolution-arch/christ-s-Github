@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { BirthdaysCard } from "@/components/BirthdaysCard";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { BriefcaseBusiness, CalendarDays, Clock, FileText, MessagesSquare, Paperclip, Receipt, UserRound } from "lucide-react";
@@ -123,6 +124,7 @@ function Home({ staff: s, userId, goTo }: { staff: StaffMember; userId: string; 
         {tile("Hours this month", hours.data != null ? formatHours(hours.data) : "…", "From the staff register", () => goTo("register"))}
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
+        <BirthdaysCard className="lg:col-span-2" />
         <Card>
           <CardHeader title="My details" />
           <dl className="grid gap-4 p-5 text-sm sm:grid-cols-2">

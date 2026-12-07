@@ -1,5 +1,6 @@
 -- =====================================================================
--- CNS-IMS · Daily automatic reminders (signed onboarding documents)
+-- CNS-IMS · Daily automatic reminders (signed documents, payments, QCTO
+--            compliance alerts and birthday wishes)
 --
 -- Runs every day at 08:00 South African time and asks the
 -- "application-email" Edge Function to send reminders to approved

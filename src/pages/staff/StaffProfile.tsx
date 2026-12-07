@@ -37,6 +37,7 @@ function StaffForm({ current, onDone }: { current: StaffMember | null; onDone: (
     assessor_reg_number: current?.assessor_reg_number ?? "", assessor_reg_expiry: current?.assessor_reg_expiry ?? "",
     moderator_reg_number: current?.moderator_reg_number ?? "", moderator_reg_expiry: current?.moderator_reg_expiry ?? "",
     emergency_contact: current?.emergency_contact ?? "", notes: current?.notes ?? "",
+    date_of_birth: current?.date_of_birth ?? "",
   });
   const [roles, setRoles] = useState<string[]>(current?.staff_roles ?? ["facilitator"]);
   const [newRole, setNewRole] = useState("");
@@ -72,6 +73,8 @@ function StaffForm({ current, onDone }: { current: StaffMember | null; onDone: (
       assessor_reg_number: t(f.assessor_reg_number), assessor_reg_expiry: f.assessor_reg_expiry || null,
       moderator_reg_number: t(f.moderator_reg_number), moderator_reg_expiry: f.moderator_reg_expiry || null,
       emergency_contact: t(f.emergency_contact), notes: t(f.notes),
+      // Only once migration 035 (birthdays) has been run.
+      ...(current && !("date_of_birth" in current) ? {} : { date_of_birth: f.date_of_birth || null }),
     };
     const res = current
       ? await supabase.from("staff_members").update(payload as never).eq("id", current.id).select("id").single()
@@ -90,6 +93,9 @@ function StaffForm({ current, onDone }: { current: StaffMember | null; onDone: (
           <Field label="First names" required><Input value={f.first_names} onChange={set("first_names")} required /></Field>
           <Field label="Surname" required><Input value={f.surname} onChange={set("surname")} required /></Field>
           <Field label="ID / passport number"><Input value={f.id_number} onChange={set("id_number")} /></Field>
+          <Field label="Date of birth" hint="For birthday wishes. Not needed with a South African ID number – it is read from the ID.">
+            <Input type="date" value={f.date_of_birth} onChange={set("date_of_birth")} />
+          </Field>
           <Field label="Phone"><Input value={f.phone} onChange={set("phone")} /></Field>
           <Field label="Email"><Input type="email" value={f.email} onChange={set("email")} /></Field>
           <Field label="Job title"><Input value={f.job_title} onChange={set("job_title")} placeholder="e.g. Nursing facilitator" /></Field>
@@ -386,6 +392,7 @@ export default function StaffProfile() {
               <Info label="Phone">{s.phone}</Info>
               <Info label="Email">{s.email}</Info>
               <Info label="ID / passport">{s.id_number}</Info>
+              <Info label="Birthday">{birthdayOf(s.date_of_birth, s.id_number)}</Info>
               <Info label="Employed">{s.start_date ? `${formatDate(s.start_date)}${s.end_date ? ` – ${formatDate(s.end_date)}` : " – now"}` : null}</Info>
               <Info label="Highest qualification">{s.highest_qualification}</Info>
               <Info label="CNS-IMS login">{s.user_id ? "Linked" : "No login"}</Info>
@@ -418,4 +425,14 @@ export default function StaffProfile() {
       )}
     </div>
   );
+}
+
+/** "12 March" from the date of birth, or from a South African ID number (YYMMDD...). */
+function birthdayOf(dob: string | null | undefined, idNumber: string | null) {
+  let md = dob ? dob.slice(5, 10) : null;
+  const id = (idNumber ?? "").replace(/\s/g, "");
+  if (!md && /^\d{13}$/.test(id)) md = `${id.slice(2, 4)}-${id.slice(4, 6)}`;
+  if (!md) return null;
+  const d = new Date(`2000-${md}T00:00:00`);
+  return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString("en-ZA", { day: "numeric", month: "long" });
 }

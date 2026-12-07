@@ -174,7 +174,8 @@ async function sendSms(db: Db, apiKey: string, app: Record<string, any>, type: s
   const to = smsNumber(app.phone) ?? smsNumber(app.alternative_phone);
   if (!sender || !to) return;
   const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
-  const flag = type === "payment-reminder" ? "sms_payment_reminders" : type === "reminder" ? "sms_document_reminders" : "sms_application_updates";
+  const flag = type === "payment-reminder" ? "sms_payment_reminders" : type === "reminder" ? "sms_document_reminders"
+    : type === "birthday" ? "birthday_sms_enabled" : "sms_application_updates";
   if ((settings as Record<string, unknown> | null)?.[flag] === false) return;
   const r = await brevoSms(apiKey, sender, to, text);
   await db.from("email_log").insert({
@@ -239,6 +240,92 @@ const addDays = (iso: string, n: number) => {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 };
+
+// ---------------------------------------------------------------------
+// Birthday wishes (migration 035): learners and staff whose birthday is today,
+// plus one email to the office with today's list.
+// ---------------------------------------------------------------------
+/** Date of birth from a South African ID number (YYMMDD...). */
+function dobFromId(id: string | null | undefined): string | null {
+  const d = String(id ?? "").replace(/\s/g, "");
+  if (!/^\d{13}$/.test(d)) return null;
+  const yy = Number(d.slice(0, 2)), mm = d.slice(2, 4), dd = d.slice(4, 6);
+  if (Number(mm) < 1 || Number(mm) > 12 || Number(dd) < 1 || Number(dd) > 31) return null;
+  const year = 2000 + yy > new Date().getFullYear() ? 1900 + yy : 2000 + yy;
+  return `${year}-${mm}-${dd}`;
+}
+
+async function sendBirthdayWishes(db: Db, apiKey: string, fromEmail: string, logoUrl: string | null, today: string) {
+  const out = { sent: 0, failed: 0, people: [] as string[] };
+  const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
+  if (!settings || settings.birthday_wishes_enabled === undefined || settings.birthday_wishes_enabled === false) return out;
+  const institution: string = settings.institution_name || "Christ Nursing Solution Academy";
+  const md = today.slice(5);
+  const year = Number(today.slice(0, 4));
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  // 29 February birthdays are celebrated on 28 February in other years.
+  const isToday = (dob: string | null) => Boolean(dob) && (dob!.slice(5) === md || (!leap && md === "02-28" && dob!.slice(5) === "02-29"));
+
+  const people: { kind: "learner" | "staff"; id: string; first_names: string; surname: string; email: string | null; phone: string | null; alternative_phone?: string | null; detail: string | null }[] = [];
+  const { data: students } = await db.from("students")
+    .select("id, first_names, surname, email, phone, alternative_phone, date_of_birth, id_number, status, student_number")
+    .in("status", ["pending", "active"]);
+  for (const st of students ?? []) {
+    if (isToday(st.date_of_birth ?? dobFromId(st.id_number))) people.push({ kind: "learner", id: st.id, first_names: st.first_names, surname: st.surname, email: st.email, phone: st.phone, alternative_phone: st.alternative_phone, detail: st.student_number });
+  }
+  if (settings.birthday_wishes_staff !== false) {
+    const { data: staff } = await db.from("staff_members").select("id, first_names, surname, email, phone, date_of_birth, id_number, job_title").eq("is_active", true);
+    for (const m of staff ?? []) {
+      if (isToday(m.date_of_birth ?? dobFromId(m.id_number))) people.push({ kind: "staff", id: m.id, first_names: m.first_names, surname: m.surname, email: m.email, phone: m.phone, detail: m.job_title });
+    }
+  }
+  if (!people.length) return out;
+
+  const from = { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution };
+  const custom = String(settings.birthday_message ?? "").trim();
+  for (const p of people) {
+    out.people.push(`${p.first_names} ${p.surname} (${p.kind === "learner" ? "learner" : "staff"})`);
+    const message = custom
+      ? esc(custom.replace(/\{name\}/g, p.first_names)).replace(/\n/g, "<br>")
+      : p.kind === "learner"
+        ? `Everyone at ${esc(institution)} wishes you a very happy birthday! We hope your day is filled with joy, and that the year ahead brings you health, happiness and success in your studies.`
+        : `Everyone at ${esc(institution)} wishes you a very happy birthday! Thank you for all you do for our learners – we hope you have a wonderful day and a great year ahead.`;
+    // Once a day per person: the log key is their email address, or a marker for people without one.
+    const key = p.email || `no-email:${p.id}`;
+    const { data: already } = await db.from("email_log").select("id").eq("email_type", "birthday").eq("to_email", key)
+      .gte("created_at", `${today}T00:00:00Z`).limit(1);
+    if (already?.length) continue;
+    const subject = `Happy birthday, ${p.first_names}! 🎂`;
+    let r: { ok: boolean; error: string | null } = { ok: false, error: "No email address" };
+    if (p.email) {
+      const html = layout(institution, logoUrl, `<p style="font-size:40px;margin:0;text-align:center">🎂🎉</p>
+        <p style="text-align:center;font-size:22px;font-weight:700;color:${GREEN};margin:8px 0 18px">Happy birthday, ${esc(p.first_names)}!</p>
+        <p>${message}</p>
+        <p>Warm wishes,<br><strong>${esc(institution)}</strong></p>`, `${esc(institution)} · birthday wishes`);
+      r = await sendEmail(apiKey, from, { email: p.email, name: `${p.first_names} ${p.surname}` }, settings.contact_email ?? null, subject, html);
+      if (r.ok) out.sent++; else out.failed++;
+    }
+    await db.from("email_log").insert({ application_id: null, student_id: p.kind === "learner" ? p.id : null, email_type: "birthday", to_email: key, subject, success: r.ok, error: r.error });
+    await sendSms(db, apiKey, { id: null, student_id: p.kind === "learner" ? p.id : null, phone: p.phone, alternative_phone: p.alternative_phone ?? null }, "birthday",
+      custom ? `${institution}: ${custom.replace(/\{name\}/g, p.first_names)}` : `${institution}: Happy birthday, ${p.first_names}! Wishing you a wonderful day and a great year ahead.`);
+  }
+
+  // One email to the office with today's birthdays, so staff can wish them too.
+  if (settings.contact_email) {
+    const { data: already } = await db.from("email_log").select("id").eq("email_type", "birthday-list")
+      .gte("created_at", `${today}T00:00:00Z`).limit(1);
+    if (!already?.length) {
+      const subject = `🎂 Today's birthdays (${people.length})`;
+      const rows = people.map((p) => `<li style="margin:4px 0"><strong>${esc(p.first_names)} ${esc(p.surname)}</strong> – ${p.kind === "learner" ? "learner" : "staff"}${p.detail ? ` (${esc(p.detail)})` : ""}${p.email ? "" : " – <em>no email address, please wish them in person</em>"}</li>`).join("");
+      const html = layout(institution, logoUrl, `<p>Good morning,</p><p>It is the birthday of:</p><ul style="padding-left:20px">${rows}</ul>
+        <p>${people.some((p) => p.email) ? "A birthday email was sent automatically to those with an email address." : ""} Please wish them a happy birthday! 🎉</p>`,
+        `${esc(institution)} · daily birthday list`);
+      const r = await sendEmail(apiKey, from, { email: settings.contact_email, name: institution }, null, subject, html);
+      await db.from("email_log").insert({ application_id: null, student_id: null, email_type: "birthday-list", to_email: settings.contact_email, subject, success: r.ok, error: r.error });
+    }
+  }
+  return out;
+}
 
 async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, siteUrl: string, logoUrl: string | null, today: string) {
   const out = { checked: 0, sent: 0, failed: 0, details: [] as string[] };
@@ -957,7 +1044,8 @@ Deno.serve(async (req) => {
       }
       const payments = await sendPaymentReminders(db, apiKey, fromEmail, siteUrl, logoUrl, today);
       const compliance = await sendComplianceAlerts(db, apiKey, fromEmail, siteUrl, logoUrl, today);
-      return json({ documents: result, payments, compliance });
+      const birthdays = await sendBirthdayWishes(db, apiKey, fromEmail, logoUrl, today);
+      return json({ documents: result, payments, compliance, birthdays });
     }
 
     // ------------------------------------------------------------------

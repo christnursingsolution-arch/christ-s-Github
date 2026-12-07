@@ -15,7 +15,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useFacilitators, useGroups, useQualifications } from "@/hooks/useReferenceData";
 import { STUDENT_FILES_BUCKET, supabase } from "@/lib/supabase";
 import type { DocumentStatus, Profile, Student, StudentDocument } from "@/lib/types";
-import { cn, DOC_STATUS_LABELS, formatDate, friendlyError, fullName, MODE_LABELS } from "@/lib/utils";
+import { cn, DOC_STATUS_LABELS, formatDate, friendlyError, fullName, MODE_LABELS, isBirthdayToday } from "@/lib/utils";
 
 const MAX_FILE_MB = 10;
 
@@ -278,6 +278,7 @@ export default function StudentProfile() {
             <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500">
               <span className="font-mono font-semibold text-brand-700">{s.student_number}</span>
               <span>·</span><span>{qual?.title ?? "No qualification allocated"}</span>
+              {isBirthdayToday(s.date_of_birth, s.id_number) && <span className="rounded-full bg-gold-100 px-2 py-0.5 text-xs font-semibold text-gold-800">🎂 Birthday today</span>}
             </div>
           </div>
           <StudentStatusBadge status={s.status} />

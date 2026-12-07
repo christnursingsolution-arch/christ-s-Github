@@ -209,6 +209,11 @@ export interface InstitutionSettings {
   compliance_alerts_enabled: boolean;
   /** Migration 032: refuse gate entry when fees are overdue. */
   gate_block_overdue?: boolean;
+  /** Migration 035: birthday wishes. */
+  birthday_wishes_enabled?: boolean;
+  birthday_wishes_staff?: boolean;
+  birthday_sms_enabled?: boolean;
+  birthday_message?: string | null;
   default_pass_mark_percent: number;
 }
 
@@ -432,6 +437,8 @@ export interface StaffMember {
   first_names: string;
   surname: string;
   id_number: string | null;
+  /** Migration 035 – optional; otherwise taken from a South African ID number. */
+  date_of_birth?: string | null;
   email: string | null;
   phone: string | null;
   job_title: string | null;
