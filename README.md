@@ -382,3 +382,9 @@ Run `supabase/migrations/20261207000050_chat_attachments.sql` after 049.
 - Pictures show in the chat; click one to open it full size. Documents show as a card; click it to open the file in a new tab.
 - Web links typed in a message (https://… or www.…) can be clicked.
 - Files are kept private in the `chat-files` storage bucket. Only the sender and the receiver can open them, and each link works for one hour (it renews when the chat is opened again).
+
+### My links on the Dashboard (database update 051)
+Run `supabase/migrations/20261207000051_my_links.sql`.
+- Dashboard → **My links** → **Add link**: give it a name and paste the web address (or a CNS-IMS page address).
+- Each person's links are private to them and are saved in the database, so they show on any computer or phone.
+- Use the pencil to change a link and the bin to remove it.

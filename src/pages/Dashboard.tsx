@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { BirthdaysCard } from "@/components/BirthdaysCard";
+import { MyLinksCard } from "@/components/MyLinksCard";
 import { usePendingApprovals } from "@/pages/approvals/Approvals";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, CheckCircle2, FileWarning, Hourglass, Inbox, UserCheck, Users, type LucideIcon } from "lucide-react";
@@ -117,6 +118,7 @@ export default function Dashboard() {
           )}
         </Card>
         <ApprovalsCard />
+        <MyLinksCard />
         <BirthdaysCard />
 
         <Card>
