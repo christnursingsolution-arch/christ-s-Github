@@ -20,11 +20,12 @@ export function usePendingApprovals(enabled = true) {
     queryKey: ["approvals", "count"],
     enabled,
     queryFn: async () => {
-      const [a, b] = await Promise.all([
+      const [a, b, c] = await Promise.all([
         supabase.from("student_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
         supabase.from("payment_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
+        supabase.from("profiles").select("id", { count: "exact", head: true }).eq("access_status", "pending"),
       ]);
-      return { learners: a.error ? 0 : a.count ?? 0, payments: b.error ? 0 : b.count ?? 0 };
+      return { learners: a.error ? 0 : a.count ?? 0, payments: b.error ? 0 : b.count ?? 0, registrations: c.error ? 0 : c.count ?? 0 };
     },
   });
 }

@@ -940,6 +940,160 @@ Deno.serve(async (req) => {
     }
 
     // ------------------------------------------------------------------
+    // Login access emails
+    //   access-approved  Management approved a registration: send the person
+    //                    their details and the login link.
+    //   login-details    Send someone their details and a link to set a new
+    //                    password (also for "I forgot my password"). With a
+    //                    staff file that has no login yet, Management can create
+    //                    the login here (needs role + management security code).
+    //   forgot-password  Public: the sign-in page's "Forgot password?".
+    // ------------------------------------------------------------------
+    if (run === "access-approved" || run === "login-details" || run === "forgot-password") {
+      const ROLE_NAMES: Record<string, string> = { super_admin: "Management", admin: "Administrator", facilitator: "Facilitator", staff: "Staff", student: "Learner" };
+      const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
+      const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
+      const loginUrl = siteUrl ? `${siteUrl}/login` : "";
+      const setPasswordUrl = siteUrl ? `${siteUrl}/set-password` : undefined;
+      const validEmail = (v: unknown) => typeof v === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+
+      const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+      const { data: who } = token ? await db.auth.getUser(token).catch(() => ({ data: { user: null } })) : { data: { user: null } };
+      const callerRoles: string[] = who?.user
+        ? ((await db.from("user_roles").select("role").eq("user_id", who.user.id)).data ?? []).map((r: { role: string }) => r.role)
+        : [];
+      const isManagement = callerRoles.includes("super_admin");
+      const isAdmin = isManagement || callerRoles.includes("admin");
+
+      // A one-time link that signs the person in and lets them choose a password.
+      async function passwordLink(email: string, type: "recovery" | "invite", fullName?: string) {
+        const { data, error } = await db.auth.admin.generateLink(type === "invite"
+          ? { type, email, options: { redirectTo: setPasswordUrl, data: { full_name: fullName ?? "", requested_as: "staff" } } }
+          : { type, email, options: { redirectTo: setPasswordUrl } });
+        if (error) throw error;
+        return { link: data.properties?.action_link as string, userId: data.user?.id as string | undefined };
+      }
+
+      async function sendAccessEmail(opts: { to: string; name: string; roles: string[]; kind: "approved" | "details" | "invite" | "forgot"; link?: string; note?: string }) {
+        const first = opts.name.split(" ")[0] || "there";
+        const roleText = opts.roles.map((r) => ROLE_NAMES[r] ?? r).join(", ");
+        const intro = {
+          approved: `Good news – Management has <strong>approved your registration</strong> on CNS-IMS, the ${esc(institution)} system.`,
+          details: `Here are your login details for CNS-IMS, the ${esc(institution)} system.`,
+          invite: `A login has been created for you on CNS-IMS, the ${esc(institution)} system. Please choose your own password using the button below.`,
+          forgot: `We received a request to reset your CNS-IMS password. If this was not you, you can ignore this email – your password stays the same.`,
+        }[opts.kind];
+        const details = box(`<strong>Your login details</strong><br>
+          Login (email): <strong>${esc(opts.to)}</strong><br>
+          ${roleText ? `Access: <strong>${esc(roleText)}</strong><br>` : ""}
+          ${loginUrl ? `Login page: <a href="${loginUrl}">${esc(loginUrl)}</a>` : ""}`);
+        const body = `<p>Dear ${esc(first)},</p><p>${intro}</p>
+          ${opts.kind !== "forgot" ? details : ""}
+          ${opts.note ? `<p>${esc(opts.note)}</p>` : ""}
+          ${opts.link
+            ? `${button(opts.link, opts.kind === "invite" ? "Choose my password" : opts.kind === "forgot" ? "Choose a new password" : "Set a new password")}
+               <p style="font-size:13px;color:#475569">This button works once and expires after a short while. ${opts.kind === "invite" ? "After choosing your password, sign in on the login page with your email address." : "Need a new one? Use \"Forgot password?\" on the login page."}</p>`
+            : loginUrl ? button(loginUrl, "Go to the login page") : ""}
+          ${opts.kind === "approved" ? `<p>Forgot your password? Click <strong>Forgot password?</strong> on the login page and we will email you a link.</p>` : ""}
+          <p>Never share your password with anyone. If you have any questions, contact the office.</p>`;
+        const subject = {
+          approved: `Your CNS-IMS access is approved – ${institution}`,
+          details: `Your CNS-IMS login details – ${institution}`,
+          invite: `Your CNS-IMS login – ${institution}`,
+          forgot: `Reset your CNS-IMS password – ${institution}`,
+        }[opts.kind];
+        const html = layout(institution, logoUrl, body, `${esc(institution)} · CNS-IMS login`);
+        const r = await sendEmail(apiKey!, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
+          { email: opts.to, name: opts.name }, settings?.contact_email ?? null, subject, html);
+        await db.from("email_log").insert({ application_id: null, student_id: null, email_type: `login-${opts.kind}`, to_email: opts.to, subject, success: r.ok, error: r.error });
+        return r;
+      }
+
+      if (run === "forgot-password") {
+        // Always the same answer, so nobody can find out which emails are registered.
+        const email = String((input as { email?: unknown }).email ?? "").trim().toLowerCase();
+        if (!validEmail(email)) return json({ ok: true });
+        const { data: prof } = await db.from("profiles").select("id, full_name, email, access_status").eq("email", email).maybeSingle();
+        if (!prof || prof.access_status === "rejected") return json({ ok: true });
+        const since = new Date(Date.now() - 5 * 60_000).toISOString();
+        const { data: recent } = await db.from("email_log").select("id").like("email_type", "login-%").eq("to_email", prof.email).gte("created_at", since).limit(1);
+        if (recent?.length) return json({ ok: true });
+        const { link } = await passwordLink(prof.email, "recovery");
+        await sendAccessEmail({ to: prof.email, name: prof.full_name ?? "", roles: [], kind: "forgot", link });
+        return json({ ok: true });
+      }
+
+      if (!isAdmin) return json({ error: "Only administrators can send login details." }, 403);
+      const userId = (input as { user_id?: unknown }).user_id;
+      const staffId = (input as { staff_id?: unknown }).staff_id;
+      const isUuid = (v: unknown) => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
+
+      if (run === "access-approved") {
+        if (!isManagement) return json({ error: "Only Management approves registrations." }, 403);
+        if (!isUuid(userId)) return json({ error: "user_id is required" }, 400);
+        const { data: prof } = await db.from("profiles").select("id, full_name, email, access_status").eq("id", userId).maybeSingle();
+        if (!prof?.email) return json({ skipped: "This account has no email address." });
+        if (prof.access_status !== "approved") return json({ error: "This registration is not approved." }, 400);
+        const { data: roles } = await db.from("user_roles").select("role").eq("user_id", prof.id);
+        const r = await sendAccessEmail({ to: prof.email, name: prof.full_name ?? "", roles: (roles ?? []).map((x: { role: string }) => x.role), kind: "approved" });
+        if (!r.ok) return json({ error: "Email could not be sent", detail: r.error }, 502);
+        return json({ sent: prof.email });
+      }
+
+      // login-details: for an existing login (user_id), or a staff file (staff_id).
+      let targetUser: string | null = isUuid(userId) ? (userId as string) : null;
+      let staff: { id: string; user_id: string | null; first_names: string; surname: string; email: string | null } | null = null;
+      if (isUuid(staffId)) {
+        const { data } = await db.from("staff_members").select("id, user_id, first_names, surname, email").eq("id", staffId).maybeSingle();
+        if (!data) return json({ error: "Staff file not found" }, 404);
+        staff = data;
+        targetUser = data.user_id ?? null;
+      }
+
+      if (targetUser) {
+        const { data: prof } = await db.from("profiles").select("id, full_name, email, access_status").eq("id", targetUser).maybeSingle();
+        if (!prof?.email) return json({ skipped: "This login has no email address." });
+        if (prof.access_status === "rejected") return json({ error: "This registration was rejected. Management must approve it first." }, 400);
+        const { data: roles } = await db.from("user_roles").select("role").eq("user_id", prof.id);
+        const { link } = await passwordLink(prof.email, "recovery");
+        const r = await sendAccessEmail({ to: prof.email, name: prof.full_name || (staff ? `${staff.first_names} ${staff.surname}` : ""), roles: (roles ?? []).map((x: { role: string }) => x.role), kind: "details", link });
+        if (!r.ok) return json({ error: "Email could not be sent", detail: r.error }, 502);
+        return json({ sent: prof.email });
+      }
+
+      // A staff file without a login: Management creates one and sends the invitation.
+      if (!staff) return json({ error: "user_id or staff_id is required" }, 400);
+      if (!isManagement) return json({ error: "This staff member has no login yet. Only Management can create one." }, 403);
+      const email = (staff.email ?? "").trim().toLowerCase();
+      if (!validEmail(email)) return json({ error: "Add a valid email address on the staff file first." }, 400);
+      const role = String((input as { role?: unknown }).role ?? "");
+      if (!["staff", "facilitator", "admin", "super_admin"].includes(role)) return json({ error: "Choose the access to give." }, 400);
+      const key = String((input as { key?: unknown }).key ?? "");
+      const asCaller = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+        auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${token}` } },
+      });
+      const { data: check, error: checkErr } = await asCaller.rpc("verify_management_code", { _key: key });
+      if (checkErr) return json({ error: checkErr.message }, 400);
+      if (check !== "ok") return json({ status: check === "not_set" ? "no_key_set" : check === "locked" ? "locked" : "wrong_key" });
+      const { data: existing } = await db.from("profiles").select("id").eq("email", email).maybeSingle();
+      if (existing) return json({ error: "Someone already registered with this email. Approve them on Settings → Users & roles and link this staff file." }, 400);
+
+      const name = `${staff.first_names} ${staff.surname}`.trim();
+      const { link, userId: newId } = await passwordLink(email, "invite", name);
+      if (!newId) return json({ error: "The login could not be created." }, 502);
+      const { data: res, error: decErr } = await asCaller.rpc("decide_user_access", {
+        _user_id: newId, _decision: "approve", _role: role, _link_id: staff.id, _note: "Login created from the staff file", _key: key,
+      });
+      if (decErr || (res as { status?: string })?.status !== "done") {
+        await db.auth.admin.deleteUser(newId).catch(() => null);
+        return json({ error: decErr?.message ?? "The login could not be approved.", status: (res as { status?: string })?.status }, 400);
+      }
+      const r = await sendAccessEmail({ to: email, name, roles: [role], kind: "invite", link });
+      if (!r.ok) return json({ error: "The login was created but the email could not be sent. Use \"Send login details\" again.", detail: r.error }, 502);
+      return json({ sent: email, created: true });
+    }
+
+    // ------------------------------------------------------------------
     // Payslip email (Management only)
     // ------------------------------------------------------------------
     if (run === "payslip") {

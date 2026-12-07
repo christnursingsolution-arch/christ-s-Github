@@ -25,6 +25,7 @@ export function useNavBadges() {
         out["approvals"] =
           (await count(supabase.from("payment_requests").select("id", { count: "exact", head: true }).eq("status", "pending"))) +
           (await count(supabase.from("student_requests").select("id", { count: "exact", head: true }).eq("status", "pending")));
+        out["settings"] = await count(supabase.from("profiles").select("id", { count: "exact", head: true }).eq("access_status", "pending"));
       }
       if (portal) {
         const { data: me } = await supabase.from("staff_members").select("id").eq("user_id", session!.user.id).maybeSingle();

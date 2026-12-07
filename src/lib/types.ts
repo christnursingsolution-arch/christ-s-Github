@@ -10,6 +10,10 @@ export interface Profile {
   phone: string | null;
   is_active: boolean;
   created_at: string;
+  access_status?: "pending" | "approved" | "rejected";
+  requested_as?: "staff" | "learner" | null;
+  access_note?: string | null;
+  access_decided_at?: string | null;
 }
 
 export interface Qualification {

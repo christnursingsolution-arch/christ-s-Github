@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { CheckCircle2 } from "lucide-react";
-import { Alert, Button, Field, Input } from "@/components/ui";
+import { Alert, Button, Field, Input, Select } from "@/components/ui";
 import { Logo, LogoMark } from "@/components/layout/Logo";
 import { useAuth } from "@/hooks/useAuth";
-import { supabase } from "@/lib/supabase";
+import { requestPasswordReset, supabase } from "@/lib/supabase";
 import { APPLICATION_FORM_PATH, friendlyError } from "@/lib/utils";
 import { useWebsiteSettings } from "@/pages/website/websiteShared";
 import { NEXT_KEY } from "@/pages/CardCheck";
@@ -17,6 +17,8 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [joiningAs, setJoiningAs] = useState<"" | "staff" | "learner">("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -39,14 +41,13 @@ export default function Login() {
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
-          options: { data: { full_name: fullName }, emailRedirectTo: window.location.origin },
+          options: { data: { full_name: fullName.trim(), phone: phone.trim(), requested_as: joiningAs }, emailRedirectTo: window.location.origin },
         });
         if (error) throw error;
-        if (!data.session) setMessage("Account created. Check your email to confirm it, then sign in.");
+        if (!data.session) setMessage("Account created. Check your email to confirm it. Management will then approve your registration and you will get an email with your login details.");
       } else {
-        const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
-        if (error) throw error;
-        setMessage("If that email is registered, a password reset link has been sent.");
+        await requestPasswordReset(email.trim());
+        setMessage("If that email is registered, we have sent a link to choose a new password. Check your inbox (and spam folder).");
       }
     } catch (err) {
       setError(friendlyError(err));
@@ -94,14 +95,26 @@ export default function Login() {
             </h2>
             <p className="mt-1 text-sm text-slate-500">
               {mode === "signin" && "Welcome back. Sign in to continue."}
-              {mode === "signup" && "An administrator will give your account access once it is created."}
+              {mode === "signup" && "For staff and learners of the academy. Management approves every new registration before you can use the system."}
               {mode === "reset" && "Enter your email and we'll send you a reset link."}
             </p>
             <form onSubmit={submit} className="mt-6 space-y-4">
               {mode === "signup" && (
-                <Field label="Full name" required>
-                  <Input value={fullName} onChange={(e) => setFullName(e.target.value)} required autoComplete="name" />
-                </Field>
+                <>
+                  <Field label="Full name" required>
+                    <Input value={fullName} onChange={(e) => setFullName(e.target.value)} required autoComplete="name" />
+                  </Field>
+                  <Field label="I am joining as" required>
+                    <Select value={joiningAs} onChange={(e) => setJoiningAs(e.target.value as typeof joiningAs)} required>
+                      <option value="">Choose…</option>
+                      <option value="staff">A staff member</option>
+                      <option value="learner">A learner</option>
+                    </Select>
+                  </Field>
+                  <Field label="Cellphone number">
+                    <Input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
+                  </Field>
+                </>
               )}
               <Field label="Email address" required>
                 <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />

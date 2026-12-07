@@ -31,13 +31,19 @@ export function SetupRequired() {
 }
 
 export function AwaitingAccess() {
-  const { signOut, session } = useAuth();
+  const { signOut, session, profile } = useAuth();
+  const rejected = profile?.access_status === "rejected";
   return (
-    <Screen icon={<Clock className="h-6 w-6" />} title="Your account is awaiting access">
-      <p>
-        You are signed in as <strong>{session?.user.email}</strong>, but no role has been assigned to your account yet.
-      </p>
-      <p>Please ask a Christ Nursing Solution Academy administrator to give you access. Staff members: the office links your login on your staff file and gives you staff-portal access.</p>
+    <Screen icon={<Clock className="h-6 w-6" />} title={rejected ? "Your registration was not approved" : "Waiting for Management to approve your registration"}>
+      <p>You are signed in as <strong>{session?.user.email}</strong>.</p>
+      {rejected ? (
+        <>
+          {profile?.access_note && <p>Reason: {profile.access_note}</p>}
+          <p>If you think this is a mistake, please contact the Christ Nursing Solution Academy office.</p>
+        </>
+      ) : (
+        <p>Management checks every new registration. Once your registration is approved you will receive an email with your login details, and you can sign in and start using the system.</p>
+      )}
       <Button variant="outline" onClick={signOut} className="mt-2">
         <LogOut className="h-4 w-4" /> Sign out
       </Button>

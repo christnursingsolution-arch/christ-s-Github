@@ -106,3 +106,43 @@ export async function notifyApplicant(applicationId: string) {
     /* ignored – see the Emails card on the application */
   }
 }
+
+/**
+ * Login access emails (approved registration, login details / set-password link,
+ * or create a login for a staff file). `status` is set when the management
+ * security code was wrong / locked / not set.
+ */
+export async function sendLoginEmail(body:
+  | { run: "access-approved"; user_id: string }
+  | { run: "login-details"; user_id?: string; staff_id?: string; role?: string; key?: string },
+): Promise<{ ok: boolean; message: string; status?: string }> {
+  try {
+    const { data, error } = await supabase.functions.invoke(EMAIL_FUNCTION, { body });
+    if (error) {
+      const ctx = (error as { context?: Response }).context;
+      const text = ctx && typeof ctx.text === "function" ? await ctx.text().catch(() => "") : "";
+      try {
+        const j = JSON.parse(text) as { error?: string; detail?: string; status?: string };
+        return { ok: false, message: [j.error, j.detail].filter(Boolean).join(": ") || error.message, status: j.status };
+      } catch {
+        return { ok: false, message: text || error.message };
+      }
+    }
+    const d = (data ?? {}) as { sent?: string; skipped?: string; error?: string; status?: string; created?: boolean };
+    if (d.sent) return { ok: true, message: d.created ? `Login created and emailed to ${d.sent}.` : `Emailed to ${d.sent}.` };
+    if (d.status) return { ok: false, message: "", status: d.status };
+    return { ok: false, message: d.skipped || d.error || "The email could not be sent." };
+  } catch (err) {
+    return { ok: false, message: (err as Error).message };
+  }
+}
+
+/** "Forgot password?": a branded email through the email function, or Supabase's own email as a fallback. */
+export async function requestPasswordReset(email: string) {
+  try {
+    const { data, error } = await supabase.functions.invoke(EMAIL_FUNCTION, { body: { run: "forgot-password", email } });
+    if (!error && (data as { ok?: boolean })?.ok) return;
+  } catch { /* fall back below */ }
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/set-password` });
+  if (error) throw error;
+}

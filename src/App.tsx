@@ -45,6 +45,7 @@ import History from "@/pages/history/History";
 import CardCheck from "@/pages/CardCheck";
 import Gate from "@/pages/gate/Gate";
 import Approvals from "@/pages/approvals/Approvals";
+import SetPassword from "@/pages/SetPassword";
 import StudentCardPage from "@/pages/students/StudentCardPage";
 import StudentCardsBatch from "@/pages/students/StudentCardsBatch";
 
@@ -81,6 +82,7 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<Login />} />
+            <Route path="/set-password" element={<SetPassword />} />
             <Route path="/cnsregistrationform" element={<Apply />} />
             <Route path="/apply" element={<Apply />} />
             <Route path="/applicationstatus" element={<ApplicationStatus />} />
