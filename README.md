@@ -218,3 +218,9 @@ All invoices are listed under Financial Management → Invoices; learners see th
 - Valid until = the date set on the card page, otherwise the end date of the learner's class.
 - Printing and downloading cards are recorded in the History.
 - POPIA: learners' photos are personal information; make sure the registration form's consent covers a photo on the student card.
+
+## Credits and entry requirement per qualification ✅ (migration 033)
+
+- **Settings → Courses & fees → Edit**: type the credits for Knowledge (KM), Practical skill (PM) and Work experience (WM) modules. The hours are worked out (1 credit = 10 notional hours) and the total credits and total notional hours are added up. No migration is needed for this part.
+- **Academic Management → modules**: typing a module's credits fills in its notional hours (credits × 10); each KM/PM/WM section shows its credits next to the hours.
+- **Entry requirement** (migration 033): typed by the office (or picked from suggestions). Shown on the course list, on the application form when the course is chosen, and in the "application received" email.

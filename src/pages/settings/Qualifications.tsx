@@ -7,10 +7,19 @@ import { supabase } from "@/lib/supabase";
 import type { Qualification } from "@/lib/types";
 import { formatRand, friendlyError } from "@/lib/utils";
 
-const TEXT = ["title", "saqa_id", "qcto_code"] as const;
-const NUM = ["registration_fee", "course_fee", "monthly_fee", "monthly_payments", "nqf_level", "credits", "notional_hours", "knowledge_hours", "practical_hours", "work_experience_hours"] as const;
-type Values = Record<(typeof TEXT)[number] | (typeof NUM)[number], string>;
-const EMPTY = Object.fromEntries([...TEXT, ...NUM].map((k) => [k, ""])) as Values;
+const TEXT = ["title", "saqa_id", "qcto_code", "entry_requirement"] as const;
+const ENTRY_SUGGESTIONS = ["Grade 12 (Matric pass)", "Grade 12 (Matric) with Life Sciences", "Grade 10, 11 or 12", "Grade 10 or equivalent (NQF 2)", "Grade 9 or equivalent (ABET Level 4)", "A relevant NQF Level 4 qualification"];
+const NUM = ["registration_fee", "course_fee", "monthly_fee", "monthly_payments", "nqf_level", "credits"] as const;
+/** Credits per part of the qualification. QCTO: 1 credit = 10 notional hours. */
+const PARTS = [
+  { key: "km", hours: "knowledge_hours", label: "Knowledge modules (KM)" },
+  { key: "pm", hours: "practical_hours", label: "Practical skill modules (PM)" },
+  { key: "wm", hours: "work_experience_hours", label: "Work experience modules (WM)" },
+] as const;
+export const HOURS_PER_CREDIT = 10;
+type Values = Record<(typeof TEXT)[number] | (typeof NUM)[number] | (typeof PARTS)[number]["key"], string>;
+const EMPTY = Object.fromEntries([...TEXT, ...NUM, ...PARTS.map((p) => p.key)].map((k) => [k, ""])) as Values;
+const toCredits = (hours: number | null | undefined) => (hours == null ? "" : String(Math.round((hours / HOURS_PER_CREDIT) * 10) / 10));
 
 export default function Qualifications() {
   const quals = useQualifications();
@@ -25,7 +34,10 @@ export default function Qualifications() {
   function open(q: Qualification | "new") {
     setError("");
     setEditing(q);
-    setValues(q === "new" ? EMPTY : (Object.fromEntries([...TEXT, ...NUM].map((k) => [k, q[k]?.toString() ?? ""])) as Values));
+    setValues(q === "new" ? EMPTY : {
+      ...(Object.fromEntries([...TEXT, ...NUM].map((k) => [k, q[k]?.toString() ?? ""])) as Values),
+      ...Object.fromEntries(PARTS.map((p) => [p.key, toCredits(q[p.hours])])),
+    });
   }
 
   async function save(e: FormEvent) {
@@ -34,20 +46,30 @@ export default function Qualifications() {
     setError("");
     const payload: Record<string, string | number | null> = {};
     TEXT.forEach((k) => (payload[k] = values[k].trim() || null));
+    // Only once migration 033 (entry requirement) has been run.
+    if (!entryReady) delete payload.entry_requirement;
     NUM.forEach((k) => (payload[k] = values[k] === "" ? null : Number(values[k])));
     payload.registration_fee = Number(values.registration_fee || 0);
     payload.course_fee = Number(values.course_fee || 0);
     payload.monthly_fee = Number(values.monthly_fee || 0);
+    // Credits per part -> hours (1 credit = 10 hours); total credits = KM + PM + WM.
+    PARTS.forEach((p) => (payload[p.hours] = values[p.key] === "" ? null : Math.round(Number(values[p.key]) * HOURS_PER_CREDIT)));
+    if (hasParts) payload.credits = partCredits;
+    payload.notional_hours = payload.credits == null ? null : Math.round(Number(payload.credits) * HOURS_PER_CREDIT);
     const { error } = editing === "new"
       ? await supabase.from("qualifications").insert(payload as never)
       : await supabase.from("qualifications").update(payload as never).eq("id", (editing as Qualification).id);
     setSaving(false);
-    if (error) return setError(friendlyError(error));
+    if (error) return setError(/entry_requirement/.test(error.message) ? "Run migration 033 in Supabase first (see the README)." : friendlyError(error));
     queryClient.invalidateQueries({ queryKey: ["qualifications"] });
     setEditing(null);
   }
 
-  const split = Number(values.knowledge_hours || 0) + Number(values.practical_hours || 0) + Number(values.work_experience_hours || 0);
+  // The entry requirement can be saved once migration 033 has been run (the column then comes back with every qualification).
+  const entryReady = !quals.data?.length || "entry_requirement" in quals.data[0];
+  const hasParts = PARTS.some((p) => values[p.key] !== "");
+  const partCredits = Math.round(PARTS.reduce((sum, p) => sum + Number(values[p.key] || 0), 0) * 10) / 10;
+  const totalCredits = hasParts ? partCredits : values.credits === "" ? null : Number(values.credits);
   const set = (k: keyof Values) => (e: { target: { value: string } }) => setValues((v) => ({ ...v, [k]: e.target.value }));
 
   return (
@@ -75,18 +97,33 @@ export default function Qualifications() {
                 {Number(values.course_fee) > 0 && ` (full tuition fee: ${formatRand(Number(values.course_fee))})`}
               </div>
             )}
+            <Field label="Entry requirement" className="sm:col-span-2 lg:col-span-3"
+              hint={entryReady ? "Type it in, or pick a suggestion. Shown on the application form and in the email applicants receive." : "Run migration 033 in Supabase first (see the README) to save this."}>
+              <Input list="entry-suggestions" value={values.entry_requirement} onChange={set("entry_requirement")} placeholder="e.g. Grade 12 (Matric pass)" />
+              <datalist id="entry-suggestions">{ENTRY_SUGGESTIONS.map((x) => <option key={x} value={x} />)}</datalist>
+            </Field>
             <Field label="SAQA ID"><Input value={values.saqa_id} onChange={set("saqa_id")} /></Field>
             <Field label="QCTO curriculum code"><Input value={values.qcto_code} onChange={set("qcto_code")} /></Field>
             <Field label="NQF level"><Input type="number" min={1} max={10} value={values.nqf_level} onChange={set("nqf_level")} /></Field>
-            <Field label="Credits"><Input type="number" min={0} value={values.credits} onChange={set("credits")} /></Field>
-            <Field label="Total notional hours"><Input type="number" min={0} value={values.notional_hours} onChange={set("notional_hours")} /></Field>
-            <div />
-            <Field label="Knowledge module hours (KM)"><Input type="number" min={0} value={values.knowledge_hours} onChange={set("knowledge_hours")} /></Field>
-            <Field label="Practical skills hours (PM)"><Input type="number" min={0} value={values.practical_hours} onChange={set("practical_hours")} /></Field>
-            <Field label="Work experience hours (WM)"><Input type="number" min={0} value={values.work_experience_hours} onChange={set("work_experience_hours")} /></Field>
-            {split > 0 && values.notional_hours && split !== Number(values.notional_hours) && (
-              <div className="sm:col-span-2 lg:col-span-3"><Alert tone="gold">KM + PM + WM = {split} hours, but total notional hours is {values.notional_hours}.</Alert></div>
+            <div className="hidden lg:block" />
+            <div className="sm:col-span-2 lg:col-span-3">
+              <h3 className="text-sm font-semibold text-brand-900">Credits</h3>
+              <p className="text-xs text-slate-500">Type the credits from the QCTO curriculum. The hours are worked out for you: 1 credit = {HOURS_PER_CREDIT} notional hours.</p>
+            </div>
+            {PARTS.map((p) => (
+              <Field key={p.key} label={`${p.label} credits`} hint={values[p.key] !== "" ? `= ${(Number(values[p.key]) * HOURS_PER_CREDIT).toLocaleString()} hours` : undefined}>
+                <Input type="number" min={0} step="0.5" value={values[p.key]} onChange={set(p.key)} />
+              </Field>
+            ))}
+            {hasParts ? null : (
+              <Field label="Total credits" hint="Or fill in KM, PM and WM above and the total is added up for you.">
+                <Input type="number" min={0} value={values.credits} onChange={set("credits")} />
+              </Field>
             )}
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-1 rounded-xl bg-brand-50 px-4 py-3 text-sm text-brand-900 sm:col-span-2 lg:col-span-3">
+              <span>Total credits: <strong>{totalCredits ?? "—"}</strong>{hasParts && <span className="text-slate-500"> (KM {values.km || 0} + PM {values.pm || 0} + WM {values.wm || 0})</span>}</span>
+              <span>Total notional hours: <strong>{totalCredits == null ? "—" : (totalCredits * HOURS_PER_CREDIT).toLocaleString()}</strong></span>
+            </div>
             {error && <div className="sm:col-span-2 lg:col-span-3"><Alert>{error}</Alert></div>}
             <div className="flex gap-2 sm:col-span-2 lg:col-span-3">
               <Button type="submit" variant="gold" loading={saving}>Save</Button>
@@ -111,10 +148,11 @@ export default function Qualifications() {
                     <Badge tone={Number(q.registration_fee) > 0 ? "gold" : "red"}>Registration fee {Number(q.registration_fee) > 0 ? formatRand(q.registration_fee) : "not set"}</Badge>
                     <Badge tone={Number(q.course_fee) > 0 ? "gold" : "slate"}>Full tuition {Number(q.course_fee) > 0 ? formatRand(q.course_fee) : "not set"}</Badge>
                     {Number(q.monthly_fee) > 0 && <Badge tone="gold">Monthly {formatRand(q.monthly_fee)}{q.monthly_payments ? ` × ${q.monthly_payments}` : ""}</Badge>}
+                    {q.entry_requirement && <Badge tone="blue">Entry: {q.entry_requirement}</Badge>}
                     {q.qcto_code && <Badge tone="green">QCTO {q.qcto_code}</Badge>}
                     {q.saqa_id && <Badge>SAQA {q.saqa_id}</Badge>}
                     {q.nqf_level && <Badge>NQF {q.nqf_level}</Badge>}
-                    {q.credits != null && <Badge>{q.credits} credits</Badge>}
+                    {q.credits != null && <Badge>{q.credits} credits{q.knowledge_hours != null || q.practical_hours != null || q.work_experience_hours != null ? ` (KM ${toCredits(q.knowledge_hours) || 0} · PM ${toCredits(q.practical_hours) || 0} · WM ${toCredits(q.work_experience_hours) || 0})` : ""}</Badge>}
                     {q.notional_hours != null && <Badge tone="gold">{q.notional_hours.toLocaleString()} notional hours</Badge>}
                     {!q.qcto_code && !q.saqa_id && <span className="text-slate-400">SAQA ID and QCTO code not captured yet</span>}
                   </div>

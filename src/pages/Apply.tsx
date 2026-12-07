@@ -223,6 +223,9 @@ export default function Apply() {
               </Field>
               {selected && (
                 <div className="rounded-xl border border-gold-300 bg-gold-100 px-4 py-3 text-sm sm:col-span-2">
+                  {selected.entry_requirement && (
+                    <div className="mb-2 border-b border-gold-300 pb-2">Entry requirement: <strong className="text-brand-900">{selected.entry_requirement}</strong></div>
+                  )}
                   {fee > 0 ? (
                     <>Registration fee for this programme: <strong className="text-brand-900">{formatRand(fee)}</strong> <span className="text-gold-700">(non-refundable)</span>. It must be paid before you submit — payment details are in section 6.</>
                   ) : (

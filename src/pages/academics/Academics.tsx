@@ -136,8 +136,11 @@ function Curriculum({ qualificationId, editable }: { qualificationId: string; ed
             <Field label="Module code" hint="As in the QCTO curriculum document."><Input value={form.code} onChange={set("code")} /></Field>
             <Field label="Title" required><Input value={form.title} onChange={set("title")} required /></Field>
             <Field label="NQF level"><Input type="number" min={1} max={10} value={form.nqf_level} onChange={set("nqf_level")} /></Field>
-            <Field label="Credits"><Input type="number" min={0} value={form.credits} onChange={set("credits")} /></Field>
-            <Field label="Notional hours"><Input type="number" min={0} value={form.notional_hours} onChange={set("notional_hours")} /></Field>
+            <Field label="Credits" hint="1 credit = 10 notional hours.">
+              <Input type="number" min={0} value={form.credits}
+                onChange={(e) => { const c = e.target.value; setForm((f) => ({ ...f, credits: c, notional_hours: c === "" ? "" : String(Math.round(Number(c) * 10)) })); }} />
+            </Field>
+            <Field label="Notional hours" hint="Filled in from the credits. Change it only if the curriculum says otherwise."><Input type="number" min={0} value={form.notional_hours} onChange={set("notional_hours")} /></Field>
             <div className="flex gap-2 sm:col-span-2 lg:col-span-3">
               <Button type="submit" variant="gold" loading={saving}>Save</Button>
               <Button type="button" variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
@@ -149,12 +152,13 @@ function Curriculum({ qualificationId, editable }: { qualificationId: string; ed
       {TYPES.map((type) => {
         const list = (modules.data ?? []).filter((m) => m.module_type === type);
         const hours = list.reduce((s, m) => s + (m.notional_hours ?? 0), 0);
+        const credits = list.reduce((s, m) => s + (m.credits ?? 0), 0);
         const target = qual?.[TARGET[type]];
         return (
           <Card key={type}>
             <CardHeader
               title={`${MODULE_TYPE_LABELS[type].short} · ${MODULE_TYPE_LABELS[type].long}`}
-              description={`${list.length} module(s) · ${formatHours(hours)} notional hours${target ? ` of ${formatHours(target)} required` : ""}`}
+              description={`${list.length} module(s) · ${credits} credits${target ? ` of ${Math.round(target / 10)}` : ""} · ${formatHours(hours)} notional hours${target ? ` of ${formatHours(target)} required` : ""}`}
               action={editable && !editing && <Button size="sm" variant="outline" onClick={() => start("new", type)}><Plus className="h-4 w-4" /> Add {MODULE_TYPE_LABELS[type].short}</Button>}
             />
             {!list.length ? (

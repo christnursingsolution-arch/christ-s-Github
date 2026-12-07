@@ -1027,7 +1027,7 @@ Deno.serve(async (req) => {
           ${trackButton ? `<p>You can follow the progress of your application at any time:</p>${trackButton}` : ""}
           <p style="margin-top:24px"><strong>Please check the details you sent us.</strong> If anything is wrong, contact our office and quote your reference number.</p>
           ${detailsTable([
-            ["Course", [["Course applied for", qual?.title], ["Learning mode", MODES[app.learning_mode] ?? app.learning_mode],
+            ["Course", [["Course applied for", qual?.title], ["Entry requirement", qual?.entry_requirement], ["Learning mode", MODES[app.learning_mode] ?? app.learning_mode],
               ["Registration fee", Number(app.registration_fee_due) > 0 ? `${rand(app.registration_fee_due)} (non-refundable)` : null],
               ["Full tuition fee", Number(qual?.course_fee) > 0 ? rand(qual.course_fee) : null],
               ["Monthly fee option", Number(qual?.monthly_fee) > 0 ? `${rand(qual.monthly_fee)} per month${qual.monthly_payments ? ` for ${qual.monthly_payments} months` : ""}` : null]]],

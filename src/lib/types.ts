@@ -27,6 +27,8 @@ export interface Qualification {
   course_fee: number;
   monthly_fee: number;
   monthly_payments: number | null;
+  /** Migration 033: e.g. "Grade 12 (Matric pass)", typed by the office. */
+  entry_requirement?: string | null;
   is_active: boolean;
 }
 
