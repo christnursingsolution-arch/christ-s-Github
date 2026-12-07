@@ -5,12 +5,35 @@ import { supabase } from "@/lib/supabase";
  * History of who printed or downloaded what (migration 031).
  * Recording never blocks the person: if it fails, the print or download still happens.
  */
-export type ActivityAction = "print" | "download" | "export";
+export type ActivityAction =
+  | "print" | "download" | "export"
+  | "create" | "submit" | "record" | "approve" | "reject" | "cancel" | "register" | "status" | "delete" | "request";
 
 export const ACTION_LABELS: Record<ActivityAction, string> = {
   print: "Printed / saved as PDF",
   download: "Opened / downloaded",
   export: "Exported",
+  create: "Captured / added",
+  submit: "Sent for approval / received",
+  request: "Requested",
+  record: "Done with the code",
+  approve: "Approved / accepted",
+  reject: "Rejected",
+  cancel: "Cancelled / withdrawn",
+  register: "Registered / enrolled",
+  status: "Updated",
+  delete: "Deleted",
+};
+
+/** History categories (migration 043). */
+export const HISTORY_CATEGORIES: Record<string, string> = {
+  uniforms: "Uniforms",
+  payments: "Payments & payment approvals",
+  admissions: "Applications & admissions",
+  registrations: "Learner registrations",
+  learner_requests: "Deregistrations & deletions",
+  access: "Staff & learner registration approvals",
+  prints: "Prints & downloads",
 };
 
 export const ITEM_TYPES: Record<string, string> = {
@@ -27,6 +50,14 @@ export const ITEM_TYPES: Record<string, string> = {
   compliance_report: "QCTO compliance report",
   history: "History report",
   student_card: "Student card",
+  payment: "Payment",
+  uniform_order: "Uniform order",
+  uniform_item: "Uniform (item / price)",
+  application: "Application",
+  learner: "Learner",
+  learner_course: "Second course",
+  learner_request: "Learner request",
+  portal_access: "Portal registration",
 };
 
 export function logActivity(action: ActivityAction, itemType: string, itemId: string | null, label: string, details?: string) {

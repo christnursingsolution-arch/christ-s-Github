@@ -156,7 +156,7 @@ export function CoursesPanel({ student }: { student: Student }) {
       <ApprovalDialog
         open={Boolean(target)}
         title="Deregister learner"
-        description={<>Deregister <strong>{fullName(student)}</strong> ({student.student_number}) from <strong>{target?.label}</strong>. {isManagement ? "Type your management security code to confirm." : "Management must approve this."}</>}
+        description={<>Deregister <strong>{fullName(student)}</strong> ({student.student_number}) from <strong>{target?.label}</strong>. {isManagement ? "Type your management security code to confirm." : "Choose below whether a manager is on site."}</>}
         reasonLabel="Reason for deregistering"
         reasonRequired
         code={isManagement ? "required" : "optional"}

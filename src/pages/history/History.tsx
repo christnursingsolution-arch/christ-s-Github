@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Download, History as HistoryIcon, Printer } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Spinner, type BadgeTone } from "@/components/ui";
-import { ACTION_LABELS, ITEM_TYPES, logActivity, usePrintLog, type ActivityAction } from "@/lib/activity";
+import { ACTION_LABELS, HISTORY_CATEGORIES, ITEM_TYPES, logActivity, usePrintLog, type ActivityAction } from "@/lib/activity";
 import { supabase } from "@/lib/supabase";
 import { formatDate } from "@/lib/utils";
 
@@ -18,16 +18,26 @@ interface Row {
   item_id: string | null;
   item_label: string;
   details: string | null;
+  category: string | null;
 }
 
 const LIMIT = 5000;
-const ACTION_TONE: Record<ActivityAction, BadgeTone> = { print: "gold", download: "blue", export: "slate" };
+const ACTION_TONE: Record<ActivityAction, BadgeTone> = {
+  print: "gold", download: "blue", export: "slate", create: "blue", submit: "gold", request: "gold", record: "green",
+  approve: "green", reject: "red", cancel: "slate", register: "green", status: "blue", delete: "red",
+};
 const PLURAL: Record<string, string> = {
   invoice: "invoices", payslip: "payslips", learner_document: "learner documents", application_document: "applicant documents",
   staff_document: "staff documents", compliance_document: "compliance documents", practical_document: "practical documents",
   timetable: "timetables", marksheet: "mark sheets", logbook: "logbooks", compliance_report: "compliance reports", history: "history reports", student_card: "student cards",
+  payment: "payments", uniform_order: "uniform orders", uniform_item: "uniform items", application: "applications", learner: "learners",
+  learner_course: "second courses", learner_request: "learner requests", portal_access: "portal registrations",
 };
-const VERB: Record<ActivityAction, string> = { print: "printed", download: "opened", export: "exported" };
+const VERB: Record<ActivityAction, string> = {
+  print: "printed", download: "opened", export: "exported", create: "captured", submit: "sent for approval / received", request: "requested",
+  record: "done with the code", approve: "approved", reject: "rejected", cancel: "cancelled", register: "registered", status: "updated", delete: "deleted",
+};
+const categoryOf = (r: Row) => r.category || "prints";
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return iso(d); };
@@ -42,6 +52,7 @@ export default function History() {
   const [action, setAction] = useState("");
   const [type, setType] = useState("");
   const [search, setSearch] = useState(params.get("q") ?? "");
+  const [category, setCategory] = useState(params.get("category") ?? "");
 
   const log = useQuery({
     queryKey: ["activity_log", from, to],
@@ -61,9 +72,15 @@ export default function History() {
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return all.filter((r) =>
+      (!category || categoryOf(r) === category) &&
       (!person || (r.user_id ?? who(r)) === person) && (!action || r.action === action) && (!type || r.item_type === type) &&
       (!q || `${r.item_label} ${who(r)} ${r.user_email ?? ""}`.toLowerCase().includes(q)));
-  }, [all, person, action, type, search]);
+  }, [all, category, person, action, type, search]);
+  const perCategory = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of all) m.set(categoryOf(r), (m.get(categoryOf(r)) ?? 0) + 1);
+    return m;
+  }, [all]);
 
   // Who did what: per person, how many of each kind.
   const summary = useMemo(() => {
@@ -81,6 +98,7 @@ export default function History() {
 
   const period = `${formatDate(from)} – ${formatDate(to)}`;
   const filterText = [
+    category && (HISTORY_CATEGORIES[category] ?? category),
     person && `person: ${people.find(([k]) => k === person)?.[1]}`, action && ACTION_LABELS[action as ActivityAction].toLowerCase(),
     type && (ITEM_TYPES[type] ?? type).toLowerCase(), search.trim() && `“${search.trim()}”`,
   ].filter(Boolean).join(" · ");
@@ -89,8 +107,8 @@ export default function History() {
   function downloadCsv() {
     const cell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const lines = [
-      ["Date", "Time", "Person", "Email", "Action", "Type", "Item"].map(cell).join(","),
-      ...rows.map((r) => [iso(new Date(r.created_at)), time(r.created_at), who(r), r.user_email, ACTION_LABELS[r.action], ITEM_TYPES[r.item_type] ?? r.item_type, r.item_label].map(cell).join(",")),
+      ["Date", "Time", "Category", "Person", "Email", "Action", "Type", "Item", "Details"].map(cell).join(","),
+      ...rows.map((r) => [iso(new Date(r.created_at)), time(r.created_at), HISTORY_CATEGORIES[categoryOf(r)] ?? categoryOf(r), who(r), r.user_email, ACTION_LABELS[r.action] ?? r.action, ITEM_TYPES[r.item_type] ?? r.item_type, r.item_label, r.details].map(cell).join(",")),
     ];
     // The BOM makes Excel read the file as UTF-8 (names with accents, the "–" sign).
     const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
@@ -105,7 +123,7 @@ export default function History() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="History" description="Who printed or downloaded what, and when: invoices, payslips, documents, timetables, mark sheets and more."
+      <PageHeader title="History" description="Everything that was done, by whom and when: uniform orders, payments, applications, registrations, approvals, prints and downloads."
         actions={
           <div className="flex flex-wrap gap-2 print:hidden">
             <Button variant="outline" onClick={downloadCsv} disabled={!rows.length}><Download className="h-4 w-4" /> Download for Excel</Button>
@@ -113,6 +131,15 @@ export default function History() {
           </div>
         } />
       <p className="hidden text-sm text-slate-600 print:block">{period}{filterText ? ` · ${filterText}` : ""} · {rows.length} entries · printed {formatDate(iso(new Date()))}</p>
+
+      <div className="flex flex-wrap gap-2 print:hidden">
+        {[["", "Everything"], ...Object.entries(HISTORY_CATEGORIES)].map(([k, l]) => (
+          <button key={k} onClick={() => setCategory(k)}
+            className={`rounded-full px-4 py-1.5 text-sm font-medium ${category === k ? "bg-brand-800 text-white" : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-brand-50"}`}>
+            {l}{k ? ` (${perCategory.get(k) ?? 0})` : ` (${all.length})`}
+          </button>
+        ))}
+      </div>
 
       <Card className="print:hidden">
         <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-6">
@@ -143,13 +170,13 @@ export default function History() {
           {[["Today", 0], ["Last 7 days", 7], ["Last 30 days", 30], ["Last 12 months", 365]].map(([l, n]) => (
             <button key={l} className="font-medium text-brand-700 hover:underline" onClick={() => { setFrom(daysAgo(n as number)); setTo(iso(new Date())); }}>{l}</button>
           ))}
-          <button className="ml-auto text-slate-500 hover:underline" onClick={() => { setPerson(""); setAction(""); setType(""); setSearch(""); }}>Clear filters</button>
+          <button className="ml-auto text-slate-500 hover:underline" onClick={() => { setCategory(""); setPerson(""); setAction(""); setType(""); setSearch(""); }}>Clear filters</button>
         </div>
       </Card>
 
       {log.isLoading ? <Spinner label="Loading history…" />
         : log.error ? <Alert>{/activity_log/.test((log.error as Error).message) ? "Run migration 031 in Supabase first (see the README)." : (log.error as Error).message}</Alert>
-        : !rows.length ? <EmptyState icon={<HistoryIcon className="h-6 w-6" />} title="Nothing in this period" description={all.length ? "Nothing matches the filters." : "Prints and downloads show here from now on."} />
+        : !rows.length ? <EmptyState icon={<HistoryIcon className="h-6 w-6" />} title="Nothing in this period" description={all.length ? "Nothing matches the filters." : "Everything done in the system shows here from now on."} />
         : (
           <>
             {all.length >= LIMIT && <Alert tone="gold">Only the latest {LIMIT.toLocaleString("en-ZA")} entries are shown – choose a shorter period to see everything.</Alert>}
@@ -167,7 +194,7 @@ export default function History() {
                         <td className="px-4 py-3 text-slate-600">
                           {[...p.counts.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => {
                             const [act, t] = k.split("|");
-                            return <span key={k} className="mr-3 inline-block"><strong className="text-slate-800">{n}</strong> {n === 1 ? (ITEM_TYPES[t] ?? t).toLowerCase() : PLURAL[t] ?? t} {VERB[act as ActivityAction]}</span>;
+                            return <span key={k} className="mr-3 inline-block"><strong className="text-slate-800">{n}</strong> {n === 1 ? (ITEM_TYPES[t] ?? t).toLowerCase() : PLURAL[t] ?? t} {VERB[act as ActivityAction] ?? act}</span>;
                           })}
                         </td>
                         <td className="px-4 py-3 text-right font-semibold">{p.total}</td>
@@ -183,16 +210,19 @@ export default function History() {
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
-                    <tr><th className="px-4 py-2">When</th><th className="px-4 py-2">Who</th><th className="px-4 py-2">What</th><th className="px-4 py-2">Type</th><th className="px-4 py-2">Item</th></tr>
+                    <tr><th className="px-4 py-2">When</th><th className="px-4 py-2">Who</th><th className="px-4 py-2">Category</th><th className="px-4 py-2">What</th><th className="px-4 py-2">Item</th></tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {rows.map((r) => (
                       <tr key={r.id} className="break-inside-avoid">
                         <td className="whitespace-nowrap px-4 py-2 text-slate-500">{formatDate(r.created_at)} {time(r.created_at)}</td>
                         <td className="whitespace-nowrap px-4 py-2 font-medium text-slate-800" title={r.user_email ?? ""}>{who(r)}</td>
-                        <td className="whitespace-nowrap px-4 py-2"><Badge tone={ACTION_TONE[r.action]}>{ACTION_LABELS[r.action]}</Badge></td>
-                        <td className="whitespace-nowrap px-4 py-2 text-slate-600">{ITEM_TYPES[r.item_type] ?? r.item_type}</td>
-                        <td className="px-4 py-2 text-slate-800">{r.item_label}{r.details && <span className="text-slate-400"> · {r.details}</span>}</td>
+                        <td className="whitespace-nowrap px-4 py-2 text-slate-600">{HISTORY_CATEGORIES[categoryOf(r)] ?? categoryOf(r)}</td>
+                        <td className="whitespace-nowrap px-4 py-2"><Badge tone={ACTION_TONE[r.action] ?? "slate"}>{ACTION_LABELS[r.action] ?? r.action}</Badge></td>
+                        <td className="min-w-[22rem] px-4 py-2 text-slate-800">
+                          <span className="text-xs text-slate-500">{ITEM_TYPES[r.item_type] ?? r.item_type}: </span>{r.item_label}
+                          {r.details && <div className="text-xs text-slate-500">{r.details}</div>}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

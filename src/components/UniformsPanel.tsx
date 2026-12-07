@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Mail, Plus, Shirt } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, Field, Input, Select, Spinner, type BadgeTone } from "@/components/ui";
-import { approvalProblem } from "@/components/ApprovalDialog";
+import { approvalProblem, ManagerCodeChoice, ON_SITE_NEEDS_CODE } from "@/components/ApprovalDialog";
 import { POP_BUCKET } from "@/components/PaymentsPanel";
 import { useAuth } from "@/hooks/useAuth";
 import { useQualifications } from "@/hooks/useReferenceData";
@@ -134,6 +134,7 @@ export function UniformOrderForm({ student, onDone }: { student: UniformLearner;
   const [method, setMethod] = useState<PaymentMethod>("eft");
   const [reference, setReference] = useState(student.student_number);
   const [code, setCode] = useState("");
+  const [onSite, setOnSite] = useState(false);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -161,6 +162,7 @@ export function UniformOrderForm({ student, onDone }: { student: UniformLearner;
     if (item.personalised && !nameOn.trim()) return setError("Type the name to put on the uniform.");
     if (!pop && !isManagement) return setError("Attach the proof of payment (POP). The order cannot be captured without it.");
     if (isManagement && !code) return setError("Type your management security code.");
+    if (!isManagement && onSite && !code) return setError(ON_SITE_NEEDS_CODE);
     if (pop && pop.size > MAX_POP_MB * 1024 * 1024) return setError(`The proof of payment must be smaller than ${MAX_POP_MB} MB.`);
     setSaving(true);
     let popPath: string | null = null;
@@ -291,17 +293,17 @@ export function UniformOrderForm({ student, onDone }: { student: UniformLearner;
                 </Select>
               </Field>
               <Field label="Reference"><Input value={reference} onChange={(e) => setReference(e.target.value)} /></Field>
-              <Field label="Management security code" required={isManagement} className="sm:col-span-3"
-                hint={isManagement ? "Needed to record the payment." : "Leave empty to send the payment to Management for approval. The order waits until it is approved."}>
-                <Input type="password" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} />
-              </Field>
+              <div className="sm:col-span-3">
+                <ManagerCodeChoice management={isManagement} onSite={onSite} onSiteChange={setOnSite} code={code} onCodeChange={setCode}
+                  sendLabel="The order is captured now and the payment goes to Management to approve on their Approvals page. You can carry on working." />
+              </div>
             </div>
           </div>
         </>
       )}
 
       <div className="flex gap-2">
-        <Button type="submit" loading={saving} disabled={!item}>{isManagement || code ? "Capture order" : "Capture order and send payment for approval"}</Button>
+        <Button type="submit" loading={saving} disabled={!item}>{isManagement || onSite ? "Capture order" : "Capture order and send payment to Management"}</Button>
         <Button type="button" variant="outline" onClick={() => onDone("")}>Cancel</Button>
       </div>
     </form>

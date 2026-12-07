@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Clock, KeyRound, Paperclip, Plus, Trash2 } from "lucide-react";
+import { Clock, Paperclip, Plus, Trash2 } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, Field, Input, Select, Spinner } from "@/components/ui";
-import { ApprovalDialog, approvalProblem } from "@/components/ApprovalDialog";
+import { ApprovalDialog, approvalProblem, ManagerCodeChoice, ON_SITE_NEEDS_CODE } from "@/components/ApprovalDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import type { Payment, PaymentCategory, PaymentMethod, PaymentRequest } from "@/lib/types";
@@ -74,6 +74,7 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
   const requests = usePaymentRequests({ applicationId, studentId });
   const [pop, setPop] = useState<File | null>(null);
   const [code, setCode] = useState("");
+  const [onSite, setOnSite] = useState(false);
   const [notice, setNotice] = useState("");
   const [toDelete, setToDelete] = useState<Payment | null>(null);
   const [open, setOpen] = useState(false);
@@ -92,6 +93,7 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
     setForm({ amount: outstanding > 0 ? outstanding.toFixed(2) : "", payment_date: today(), method: "eft", category, reference: defaultReference ?? "", notes: "" });
     setPop(null);
     setCode("");
+    setOnSite(false);
     setNotice("");
     setOpen(true);
   }
@@ -102,6 +104,7 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
     setNotice("");
     if (!pop && !isManagement) return setError("Attach the proof of payment (POP). Payments cannot be sent without it.");
     if (isManagement && !code) return setError("Type your management security code to record this payment.");
+    if (!isManagement && onSite && !code) return setError(ON_SITE_NEEDS_CODE);
     if (pop && pop.size > MAX_POP_MB * 1024 * 1024) return setError(`The proof of payment must be smaller than ${MAX_POP_MB} MB.`);
     setSaving(true);
     let popPath: string | null = null;
@@ -231,18 +234,11 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
           <Field label="Proof of payment (POP)" required={!isManagement} hint="Bank slip, EFT confirmation or a photo of the receipt. PDF or picture, max 5 MB.">
             <Input type="file" accept="application/pdf,image/*" onChange={(e) => setPop(e.target.files?.[0] ?? null)} className="py-1.5" />
           </Field>
-          <Field
-            label="Management security code"
-            required={isManagement}
-            hint={isManagement ? "Needed to record a payment." : "Leave empty to send the payment to management for approval. Only type it if management gave it to you."}
-          >
-            <div className="relative">
-              <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <Input type="password" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} className="pl-9" />
-            </div>
-          </Field>
+          <div className="sm:col-span-2">
+            <ManagerCodeChoice management={isManagement} onSite={onSite} onSiteChange={setOnSite} code={code} onCodeChange={setCode} />
+          </div>
           <div className="flex gap-2 sm:col-span-2">
-            <Button type="submit" variant="gold" loading={saving}>{isManagement || code ? "Record payment" : "Send for approval"}</Button>
+            <Button type="submit" variant="gold" loading={saving}>{isManagement || onSite ? "Record payment" : "Send to Management"}</Button>
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
           </div>
         </form>

@@ -306,3 +306,11 @@ These limits are enforced by the database, not only hidden in the menu.
 - The learner is **emailed** when the order is captured, when the payment is approved or rejected, when it is ready and if it is cancelled. The email has a **Track my uniform order** link (`/uniform/<code>`); learners also see the progress in their portal.
 - Management can add more uniforms with pictures (one per colour), prices for bigger sizes, and which courses may order them.
 - Redeploy the **Application-email** function after this change.
+
+### Manager on site or not, and History by category (migration 043)
+
+- Wherever an administrator needs Management (payments, uniform orders, deregistering or deleting a learner), the form asks **"Is a manager on site?"**:
+  - **No – manager is not here:** it is sent to Management, who approve it on their **Approvals** page. The administrator can carry on working.
+  - **Yes – manager is here:** the manager types their security code and it is done straight away.
+  - Management always type their own code.
+- **History** (Management only) now records everything that is done, not only prints and downloads, in categories: **Uniforms**, **Payments & payment approvals**, **Applications & admissions**, **Learner registrations**, **Deregistrations & deletions**, **Staff & learner registration approvals**, and **Prints & downloads**. Each entry shows who did it, when, and whether a manager was on site (code typed) or it was sent for approval.

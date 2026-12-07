@@ -39,10 +39,11 @@ interface Props {
 export function ApprovalDialog({ open, title, description, reasonLabel, reasonRequired, code, confirmLabel, danger, onSubmit, onClose, children }: Props) {
   const [reason, setReason] = useState("");
   const [secret, setSecret] = useState("");
+  const [onSite, setOnSite] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { if (open) { setReason(""); setSecret(""); setError(""); } }, [open]);
+  useEffect(() => { if (open) { setReason(""); setSecret(""); setError(""); setOnSite(false); } }, [open]);
   if (!open) return null;
 
   async function submit(e: FormEvent) {
@@ -50,6 +51,7 @@ export function ApprovalDialog({ open, title, description, reasonLabel, reasonRe
     setError("");
     if (reasonLabel && reasonRequired && !reason.trim()) return setError("Please give a reason.");
     if (code === "required" && !secret) return setError("Please type the management security code.");
+    if (code === "optional" && onSite && !secret) return setError(ON_SITE_NEEDS_CODE);
     setBusy(true);
     try {
       const problem = await onSubmit({ reason: reason.trim(), code: secret });
@@ -76,25 +78,59 @@ export function ApprovalDialog({ open, title, description, reasonLabel, reasonRe
               <Textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} />
             </Field>
           )}
-          <Field
-            label="Management security code"
-            required={code === "required"}
-            hint={code === "optional" ? "Only if management is not available and gave you the code. Leave empty to send it to management for approval." : undefined}
-          >
-            <div className="relative">
-              <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <Input type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} className="pl-9" />
-            </div>
-          </Field>
+          <ManagerCodeChoice management={code === "required"} onSite={onSite} onSiteChange={setOnSite} code={secret} onCodeChange={setSecret} />
           {error && <Alert>{error}</Alert>}
         </div>
         <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-3">
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button type="submit" variant={danger ? "danger" : "gold"} loading={busy}>
-            {code === "optional" && !secret ? "Send for approval" : confirmLabel}
+            {code === "optional" && !onSite ? "Send to Management" : confirmLabel}
           </Button>
         </div>
       </form>
     </div>
   );
 }
+
+/**
+ * Is a manager on site? If yes, the manager types their security code and it is done at once.
+ * If not, the administrator sends it to Management, who approve it on their Approvals page,
+ * and the administrator can carry on working. Management always type their code.
+ */
+export function ManagerCodeChoice({ management, onSite, onSiteChange, code, onCodeChange, sendLabel = "Send it to Management to approve on their Approvals page. You can carry on working." }: {
+  management: boolean;
+  onSite: boolean;
+  onSiteChange: (v: boolean) => void;
+  code: string;
+  onCodeChange: (v: string) => void;
+  sendLabel?: string;
+}) {
+  const codeInput = (
+    <Field label="Management security code" required hint={management ? "Your security code is needed every time." : "The manager types their code here."}>
+      <div className="relative">
+        <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <Input type="password" autoComplete="off" value={code} onChange={(e) => onCodeChange(e.target.value)} className="pl-9" />
+      </div>
+    </Field>
+  );
+  if (management) return codeInput;
+  const option = (value: boolean, title: string, text: string) => (
+    <label className={`flex cursor-pointer gap-3 rounded-lg border-2 p-3 text-sm ${onSite === value ? "border-brand-600 bg-brand-50" : "border-slate-200 hover:border-brand-300"}`}>
+      <input type="radio" className="mt-1" checked={onSite === value} onChange={() => { onSiteChange(value); if (!value) onCodeChange(""); }} />
+      <span><span className="block font-semibold text-slate-800">{title}</span><span className="text-slate-600">{text}</span></span>
+    </label>
+  );
+  return (
+    <div className="space-y-2">
+      <div className="text-sm font-medium text-slate-700">Is a manager on site?</div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {option(false, "No – manager is not here", sendLabel)}
+        {option(true, "Yes – manager is here", "The manager types their security code now and it is done straight away.")}
+      </div>
+      {onSite && codeInput}
+    </div>
+  );
+}
+
+/** Message when "manager is here" was chosen but no code was typed. */
+export const ON_SITE_NEEDS_CODE = "Ask the manager to type their security code, or choose “No – manager is not here” to send it for approval.";

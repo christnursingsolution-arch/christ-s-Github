@@ -171,7 +171,7 @@ export default function Approvals() {
     <div className="mt-1 text-xs text-slate-500">
       {r.status === "approved" ? "Approved" : r.status === "rejected" ? "Rejected" : "Cancelled"} by {name(r.decided_by)}
       {r.decided_at && <> on {formatDate(r.decided_at)}</>}
-      {r.approved_with === "key" && " (admin used the management security code)"}
+      {r.approved_with === "key" && " (manager on site – security code typed)"}
       {r.decision_note && <> — {r.decision_note}</>}
     </div>
   );
