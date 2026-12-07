@@ -46,6 +46,7 @@ import CardCheck from "@/pages/CardCheck";
 import Gate from "@/pages/gate/Gate";
 import Approvals from "@/pages/approvals/Approvals";
 import Uniforms from "@/pages/uniforms/Uniforms";
+import UniformTrack from "@/pages/UniformTrack";
 import SetPassword from "@/pages/SetPassword";
 import StudentCardPage from "@/pages/students/StudentCardPage";
 import StudentCardsBatch from "@/pages/students/StudentCardsBatch";
@@ -94,6 +95,7 @@ export default function App() {
             <Route path="/:page/applicationstatus" element={<ApplicationStatus />} />
             <Route path="/home" element={<PublicHome />} />
             <Route path="/card/:token" element={<CardCheck />} />
+            <Route path="/uniform/:token" element={<UniformTrack />} />
             <Route path="/courses/:id" element={<CoursePage />} />
             <Route path="/news/:id" element={<PostPage />} />
             <Route path="/payslips/:id" element={<Protected><PayslipPrint /></Protected>} />

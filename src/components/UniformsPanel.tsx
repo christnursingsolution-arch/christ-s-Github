@@ -1,18 +1,57 @@
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Shirt } from "lucide-react";
+import { Check, Mail, Plus, Shirt } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, Field, Input, Select, Spinner, type BadgeTone } from "@/components/ui";
+import { approvalProblem } from "@/components/ApprovalDialog";
+import { POP_BUCKET } from "@/components/PaymentsPanel";
 import { useAuth } from "@/hooks/useAuth";
-import { supabase } from "@/lib/supabase";
-import type { UniformAccount, UniformItem, UniformOrder, UniformStatus } from "@/lib/types";
-import { formatDate, formatRand, friendlyError } from "@/lib/utils";
+import { useQualifications } from "@/hooks/useReferenceData";
+import { sendUniformEmail, supabase } from "@/lib/supabase";
+import type { PaymentMethod, Student, UniformAccount, UniformItem, UniformOrder, UniformStatus } from "@/lib/types";
+import { cn, formatDate, formatRand, friendlyError, PAYMENT_METHOD_LABELS } from "@/lib/utils";
 
 export const UNIFORM_STATUS: Record<UniformStatus, { label: string; tone: BadgeTone }> = {
+  awaiting_payment: { label: "Awaiting payment approval", tone: "red" },
   ordered: { label: "Ordered", tone: "gold" },
   ready: { label: "Ready to collect", tone: "blue" },
   collected: { label: "Collected", tone: "green" },
   cancelled: { label: "Cancelled", tone: "slate" },
 };
+
+export const UNIFORM_IMAGE_BUCKET = "uniform-images";
+
+/** Pictures are either part of the website (/uniforms/...) or uploaded by Management. */
+export function uniformImageUrl(path: string | null | undefined) {
+  if (!path) return null;
+  if (path.startsWith("/") || path.startsWith("http")) return path;
+  return supabase.storage.from(UNIFORM_IMAGE_BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+export function itemPrice(item: UniformItem, size?: string | null) {
+  const p = size ? item.size_prices?.[size] : undefined;
+  return Number(p ?? item.price);
+}
+
+/** "R450 (XXL, XXXL: R550)" */
+export function priceText(item: UniformItem) {
+  const extra = Object.entries(item.size_prices ?? {});
+  if (!extra.length) return formatRand(item.price);
+  const groups = new Map<number, string[]>();
+  for (const [s, p] of extra) groups.set(Number(p), [...(groups.get(Number(p)) ?? []), s]);
+  return `${formatRand(item.price)} (${[...groups.entries()].map(([p, s]) => `${s.join(", ")}: ${formatRand(p)}`).join("; ")})`;
+}
+
+export function colourImage(item: UniformItem, colour: string | null | undefined) {
+  if (!item.images?.length) return null;
+  const i = colour ? item.colours.indexOf(colour) : -1;
+  return uniformImageUrl(item.images[i >= 0 && item.images[i] ? i : 0]);
+}
+
+export function itemAllowed(item: UniformItem, courseIds: string[]) {
+  if (item.audience === "only") return courseIds.some((c) => item.qualification_ids.includes(c));
+  if (item.audience === "except") return !courseIds.some((c) => item.qualification_ids.includes(c));
+  return true;
+}
 
 export function useUniformItems() {
   return useQuery({
@@ -20,7 +59,7 @@ export function useUniformItems() {
     queryFn: async () => {
       const { data, error } = await supabase.from("uniform_items").select("*").order("sort_order").order("name");
       if (error) throw error;
-      return data as UniformItem[];
+      return (data as UniformItem[]).map((i) => ({ ...i, colours: i.colours ?? [], images: i.images ?? [], qualification_ids: i.qualification_ids ?? [], size_prices: i.size_prices ?? {}, audience: i.audience ?? "all" }));
     },
   });
 }
@@ -50,90 +89,256 @@ export function useUniformAccount(studentId: string) {
   });
 }
 
-/** Add a uniform order for one learner. */
-export function UniformOrderForm({ studentId, onDone }: { studentId: string; onDone: () => void }) {
+/** The learner's main course and any other active course. */
+function useCourseIds(student: UniformLearner) {
+  return useQuery({
+    queryKey: ["uniforms", "courses", student.id],
+    queryFn: async () => {
+      const { data } = await supabase.from("student_courses").select("qualification_id").eq("student_id", student.id).eq("status", "active");
+      const ids = ((data ?? []) as { qualification_id: string | null }[]).map((r) => r.qualification_id).filter(Boolean) as string[];
+      return [...new Set([student.qualification_id, ...ids].filter(Boolean) as string[])];
+    },
+  });
+}
+
+export type UniformLearner = Pick<Student, "id" | "first_names" | "surname" | "student_number" | "qualification_id" | "phone" | "email">;
+
+const today = () => new Date().toISOString().slice(0, 10);
+const MAX_POP_MB = 5;
+
+function Row({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex gap-3 border-b border-slate-200 py-1.5 text-sm last:border-0">
+      <span className="w-36 shrink-0 font-semibold text-slate-700">{label}:</span>
+      <span className="text-slate-900">{value || "—"}</span>
+    </div>
+  );
+}
+
+/** The uniform order form: learner details, the uniform, size, and the payment with POP. */
+export function UniformOrderForm({ student, onDone }: { student: UniformLearner; onDone: (message: string) => void }) {
   const items = useUniformItems();
+  const courses = useCourseIds(student);
+  const quals = useQualifications();
   const queryClient = useQueryClient();
-  const active = (items.data ?? []).filter((i) => i.active);
+  const isManagement = useAuth().hasRole("super_admin");
+
   const [itemId, setItemId] = useState("");
+  const [colour, setColour] = useState("");
   const [size, setSize] = useState("");
   const [quantity, setQuantity] = useState("1");
+  const [nameOn, setNameOn] = useState(`${student.first_names} ${student.surname}`.trim());
   const [notes, setNotes] = useState("");
+  const [pop, setPop] = useState<File | null>(null);
+  const [payDate, setPayDate] = useState(today());
+  const [method, setMethod] = useState<PaymentMethod>("eft");
+  const [reference, setReference] = useState(student.student_number);
+  const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const item = active.find((i) => i.id === itemId);
+
+  const courseIds = courses.data ?? [];
+  const available = useMemo(() => (items.data ?? []).filter((i) => i.active && Number(i.price) > 0 && itemAllowed(i, courseIds)), [items.data, courseIds]);
+  const item = available.find((i) => i.id === itemId);
+  const qty = Math.min(50, Math.max(1, Number(quantity) || 1));
+  const unit = item ? itemPrice(item, size) : 0;
+  const total = unit * qty;
+  const courseNames = courseIds.map((id) => quals.data?.find((q) => q.id === id)?.title).filter(Boolean).join(", ");
+
+  function choose(i: UniformItem) {
+    setItemId(i.id);
+    setColour(i.colours.length === 1 ? i.colours[0] : "");
+    setSize("");
+    setError("");
+  }
 
   async function save(e: FormEvent) {
     e.preventDefault();
     setError("");
-    if (!item) return setError("Choose a uniform item.");
-    if (item.sizes.length && !size) return setError("Choose a size.");
+    if (!item) return setError("Choose the uniform.");
+    if (item.colours.length && !colour) return setError("Choose the colour.");
+    if (item.sizes.length && !size) return setError("Choose the size.");
+    if (item.personalised && !nameOn.trim()) return setError("Type the name to put on the uniform.");
+    if (!pop && !isManagement) return setError("Attach the proof of payment (POP). The order cannot be captured without it.");
+    if (isManagement && !code) return setError("Type your management security code.");
+    if (pop && pop.size > MAX_POP_MB * 1024 * 1024) return setError(`The proof of payment must be smaller than ${MAX_POP_MB} MB.`);
     setSaving(true);
-    const { error } = await supabase.from("uniform_orders").insert({
-      student_id: studentId, item_id: item.id, size: size || null,
-      quantity: Math.max(1, Number(quantity) || 1), notes: notes.trim() || null,
+    let popPath: string | null = null;
+    if (pop) {
+      const ext = pop.name.split(".").pop()?.toLowerCase() || "pdf";
+      popPath = `${crypto.randomUUID()}/uniform-pop-${Date.now()}.${ext}`;
+      const { error: upErr } = await supabase.storage.from(POP_BUCKET).upload(popPath, pop, { contentType: pop.type || undefined });
+      if (upErr) { setSaving(false); return setError(friendlyError(upErr)); }
+    }
+    const { data, error } = await supabase.rpc("place_uniform_order", {
+      _student_id: student.id, _item_id: item.id, _size: size || null, _colour: colour || null, _quantity: qty,
+      _notes: notes.trim() || null,
+      _payment: { payment_date: payDate, method, reference: reference.trim() || null, pop_path: popPath },
+      _key: code || null,
+      _name_on_uniform: item.personalised ? nameOn.trim() : null,
     });
+    if (error) { setSaving(false); return setError(friendlyError(error)); }
+    const res = (data ?? {}) as { status?: string; order_id?: string };
+    const problem = approvalProblem(res.status);
+    if (problem) { setSaving(false); setCode(""); return setError(problem); }
+    const mail = res.order_id ? await sendUniformEmail(res.order_id) : { ok: false, message: "" };
     setSaving(false);
-    if (error) return setError(friendlyError(error));
-    queryClient.invalidateQueries({ queryKey: ["uniforms"] });
-    queryClient.invalidateQueries({ queryKey: ["invoices"] });
-    onDone();
+    ["uniforms", "payments", "approvals", "invoices"].forEach((k) => queryClient.invalidateQueries({ queryKey: [k] }));
+    onDone([
+      res.status === "ordered" ? "Order captured and payment recorded." : "Order captured. The payment was sent to Management for approval; the order goes ahead once it is approved.",
+      mail.ok ? `The learner was emailed with a tracking link (${mail.message.replace(/^Email sent to /, "").replace(/\.$/, "")}).` : `The learner was not emailed: ${mail.message}`,
+    ].join(" "));
   }
 
-  if (items.isLoading) return <Spinner />;
-  if (!active.length) return <Alert tone="gold">No uniform items have been set up yet. Management adds the items and prices on the Uniforms page.</Alert>;
+  if (items.isLoading || courses.isLoading) return <Spinner />;
 
   return (
-    <form onSubmit={save} className="space-y-3 rounded-lg border border-brand-200 bg-brand-50/40 p-4">
+    <form onSubmit={save} className="space-y-5 rounded-xl border border-brand-200 bg-white p-5">
       {error && <Alert>{error}</Alert>}
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="Item" required className="sm:col-span-3">
-          <Select value={itemId} onChange={(e) => { setItemId(e.target.value); setSize(""); }}>
-            <option value="">Choose…</option>
-            {active.map((i) => <option key={i.id} value={i.id}>{i.name} – {formatRand(i.price)}</option>)}
-          </Select>
-        </Field>
-        {item && item.sizes.length > 0 && (
-          <Field label="Size" required>
-            <Select value={size} onChange={(e) => setSize(e.target.value)}>
-              <option value="">Choose…</option>
-              {item.sizes.map((s) => <option key={s} value={s}>{s}</option>)}
-            </Select>
-          </Field>
-        )}
-        <Field label="Quantity" required>
-          <Input type="number" min={1} max={50} value={quantity} onChange={(e) => setQuantity(e.target.value)} />
-        </Field>
-        <Field label="Note" className={item?.sizes.length ? "" : "sm:col-span-2"}>
-          <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" />
-        </Field>
+
+      <div>
+        <h3 className="mb-1 text-sm font-semibold uppercase tracking-wide text-brand-700">Uniform order form</h3>
+        <div className="rounded-lg bg-slate-50 px-4 py-2">
+          <Row label="Name" value={student.first_names} />
+          <Row label="Surname" value={student.surname} />
+          <Row label="Course" value={courseNames} />
+          <Row label="Contact details" value={[student.phone, student.email].filter(Boolean).join(" · ")} />
+          <Row label="Date" value={formatDate(today())} />
+        </div>
       </div>
-      {item && <p className="text-sm text-slate-600">Total: <strong>{formatRand(item.price * Math.max(1, Number(quantity) || 1))}</strong>. This is added to what the learner owes.</p>}
+
+      <div>
+        <h3 className="mb-2 text-sm font-semibold text-slate-800">1. Choose the uniform</h3>
+        {!available.length ? (
+          <Alert tone="gold">No uniforms are available for this learner's course yet. Management sets the items and prices under Uniforms → Items &amp; prices.</Alert>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {available.map((i) => (
+              <button type="button" key={i.id} onClick={() => choose(i)}
+                className={cn("overflow-hidden rounded-xl border-2 text-left transition", i.id === itemId ? "border-brand-600 ring-2 ring-brand-200" : "border-slate-200 hover:border-brand-300")}>
+                {colourImage(i, null) && <img src={colourImage(i, null)!} alt={i.name} className="h-40 w-full bg-slate-50 object-contain" />}
+                <div className="p-3">
+                  <div className="flex items-center gap-1 text-sm font-semibold text-slate-800">{i.id === itemId && <Check className="h-4 w-4 text-brand-700" />}{i.name}</div>
+                  <div className="text-xs text-slate-600">{priceText(i)}</div>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {item && (
+        <>
+          {item.colours.length > 0 && (
+            <div>
+              <h3 className="mb-2 text-sm font-semibold text-slate-800">2. Colour</h3>
+              <div className="flex flex-wrap gap-3">
+                {item.colours.map((c) => (
+                  <button type="button" key={c} onClick={() => setColour(c)}
+                    className={cn("w-36 overflow-hidden rounded-xl border-2 text-center", colour === c ? "border-brand-600 ring-2 ring-brand-200" : "border-slate-200 hover:border-brand-300")}>
+                    {colourImage(item, c) && <img src={colourImage(item, c)!} alt={c} className="h-32 w-full bg-slate-50 object-contain" />}
+                    <div className="flex items-center justify-center gap-1 py-1.5 text-sm font-medium">{colour === c && <Check className="h-4 w-4 text-brand-700" />}{c}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {item.sizes.length > 0 && (
+            <div>
+              <h3 className="mb-2 text-sm font-semibold text-slate-800">{item.colours.length ? "3" : "2"}. Size</h3>
+              <div className="flex flex-wrap gap-2">
+                {item.sizes.map((s) => (
+                  <button type="button" key={s} onClick={() => setSize(s)}
+                    className={cn("flex h-14 w-14 items-center justify-center rounded-full border-2 text-sm font-bold", size === s ? "border-brand-700 bg-brand-700 text-white" : "border-slate-400 bg-white text-slate-800 hover:border-brand-500")}>
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            {item.personalised && (
+              <Field label="Name on the uniform" required className="sm:col-span-2" hint="Each uniform has the learner's own name on it.">
+                <Input value={nameOn} maxLength={40} onChange={(e) => setNameOn(e.target.value)} />
+              </Field>
+            )}
+            <Field label="Quantity" required>
+              <Input type="number" min={1} max={50} value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+            </Field>
+            <Field label="Note" className={item.personalised ? "sm:col-span-3" : "sm:col-span-2"}>
+              <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" />
+            </Field>
+          </div>
+
+          <div className="rounded-lg bg-brand-50 px-4 py-3 text-sm">
+            <div>Price: <strong>{item.sizes.length && !size ? priceText(item) : formatRand(unit)}</strong>{qty > 1 && <> × {qty}</>}</div>
+            <div className="text-base">Amount to pay: <strong>{item.sizes.length && !size ? "choose a size" : formatRand(total)}</strong></div>
+            {item.order_note && <p className="mt-1 text-red-700"><strong>Please note:</strong> {item.order_note}</p>}
+          </div>
+
+          <div>
+            <h3 className="mb-2 text-sm font-semibold text-slate-800">Payment (must be made before the order is captured)</h3>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="Proof of payment (POP)" required={!isManagement} className="sm:col-span-3" hint="PDF or photo, up to 5 MB.">
+                <Input type="file" accept="application/pdf,image/*" onChange={(e) => setPop(e.target.files?.[0] ?? null)} />
+              </Field>
+              <Field label="Date paid" required><Input type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} /></Field>
+              <Field label="Method" required>
+                <Select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
+                  {Object.entries(PAYMENT_METHOD_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </Select>
+              </Field>
+              <Field label="Reference"><Input value={reference} onChange={(e) => setReference(e.target.value)} /></Field>
+              <Field label="Management security code" required={isManagement} className="sm:col-span-3"
+                hint={isManagement ? "Needed to record the payment." : "Leave empty to send the payment to Management for approval. The order waits until it is approved."}>
+                <Input type="password" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} />
+              </Field>
+            </div>
+          </div>
+        </>
+      )}
+
       <div className="flex gap-2">
-        <Button type="submit" loading={saving}>Save order</Button>
-        <Button type="button" variant="outline" onClick={onDone}>Cancel</Button>
+        <Button type="submit" loading={saving} disabled={!item}>{isManagement || code ? "Capture order" : "Capture order and send payment for approval"}</Button>
+        <Button type="button" variant="outline" onClick={() => onDone("")}>Cancel</Button>
       </div>
     </form>
   );
 }
 
-/** Buttons to move an order along: ready, collected, cancel. */
+/** Buttons to move an order along: ready, collected, cancel. The learner is emailed. */
 export function UniformOrderActions({ order }: { order: UniformOrder }) {
   const queryClient = useQueryClient();
   const isManagement = useAuth().hasRole("super_admin");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [info, setInfo] = useState("");
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
 
   async function setStatus(status: UniformStatus, cancel_reason?: string) {
     setBusy(true);
     setError("");
+    setInfo("");
     const { error } = await supabase.from("uniform_orders").update({ status, cancel_reason: cancel_reason ?? null }).eq("id", order.id);
-    setBusy(false);
-    if (error) return setError(friendlyError(error));
+    if (error) { setBusy(false); return setError(friendlyError(error)); }
     setCancelling(false);
-    queryClient.invalidateQueries({ queryKey: ["uniforms"] });
+    if (status === "ready" || status === "cancelled") {
+      const r = await sendUniformEmail(order.id);
+      setInfo(r.ok ? "Learner emailed." : `Not emailed: ${r.message}`);
+    }
+    setBusy(false);
+    ["uniforms", "payments", "approvals"].forEach((k) => queryClient.invalidateQueries({ queryKey: [k] }));
+  }
+
+  async function email() {
+    setBusy(true);
+    setError("");
+    const r = await sendUniformEmail(order.id);
+    setBusy(false);
+    setInfo(r.ok ? r.message : `Not emailed: ${r.message}`);
   }
 
   if (cancelling) {
@@ -149,15 +354,18 @@ export function UniformOrderActions({ order }: { order: UniformOrder }) {
 
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2">
+      {order.status === "awaiting_payment" && <span className="text-xs text-slate-500">Waiting for Management to approve the payment (Approvals).</span>}
       {order.status === "ordered" && <Button size="sm" variant="outline" loading={busy} onClick={() => setStatus("ready")}>Mark ready</Button>}
       {(order.status === "ordered" || order.status === "ready") && <Button size="sm" variant="gold" loading={busy} onClick={() => setStatus("collected")}>Mark collected</Button>}
       {order.status === "ready" && <Button size="sm" variant="ghost" loading={busy} onClick={() => setStatus("ordered")}>Back to ordered</Button>}
-      {(order.status === "ordered" || (isManagement && order.status !== "cancelled")) && (
+      {(order.status === "awaiting_payment" || order.status === "ordered" || (isManagement && order.status !== "cancelled")) && (
         <Button size="sm" variant="ghost" className="text-red-700" onClick={() => { setReason(""); setCancelling(true); }}>Cancel…</Button>
       )}
-      {isManagement && order.status === "cancelled" && <Button size="sm" variant="ghost" loading={busy} onClick={() => setStatus("ordered")}>Re-open</Button>}
+      {isManagement && order.status === "cancelled" && order.payment_request_id === null && <Button size="sm" variant="ghost" loading={busy} onClick={() => setStatus("ordered")}>Re-open</Button>}
       {isManagement && order.status === "collected" && <Button size="sm" variant="ghost" loading={busy} onClick={() => setStatus("ready")}>Undo collected</Button>}
+      <Button size="sm" variant="ghost" loading={busy} onClick={email} title="Email the learner the order and tracking link"><Mail className="h-3.5 w-3.5" /> Email learner</Button>
       {error && <span className="text-xs text-red-700">{error}</span>}
+      {info && <span className="text-xs text-slate-600">{info}</span>}
     </div>
   );
 }
@@ -168,12 +376,14 @@ export function UniformOrderLine({ order }: { order: UniformOrder }) {
     <div>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-semibold text-slate-800">{order.item_name}</span>
+        {order.colour && <span className="text-sm text-slate-600">{order.colour}</span>}
         {order.size && <span className="text-sm text-slate-600">size {order.size}</span>}
         {order.quantity > 1 && <span className="text-sm text-slate-600">× {order.quantity}</span>}
         <Badge tone={st.tone}>{st.label}</Badge>
       </div>
       <div className="text-xs text-slate-500">
         {order.status === "cancelled" ? <s>{formatRand(order.total)}</s> : formatRand(order.total)} · ordered {formatDate(order.created_at)}
+        {order.name_on_uniform && ` · name: ${order.name_on_uniform}`}
         {order.collected_at && ` · collected ${formatDate(order.collected_at)}`}
         {order.cancel_reason && ` · cancelled: ${order.cancel_reason}`}
         {order.notes && ` · ${order.notes}`}
@@ -182,11 +392,39 @@ export function UniformOrderLine({ order }: { order: UniformOrder }) {
   );
 }
 
+const STEPS: { key: UniformStatus; label: string }[] = [
+  { key: "awaiting_payment", label: "Order captured" },
+  { key: "ordered", label: "Payment approved – ordered" },
+  { key: "ready", label: "Ready to collect" },
+  { key: "collected", label: "Collected" },
+];
+
+/** Progress of one order, for the learner. */
+export function UniformTracker({ status, cancelReason }: { status: UniformStatus; cancelReason?: string | null }) {
+  if (status === "cancelled") return <Alert tone="red">This order was cancelled{cancelReason ? `: ${cancelReason}` : "."}</Alert>;
+  const at = STEPS.findIndex((s) => s.key === status);
+  return (
+    <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+      {STEPS.map((s, i) => (
+        <li key={s.key} className="flex items-center gap-2">
+          <span className={cn("flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold",
+            i < at || status === "collected" ? "bg-brand-700 text-white" : i === at ? "bg-gold-400 text-brand-950" : "bg-slate-200 text-slate-500")}>
+            {i < at || status === "collected" ? <Check className="h-3 w-3" /> : i + 1}
+          </span>
+          <span className={cn(i <= at ? "font-semibold text-slate-800" : "text-slate-500")}>{s.label}</span>
+          {i < STEPS.length - 1 && <span className="text-slate-300">→</span>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 /** Uniforms on the learner file (staff) or in the learner's own portal. */
-export function UniformsPanel({ studentId, editable }: { studentId: string; editable: boolean }) {
-  const orders = useUniformOrders(studentId);
-  const account = useUniformAccount(studentId);
+export function UniformsPanel({ student, editable }: { student: UniformLearner; editable: boolean }) {
+  const orders = useUniformOrders(student.id);
+  const account = useUniformAccount(student.id);
   const [adding, setAdding] = useState(false);
+  const [notice, setNotice] = useState("");
   const list = orders.data ?? [];
   const acc = account.data;
 
@@ -195,8 +433,9 @@ export function UniformsPanel({ studentId, editable }: { studentId: string; edit
   return (
     <Card>
       <CardHeader title="Uniforms"
-        description={editable ? "Uniform orders. The price is added to what the learner owes. Record uniform payments under Payments with the type “Uniform”." : "Your uniform orders and what you still owe for them."}
-        action={editable && !adding && <Button size="sm" variant="gold" onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Order uniform</Button>} />
+        description={editable ? "Uniform orders. Payment with POP is captured on the order form." : "Your uniform orders. Follow each order here."}
+        action={editable && !adding && <Button size="sm" variant="gold" onClick={() => { setAdding(true); setNotice(""); }}><Plus className="h-4 w-4" /> Order uniform</Button>} />
+      {notice && <div className="px-5 pt-4"><Alert tone="green">{notice}</Alert></div>}
       {acc && Number(acc.charged) > 0 && (
         <div className="grid grid-cols-3 gap-3 border-b border-slate-100 px-5 py-3 text-sm">
           <div><div className="text-xs text-slate-500">Uniform total</div><div className="font-semibold">{formatRand(acc.charged)}</div></div>
@@ -204,14 +443,15 @@ export function UniformsPanel({ studentId, editable }: { studentId: string; edit
           <div><div className="text-xs text-slate-500">Outstanding</div><div className={Number(acc.outstanding) > 0 ? "font-semibold text-red-700" : "font-semibold text-brand-800"}>{formatRand(acc.outstanding)}</div></div>
         </div>
       )}
-      {adding && <div className="p-5"><UniformOrderForm studentId={studentId} onDone={() => setAdding(false)} /></div>}
+      {adding && <div className="p-5"><UniformOrderForm student={student} onDone={(m) => { setAdding(false); setNotice(m); }} /></div>}
       {orders.isLoading ? <Spinner /> : !list.length ? (
         !adding && <p className="flex items-center gap-2 px-5 py-4 text-sm text-slate-500"><Shirt className="h-4 w-4" /> No uniform orders yet.</p>
       ) : (
         <ul className="divide-y divide-slate-100">
           {list.map((o) => (
-            <li key={o.id} className="px-5 py-3">
+            <li key={o.id} className="space-y-2 px-5 py-3">
               <UniformOrderLine order={o} />
+              {!editable && <UniformTracker status={o.status} cancelReason={o.cancel_reason} />}
               {editable && <UniformOrderActions order={o} />}
             </li>
           ))}
@@ -220,3 +460,4 @@ export function UniformsPanel({ studentId, editable }: { studentId: string; edit
     </Card>
   );
 }
+

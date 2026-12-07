@@ -294,3 +294,15 @@ These limits are enforced by the database, not only hidden in the menu.
 - The order price is added to what the learner owes. Record uniform payments under **Payments** with type **Uniform** (POP and Management approval as usual).
 - Uniform orders appear on the learner file, on invoices, and in the learner's own portal.
 - Administrators can cancel an order (with a reason) only while it is still "Ordered"; only Management can undo a collection or re-open a cancelled order.
+
+### Uniform orders paid first, with pictures and tracking (migration 042, email function)
+
+- The uniforms from the order forms are added with their pictures:
+  - **Social Auxiliary Worker golf shirt** (pink or green, XS–XXXL): Social Auxiliary Worker learners only. Management must set its price and tick "Available to order".
+  - **Female scrubs** and **Male scrubs** (R650, name + emblem): every course except Social Auxiliary Worker.
+  - **Female jacket** and **Male jacket** (R450 for XS–XL, R550 for XXL–XXXL, name): every course.
+- The order form shows the learner's name, surname, course, contact details and date, the uniform pictures, colour, size circles, the name to put on the uniform, the price and "No refunds or exchanges".
+- **Payment first:** an order can only be captured with its payment and POP. It waits as "Awaiting payment approval" until Management approves the payment (Approvals), then becomes "Ordered". A rejected payment cancels the order.
+- The learner is **emailed** when the order is captured, when the payment is approved or rejected, when it is ready and if it is cancelled. The email has a **Track my uniform order** link (`/uniform/<code>`); learners also see the progress in their portal.
+- Management can add more uniforms with pictures (one per colour), prices for bigger sizes, and which courses may order them.
+- Redeploy the **Application-email** function after this change.

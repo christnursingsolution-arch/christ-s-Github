@@ -146,3 +146,25 @@ export async function requestPasswordReset(email: string) {
   const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/set-password` });
   if (error) throw error;
 }
+
+/** Emails the learner about their uniform order (what was ordered, its status and a tracking link). */
+export async function sendUniformEmail(orderId: string): Promise<{ ok: boolean; message: string }> {
+  try {
+    const { data, error } = await supabase.functions.invoke(EMAIL_FUNCTION, { body: { run: "uniform-order", order_id: orderId } });
+    if (error) {
+      const ctx = (error as { context?: Response }).context;
+      const text = ctx && typeof ctx.text === "function" ? await ctx.text().catch(() => "") : "";
+      try {
+        const j = JSON.parse(text) as { error?: string; detail?: string };
+        return { ok: false, message: [j.error, j.detail].filter(Boolean).join(": ") || error.message };
+      } catch {
+        return { ok: false, message: text || error.message };
+      }
+    }
+    const d = (data ?? {}) as { sent?: string; skipped?: string; error?: string };
+    if (d.sent) return { ok: true, message: `Email sent to ${d.sent}.` };
+    return { ok: false, message: d.skipped || d.error || "The email could not be sent." };
+  } catch (err) {
+    return { ok: false, message: (err as Error).message };
+  }
+}

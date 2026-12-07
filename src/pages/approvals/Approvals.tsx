@@ -6,7 +6,7 @@ import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageH
 import { ApprovalDialog, approvalProblem } from "@/components/ApprovalDialog";
 import { openPop } from "@/components/PaymentsPanel";
 import { useAuth } from "@/hooks/useAuth";
-import { supabase } from "@/lib/supabase";
+import { supabase, sendUniformEmail } from "@/lib/supabase";
 import type { PaymentRequest, StudentRequest } from "@/lib/types";
 import { formatDate, formatRand, friendlyError, PAYMENT_CATEGORY_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/utils";
 
@@ -269,6 +269,11 @@ export default function Approvals() {
           if (error) return friendlyError(error);
           const problem = approvalProblem((data as { status?: string })?.status);
           if (problem) return problem;
+          if (item.kind !== "student" && (item.row as { category?: string }).category === "uniform") {
+            // Tell the learner their uniform order went ahead (or was cancelled).
+            const { data: orders } = await supabase.from("uniform_orders").select("id").eq("payment_request_id", item.row.id);
+            for (const o of (orders ?? []) as { id: string }[]) await sendUniformEmail(o.id);
+          }
           refresh();
           return null;
         }}

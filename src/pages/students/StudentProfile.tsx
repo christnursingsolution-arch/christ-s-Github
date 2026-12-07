@@ -399,7 +399,7 @@ export default function StudentProfile() {
           <AssessmentsPanel studentId={s.id} staff />
           <PracticalPanel studentId={s.id} staff isAdmin={isAdmin} />
           {isAdmin && <TuitionPanel student={s} editable />}
-          {isAdmin && <UniformsPanel studentId={s.id} editable />}
+          {isAdmin && <UniformsPanel student={s} editable />}
           <div className="grid gap-4 sm:grid-cols-3">
             {UPCOMING.map((u) => (
               <div key={u.title} className="rounded-xl border border-dashed border-brand-300 bg-brand-50/50 p-4">

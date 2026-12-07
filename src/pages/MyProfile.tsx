@@ -70,7 +70,7 @@ export default function MyProfile() {
           </p>
         </Card>
           <TuitionPanel student={s} editable={false} />
-          <UniformsPanel studentId={s.id} editable={false} />
+          <UniformsPanel student={s} editable={false} />
           <PracticalPanel studentId={s.id} staff={false} />
         </div>
         <div className="space-y-6">

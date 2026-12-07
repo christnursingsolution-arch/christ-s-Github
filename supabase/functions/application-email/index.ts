@@ -816,6 +816,47 @@ Deno.serve(async (req) => {
     // ------------------------------------------------------------------
     // "You have a new message" email to staff (administrators only)
     // ------------------------------------------------------------------
+    // ------------------------------------------------------------------
+    // Uniform order: tell the learner what was ordered and where it is,
+    // with a link to track it (administrators).
+    // ------------------------------------------------------------------
+    if (run === "uniform-order") {
+      if (!(await callerIsAdmin())) return json({ error: "Only administrators can send uniform emails." }, 403);
+      const orderId = (input as { order_id?: unknown }).order_id;
+      if (typeof orderId !== "string" || !/^[0-9a-f-]{36}$/i.test(orderId)) return json({ error: "order_id is required" }, 400);
+      const { data: o } = await db.from("uniform_orders").select("*").eq("id", orderId).maybeSingle();
+      if (!o) return json({ error: "Order not found" }, 404);
+      const [{ data: s }, { data: settings }, { data: item }] = await Promise.all([
+        db.from("students").select("first_names, surname, email, student_number").eq("id", o.student_id).maybeSingle(),
+        db.from("institution_settings").select("*").maybeSingle(),
+        o.item_id ? db.from("uniform_items").select("order_note").eq("id", o.item_id).maybeSingle() : Promise.resolve({ data: null }),
+      ]);
+      if (!s?.email) return json({ skipped: "The learner has no email address on their file." });
+      const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
+      const what = [o.item_name, o.colour, o.size ? `size ${o.size}` : null, o.quantity > 1 ? `× ${o.quantity}` : null].filter(Boolean).join(" · ");
+      const msg: Record<string, [string, string]> = {
+        awaiting_payment: ["We have received your uniform order", "Your order has been captured. Your payment is being checked by management. As soon as it is approved, we will order your uniform."],
+        ordered: ["Your uniform order is confirmed", "Your payment has been approved and your uniform has been ordered. We will let you know when it is ready to collect."],
+        ready: ["Your uniform is ready to collect", "Your uniform is ready. Please collect it at the academy office."],
+        collected: ["Your uniform has been collected", "Your uniform has been collected. Thank you."],
+        cancelled: ["Your uniform order was cancelled", `Your uniform order was cancelled${o.cancel_reason ? `: ${o.cancel_reason}` : "."} Please contact the office if you have questions.`],
+      };
+      const [subjectText, intro] = msg[o.status] ?? msg.ordered;
+      const trackUrl = siteUrl ? `${siteUrl}/uniform/${o.track_token}` : "";
+      const html = layout(institution, logoUrl, `<p>Dear ${esc(s.first_names || "learner")},</p>
+        <p>${esc(intro)}</p>
+        ${box(`<strong>${esc(what)}</strong>${o.name_on_uniform ? `<br>Name on the uniform: ${esc(o.name_on_uniform)}` : ""}<br>Amount: ${esc(rand(Number(o.total)))}<br>Student number: ${esc(s.student_number)}`)}
+        ${item?.order_note ? `<p style="font-size:13px;color:#b91c1c">${esc(item.order_note)}</p>` : ""}
+        ${trackUrl ? `<p>You can see where your order is at any time:</p>${button(trackUrl, "Track my uniform order")}` : ""}
+        ${settings?.contact_phone ? `<p style="font-size:13px;color:#475569">Questions? Call ${esc(settings.contact_phone)}.</p>` : ""}`,
+        `${esc(institution)} · uniforms`);
+      const subject = `${subjectText} – ${institution}`;
+      const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution }, { email: s.email, name: s.first_names ?? "" }, settings?.contact_email ?? null, subject, html);
+      await db.from("email_log").insert({ application_id: null, student_id: o.student_id, email_type: `uniform-${o.status}`, to_email: s.email, subject, success: r.ok, error: r.error });
+      if (!r.ok) return json({ error: "Email provider rejected the message", detail: r.error }, 502);
+      return json({ sent: s.email });
+    }
+
     if (run === "staff-message") {
       if (!(await callerIsManagement())) return json({ error: "Only Management can notify staff." }, 403);
       const ids = (input as { message_ids?: unknown }).message_ids;

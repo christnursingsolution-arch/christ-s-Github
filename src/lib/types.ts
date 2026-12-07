@@ -862,7 +862,7 @@ export interface WebsiteEnquiry {
   created_at: string;
 }
 
-export type UniformStatus = "ordered" | "ready" | "collected" | "cancelled";
+export type UniformStatus = "awaiting_payment" | "ordered" | "ready" | "collected" | "cancelled";
 
 export interface UniformItem {
   id: string;
@@ -872,6 +872,13 @@ export interface UniformItem {
   price: number;
   active: boolean;
   sort_order: number;
+  colours: string[];
+  images: string[];
+  order_note: string | null;
+  audience: "all" | "only" | "except";
+  qualification_ids: string[];
+  size_prices: Record<string, number>;
+  personalised: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -881,6 +888,10 @@ export interface UniformOrder {
   student_id: string;
   item_id: string | null;
   item_name: string;
+  colour: string | null;
+  name_on_uniform: string | null;
+  payment_request_id: string | null;
+  track_token: string;
   size: string | null;
   quantity: number;
   unit_price: number;
