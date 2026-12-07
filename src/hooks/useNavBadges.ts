@@ -22,6 +22,9 @@ export function useNavBadges() {
           (await count(supabase.from("staff_messages").select("id", { count: "exact", head: true }).eq("from_management", false).is("read_at", null))) +
           (await count(supabase.from("staff_submissions").select("id", { count: "exact", head: true }).eq("status", "submitted")));
         out["website"] = await count(supabase.from("website_enquiries").select("id", { count: "exact", head: true }).eq("status", "new"));
+        out["approvals"] =
+          (await count(supabase.from("payment_requests").select("id", { count: "exact", head: true }).eq("status", "pending"))) +
+          (await count(supabase.from("student_requests").select("id", { count: "exact", head: true }).eq("status", "pending")));
       }
       if (portal) {
         const { data: me } = await supabase.from("staff_members").select("id").eq("user_id", session!.user.id).maybeSingle();

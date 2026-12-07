@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { BirthdaysCard } from "@/components/BirthdaysCard";
+import { usePendingApprovals } from "@/pages/approvals/Approvals";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, CheckCircle2, FileWarning, Hourglass, Inbox, UserCheck, Users, type LucideIcon } from "lucide-react";
 import { Card, CardHeader, PageHeader, Spinner } from "@/components/ui";
@@ -115,6 +116,7 @@ export default function Dashboard() {
             </ul>
           )}
         </Card>
+        <ApprovalsCard />
         <BirthdaysCard />
 
         <Card>
@@ -134,5 +136,23 @@ export default function Dashboard() {
         </Card>
       </div>
     </div>
+  );
+}
+
+/** Management sees what is waiting for their approval. */
+function ApprovalsCard() {
+  const { isAdmin } = useAuth();
+  const pending = usePendingApprovals(isAdmin);
+  const total = (pending.data?.payments ?? 0) + (pending.data?.learners ?? 0);
+  if (!isAdmin || !total) return null;
+  return (
+    <Link to="/approvals" className="block rounded-xl border border-gold-300 bg-gold-50 p-5 shadow-sm hover:bg-gold-100">
+      <div className="text-sm font-bold text-brand-900">Waiting for management approval</div>
+      <div className="mt-1 text-sm text-slate-700">
+        {[pending.data!.payments && `${pending.data!.payments} payment${pending.data!.payments === 1 ? "" : "s"}`,
+          pending.data!.learners && `${pending.data!.learners} learner request${pending.data!.learners === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}
+      </div>
+      <div className="mt-2 text-xs font-semibold text-brand-700">Open Approvals →</div>
+    </Link>
   );
 }

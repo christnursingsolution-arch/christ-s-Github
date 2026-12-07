@@ -8,6 +8,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { lookup, useFacilitators, useInstitutionSettings, useModules } from "@/hooks/useReferenceData";
 import { useTeachingGroups } from "@/hooks/useTeachingGroups";
 import { supabase } from "@/lib/supabase";
+import { fetchClassLearners } from "@/lib/classLearners";
 import type { Assessment, AssessmentMarkStatus, AssessmentResult, AssessmentType, Student } from "@/lib/types";
 import { ASSESSMENT_TYPE_LABELS, ATTEMPT_LABELS, cn, formatDate, friendlyError, fullName, OUTCOME_LABELS, moduleLabel } from "@/lib/utils";
 
@@ -145,8 +146,8 @@ export default function Marksheet() {
         const { data: pr } = await supabase.from("assessment_results").select("student_id").eq("assessment_id", assessment.parent_id).eq("outcome", "not_yet_competent");
         ids = (pr ?? []).map((r) => r.student_id as string);
       } else {
-        const { data: st } = await supabase.from("students").select("id").eq("group_id", assessment.group_id).in("status", ["active", "pending"]);
-        ids = (st ?? []).map((s) => s.id as string);
+        const st = assessment.group_id ? await fetchClassLearners<{ id: string }>(assessment.group_id, ["active", "pending"], "id, surname") : [];
+        ids = st.map((s) => s.id);
       }
       ids = [...new Set([...ids, ...results.map((r) => r.student_id)])];
       const { data: learners, error: e3 } = ids.length

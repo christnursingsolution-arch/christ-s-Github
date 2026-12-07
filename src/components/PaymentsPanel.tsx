@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2 } from "lucide-react";
+import { Clock, KeyRound, Paperclip, Plus, Trash2 } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, Field, Input, Select, Spinner } from "@/components/ui";
+import { ApprovalDialog, approvalProblem } from "@/components/ApprovalDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
-import type { Payment, PaymentCategory, PaymentMethod } from "@/lib/types";
+import type { Payment, PaymentCategory, PaymentMethod, PaymentRequest } from "@/lib/types";
 import { formatDate, formatRand, friendlyError, PAYMENT_CATEGORY_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/utils";
 
 interface Props {
@@ -36,12 +37,45 @@ export function usePayments({ applicationId, studentId }: { applicationId?: stri
   });
 }
 
+export const POP_BUCKET = "payment-proofs";
+const MAX_POP_MB = 5;
+
+export async function openPop(path: string) {
+  const { data, error } = await supabase.storage.from(POP_BUCKET).createSignedUrl(path, 120);
+  if (error) return alert(friendlyError(error));
+  window.open(data.signedUrl, "_blank", "noopener");
+}
+
+/** Payments sent by an administrator that are waiting for management. */
+export function usePaymentRequests({ applicationId, studentId }: { applicationId?: string; studentId?: string }) {
+  return useQuery({
+    queryKey: ["payments", "requests", applicationId ?? null, studentId ?? null],
+    enabled: Boolean(applicationId || studentId),
+    queryFn: async () => {
+      let q = supabase.from("payment_requests").select("*").in("status", ["pending", "rejected"]).order("requested_at", { ascending: false });
+      q = applicationId ? q.eq("application_id", applicationId) : q.eq("student_id", studentId!);
+      const { data, error } = await q;
+      if (error) {
+        if (/payment_requests/.test(error.message)) return [] as PaymentRequest[]; // migration 036 not run yet
+        throw error;
+      }
+      return data as PaymentRequest[];
+    },
+  });
+}
+
 const today = () => new Date().toISOString().slice(0, 10);
 
 export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, defaultReference, editable }: Props) {
-  const { hasRole } = useAuth();
+  const { hasRole, session } = useAuth();
+  const isManagement = hasRole("super_admin");
   const queryClient = useQueryClient();
   const payments = usePayments({ applicationId, studentId });
+  const requests = usePaymentRequests({ applicationId, studentId });
+  const [pop, setPop] = useState<File | null>(null);
+  const [code, setCode] = useState("");
+  const [notice, setNotice] = useState("");
+  const [toDelete, setToDelete] = useState<Payment | null>(null);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -56,33 +90,59 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
     // On a learner's account (no fee owing on an application) the usual payment is tuition.
     const category: PaymentCategory = applicationId || outstanding > 0 ? "registration_fee" : "tuition";
     setForm({ amount: outstanding > 0 ? outstanding.toFixed(2) : "", payment_date: today(), method: "eft", category, reference: defaultReference ?? "", notes: "" });
+    setPop(null);
+    setCode("");
+    setNotice("");
     setOpen(true);
   }
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    setSaving(true);
     setError("");
-    const { error } = await supabase.from("payments").insert({
-      application_id: applicationId ?? null,
-      student_id: studentId ?? null,
-      amount: Number(form.amount),
-      payment_date: form.payment_date,
-      method: form.method,
-      category: form.category,
-      reference: form.reference.trim() || null,
-      notes: form.notes.trim() || null,
+    setNotice("");
+    if (!pop && !isManagement) return setError("Attach the proof of payment (POP). Payments cannot be sent without it.");
+    if (isManagement && !code) return setError("Type your management security code to record this payment.");
+    if (pop && pop.size > MAX_POP_MB * 1024 * 1024) return setError(`The proof of payment must be smaller than ${MAX_POP_MB} MB.`);
+    setSaving(true);
+    let popPath: string | null = null;
+    if (pop) {
+      const ext = pop.name.split(".").pop()?.toLowerCase() || "pdf";
+      popPath = `${crypto.randomUUID()}/pop-${Date.now()}.${ext}`;
+      const { error: upErr } = await supabase.storage.from(POP_BUCKET).upload(popPath, pop, { contentType: pop.type || undefined });
+      if (upErr) { setSaving(false); return setError(friendlyError(upErr)); }
+    }
+    const { data, error } = await supabase.rpc("submit_payment", {
+      _payment: {
+        application_id: applicationId ?? null,
+        student_id: studentId ?? null,
+        amount: Number(form.amount),
+        payment_date: form.payment_date,
+        method: form.method,
+        category: form.category,
+        reference: form.reference.trim() || null,
+        notes: form.notes.trim() || null,
+        pop_path: popPath,
+      },
+      _key: code || null,
     });
     setSaving(false);
     if (error) return setError(friendlyError(error));
+    const status = (data as { status?: string })?.status;
+    const problem = approvalProblem(status);
+    if (problem) { setCode(""); return setError(problem); }
     setOpen(false);
+    setNotice(status === "recorded"
+      ? "Payment recorded."
+      : "Payment sent to management for approval. It will count once management approves it.");
     refresh();
   }
 
-  async function remove(p: Payment) {
-    if (!confirm(`Delete the payment of ${formatRand(p.amount)} on ${formatDate(p.payment_date)}?`)) return;
-    const { error } = await supabase.from("payments").delete().eq("id", p.id);
+  async function cancelRequest(r: PaymentRequest) {
+    if (!confirm(`Cancel the payment of ${formatRand(r.amount)} waiting for approval?`)) return;
+    const { data, error } = await supabase.rpc("decide_payment_request", { _request_id: r.id, _decision: "cancel", _note: null, _key: null });
     if (error) return setError(friendlyError(error));
+    const problem = approvalProblem((data as { status?: string })?.status);
+    if (problem) return setError(problem);
     refresh();
   }
 
@@ -92,6 +152,7 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
     queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
     queryClient.invalidateQueries({ queryKey: ["fee_schedule"] });
     queryClient.invalidateQueries({ queryKey: ["fee_accounts"] });
+    queryClient.invalidateQueries({ queryKey: ["approvals"] });
   }
 
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -106,6 +167,31 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
         )}
       />
       {error && <div className="px-5 pt-4"><Alert>{error}</Alert></div>}
+      {notice && <div className="px-5 pt-4"><Alert tone={notice.startsWith("Payment recorded") ? "green" : "gold"}>{notice}</Alert></div>}
+      {(requests.data?.length ?? 0) > 0 && (
+        <ul className="divide-y divide-gold-100 border-b border-gold-100 bg-gold-50/60">
+          {requests.data!.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+              <div>
+                <div className="text-sm font-semibold text-slate-800">
+                  {formatRand(r.amount)} <span className="font-normal text-slate-500">· {PAYMENT_CATEGORY_LABELS[r.category]}</span>{" "}
+                  {r.status === "pending"
+                    ? <Badge tone="gold"><Clock className="mr-1 inline h-3 w-3" />Waiting for management</Badge>
+                    : <Badge tone="red">Rejected</Badge>}
+                </div>
+                <div className="text-xs text-slate-500">{formatDate(r.payment_date)} · {PAYMENT_METHOD_LABELS[r.method]}{r.reference ? ` · Ref ${r.reference}` : ""} · sent {formatDate(r.requested_at)}</div>
+                {r.status === "rejected" && r.decision_note && <div className="text-xs text-red-600">Reason: {r.decision_note}</div>}
+              </div>
+              <div className="flex gap-1">
+                {r.pop_path && <Button size="sm" variant="ghost" onClick={() => openPop(r.pop_path!)}><Paperclip className="h-4 w-4" /> POP</Button>}
+                {r.status === "pending" && (r.requested_by === session?.user.id || isManagement) && editable && (
+                  <Button size="sm" variant="ghost" onClick={() => cancelRequest(r)}>Cancel</Button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
       {payments.isLoading ? <Spinner /> : (
         <ul className="divide-y divide-slate-100">
           {!payments.data?.length && <li className="px-5 py-4 text-sm text-slate-500">No payments recorded yet.</li>}
@@ -116,9 +202,12 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
                 <div className="text-xs text-slate-500">{formatDate(p.payment_date)} · {PAYMENT_METHOD_LABELS[p.method]}{p.reference ? ` · Ref ${p.reference}` : ""}</div>
                 {p.notes && <div className="text-xs text-slate-400">{p.notes}</div>}
               </div>
-              {editable && hasRole("super_admin") && (
-                <button onClick={() => remove(p)} className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600" title="Delete payment"><Trash2 className="h-4 w-4" /></button>
-              )}
+              <div className="flex items-center gap-1">
+                {p.pop_path && <button onClick={() => openPop(p.pop_path!)} className="rounded p-1 text-slate-400 hover:bg-brand-50 hover:text-brand-700" title="View proof of payment"><Paperclip className="h-4 w-4" /></button>}
+                {editable && isManagement && (
+                  <button onClick={() => setToDelete(p)} className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600" title="Delete payment"><Trash2 className="h-4 w-4" /></button>
+                )}
+              </div>
             </li>
           ))}
         </ul>
@@ -139,8 +228,21 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
           </Field>
           <Field label="Reference / receipt no."><Input value={form.reference} onChange={set("reference")} /></Field>
           <Field label="Notes"><Input value={form.notes} onChange={set("notes")} /></Field>
+          <Field label="Proof of payment (POP)" required={!isManagement} hint="Bank slip, EFT confirmation or a photo of the receipt. PDF or picture, max 5 MB.">
+            <Input type="file" accept="application/pdf,image/*" onChange={(e) => setPop(e.target.files?.[0] ?? null)} className="py-1.5" />
+          </Field>
+          <Field
+            label="Management security code"
+            required={isManagement}
+            hint={isManagement ? "Needed to record a payment." : "Leave empty to send the payment to management for approval. Only type it if management gave it to you."}
+          >
+            <div className="relative">
+              <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Input type="password" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} className="pl-9" />
+            </div>
+          </Field>
           <div className="flex gap-2 sm:col-span-2">
-            <Button type="submit" variant="gold" loading={saving}>Save payment</Button>
+            <Button type="submit" variant="gold" loading={saving}>{isManagement || code ? "Record payment" : "Send for approval"}</Button>
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
           </div>
         </form>
@@ -149,6 +251,25 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
           <Button size="sm" variant="outline" onClick={startNew}><Plus className="h-4 w-4" /> Record payment</Button>
         </div>
       ))}
+      <ApprovalDialog
+        open={Boolean(toDelete)}
+        title="Delete payment"
+        description={toDelete && <>Delete the payment of <strong>{formatRand(toDelete.amount)}</strong> on {formatDate(toDelete.payment_date)}? A copy is kept in the deleted-payments log.</>}
+        reasonLabel="Reason"
+        reasonRequired
+        code="required"
+        confirmLabel="Delete payment"
+        danger
+        onClose={() => setToDelete(null)}
+        onSubmit={async ({ reason, code }) => {
+          const { data, error } = await supabase.rpc("delete_payment", { _payment_id: toDelete!.id, _reason: reason, _key: code });
+          if (error) return friendlyError(error);
+          const problem = approvalProblem((data as { status?: string })?.status);
+          if (problem) return problem;
+          refresh();
+          return null;
+        }}
+      />
     </Card>
   );
 }

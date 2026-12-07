@@ -78,6 +78,8 @@ export interface Student extends LearnerDemographics {
   photo_path: string | null;
   qualification_id: string | null;
   group_id: string | null;
+  deregistered_at?: string | null;
+  deregistration_reason?: string | null;
   facilitator_id: string | null;
   learning_mode: LearningMode;
   registration_date: string;
@@ -173,7 +175,63 @@ export interface Payment {
   method: PaymentMethod;
   reference: string | null;
   notes: string | null;
+  pop_path?: string | null;
   created_at: string;
+}
+
+/** A payment sent by an administrator, waiting for management approval. */
+export interface PaymentRequest {
+  id: string;
+  application_id: string | null;
+  student_id: string | null;
+  payer_label: string | null;
+  category: PaymentCategory;
+  amount: number;
+  payment_date: string;
+  method: PaymentMethod;
+  reference: string | null;
+  notes: string | null;
+  pop_path: string | null;
+  status: "pending" | "approved" | "rejected" | "cancelled";
+  approved_with: "management" | "key" | null;
+  payment_id: string | null;
+  requested_by: string | null;
+  requested_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
+}
+
+/** An extra (second) course, or an earlier course kept as history. */
+export interface StudentCourse {
+  id: string;
+  student_id: string;
+  qualification_id: string | null;
+  group_id: string | null;
+  learning_mode: LearningMode | null;
+  status: "active" | "completed" | "deregistered";
+  application_id: string | null;
+  started_at: string;
+  ended_at: string | null;
+  end_reason: string | null;
+}
+
+/** Deregister / delete a learner: needs management approval. */
+export interface StudentRequest {
+  id: string;
+  student_id: string | null;
+  student_label: string;
+  course_id: string | null;
+  course_label: string | null;
+  action: "deregister" | "delete";
+  reason: string;
+  status: "pending" | "approved" | "rejected" | "cancelled";
+  approved_with: "management" | "key" | null;
+  requested_by: string | null;
+  requested_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
 }
 
 export interface InstitutionSettings {

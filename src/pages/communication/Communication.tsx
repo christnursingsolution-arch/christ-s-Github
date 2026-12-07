@@ -5,6 +5,7 @@ import { MessageSquare, Send } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { useGroups, useInstitutionSettings } from "@/hooks/useReferenceData";
 import { EMAIL_FUNCTION, supabase } from "@/lib/supabase";
+import { fetchClassLearners } from "@/lib/classLearners";
 import type { InstitutionSettings } from "@/lib/types";
 import { cn, formatDate } from "@/lib/utils";
 
@@ -138,8 +139,13 @@ function usePeople(audience: Audience, groupId: string, appStatus: string) {
         if (error) throw error;
         return map(data ?? [], "application_ids", (r) => r.reference_number);
       }
+      if (audience === "class") {
+        const data = await fetchClassLearners<{ id: string; first_names: string; surname: string; phone: string | null; alternative_phone: string | null; student_number: string; status: string }>(
+          groupId, ["active", "pending"], "id, first_names, surname, phone, alternative_phone, student_number, status");
+        return map(data, "student_ids", (r) => r.student_number);
+      }
       let q = supabase.from("students").select("id, first_names, surname, phone, alternative_phone, student_number, status").order("surname").limit(2000);
-      q = audience === "class" ? q.eq("group_id", groupId).in("status", ["active", "pending"]) : audience === "learners" ? q.eq("status", "active") : q.in("status", ["active", "pending"]);
+      q = audience === "learners" ? q.eq("status", "active") : q.in("status", ["active", "pending"]);
       const { data, error } = await q;
       if (error) throw error;
       return map(data ?? [], "student_ids", (r) => r.student_number);

@@ -6,7 +6,7 @@ import { Alert, Button, Card, EmptyState, Field, PageHeader, Select, Spinner } f
 import { CardBack, CardFront, cardDataFor, loadPhotos } from "@/components/StudentCard";
 import { useGroups, useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
 import { usePrintLog } from "@/lib/activity";
-import { supabase } from "@/lib/supabase";
+import { fetchClassLearners } from "@/lib/classLearners";
 import type { Student } from "@/lib/types";
 import { friendlyError, fullName } from "@/lib/utils";
 import { PrintStyle, type PrintMode } from "./StudentCardPage";
@@ -25,9 +25,7 @@ export default function StudentCardsBatch() {
     queryKey: ["card-batch", groupId],
     enabled: Boolean(groupId),
     queryFn: async () => {
-      const { data, error } = await supabase.from("students").select("*").eq("group_id", groupId).eq("status", "active").order("surname");
-      if (error) throw error;
-      return data as Student[];
+      return fetchClassLearners<Student>(groupId, ["active"]);
     },
   });
   const list = useMemo(() => students.data ?? [], [students.data]);

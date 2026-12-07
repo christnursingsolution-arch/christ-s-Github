@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useFacilitators, useModules } from "@/hooks/useReferenceData";
 import { useTeachingGroups } from "@/hooks/useTeachingGroups";
 import { supabase } from "@/lib/supabase";
+import { fetchClassLearners } from "@/lib/classLearners";
 import type { AttendanceRecord, AttendanceStatus, ClassSession, ModuleTopic, Student } from "@/lib/types";
 import { ATTENDANCE_LABELS, cn, formatHours, friendlyError, fullName, shortTime, moduleLabel } from "@/lib/utils";
 
@@ -90,9 +91,7 @@ export default function Register() {
     queryKey: ["group-learners", form.group_id],
     enabled: Boolean(form.group_id),
     queryFn: async () => {
-      const { data, error } = await supabase.from("students").select("*").eq("group_id", form.group_id).in("status", ["active", "pending"]).order("surname");
-      if (error) throw error;
-      return data as Student[];
+      return fetchClassLearners<Student>(form.group_id);
     },
   });
 

@@ -6,6 +6,8 @@ import { ArrowLeft, Camera, Download, IdCard, Pencil, Trash2, Upload, UserRound 
 import { Alert, Badge, Button, Card, CardHeader, PageHeader, Select, Spinner } from "@/components/ui";
 import { DocumentStatusBadge, StudentStatusBadge } from "@/components/StatusBadges";
 import { PaymentsPanel } from "@/components/PaymentsPanel";
+import { CoursesPanel, sendStudentAction, useStudentCourses } from "@/components/CoursesPanel";
+import { ApprovalDialog } from "@/components/ApprovalDialog";
 import { HoursProgress } from "@/components/HoursProgress";
 import { PracticalPanel } from "@/components/PracticalPanel";
 import { AssessmentsPanel } from "@/components/AssessmentsPanel";
@@ -211,6 +213,9 @@ export default function StudentProfile() {
   const facilitators = useFacilitators();
   const photoInput = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const courses = useStudentCourses(id);
 
   if (student.isLoading) return <Spinner label="Opening learner file…" />;
   if (student.error || !student.data) return <Alert>{student.error ? friendlyError(student.error) : "Learner not found."}</Alert>;
@@ -228,13 +233,13 @@ export default function StudentProfile() {
     queryClient.invalidateQueries({ queryKey: ["student", s.id] });
   }
 
-  async function remove() {
-    if (!confirm(`Permanently delete ${fullName(s)} (${s.student_number}) and their document checklist? This cannot be undone.`)) return;
-    const { error } = await supabase.from("students").delete().eq("id", s.id);
-    if (error) return setError(friendlyError(error));
+  function deleted(status: "done" | "pending") {
     queryClient.invalidateQueries({ queryKey: ["students"] });
     queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
-    navigate("/students");
+    queryClient.invalidateQueries({ queryKey: ["student-requests", s.id] });
+    queryClient.invalidateQueries({ queryKey: ["approvals"] });
+    if (status === "done") navigate("/students");
+    else setNotice("The request to delete this learner was sent to management. Nothing is deleted until management approves it.");
   }
 
   const qual = quals.data?.find((q) => q.id === s.qualification_id);
@@ -251,11 +256,24 @@ export default function StudentProfile() {
             <Link to="/students"><Button variant="outline"><ArrowLeft className="h-4 w-4" /> All learners</Button></Link>
             {isAdmin && <Link to={`/students/${s.id}/card`}><Button variant="outline"><IdCard className="h-4 w-4" /> Student card</Button></Link>}
             {isAdmin && <Link to={`/students/${s.id}/edit`}><Button variant="gold"><Pencil className="h-4 w-4" /> Edit</Button></Link>}
-            {hasRole("super_admin") && <Button variant="outline" onClick={remove} className="text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /></Button>}
+            {isAdmin && <Button variant="outline" onClick={() => setDeleting(true)} className="text-red-600 hover:bg-red-50" title="Delete learner file"><Trash2 className="h-4 w-4" /></Button>}
           </>
         }
       />
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
+      {notice && <div className="mb-4"><Alert tone="gold">{notice}</Alert></div>}
+      <ApprovalDialog
+        open={deleting}
+        title="Delete learner file"
+        description={<>Permanently delete <strong>{fullName(s)}</strong> ({s.student_number}) with their document checklist, marks and attendance. This cannot be undone. {hasRole("super_admin") ? "Type your management security code to confirm." : "Management must approve this."}<br /><span className="text-xs text-slate-500">To stop a learner who left, use Deregister instead; their file is kept.</span></>}
+        reasonLabel="Reason for deleting"
+        reasonRequired
+        code={hasRole("super_admin") ? "required" : "optional"}
+        confirmLabel="Delete now"
+        danger
+        onClose={() => setDeleting(false)}
+        onSubmit={(input) => sendStudentAction(s, "delete", input.reason, input.code, null, deleted)}
+      />
 
       <Card className="mb-6 overflow-hidden">
         <div className="h-20 bg-gradient-to-r from-brand-800 via-brand-700 to-brand-500" />
@@ -327,7 +345,9 @@ export default function StudentProfile() {
               <Detail label="Phone" value={s.emergency_contact_phone} />
             </dl>
           </Card>
+          <CoursesPanel student={s} />
           <HoursProgress studentId={s.id} qualificationId={s.qualification_id} />
+          {courses.data?.filter((c) => c.status === "active").map((c) => <HoursProgress key={c.id} studentId={s.id} qualificationId={c.qualification_id} />)}
           <AssessmentsPanel studentId={s.id} staff />
           <PracticalPanel studentId={s.id} staff isAdmin={isAdmin} />
           {isAdmin && <TuitionPanel student={s} editable />}

@@ -240,3 +240,17 @@ All invoices are listed under Financial Management → Invoices; learners see th
 - The learner file shows "🎂 Birthday today"; learners see a birthday greeting on their portal.
 - Date of birth: from the learner file / staff file (staff now have a **Date of birth** field), or read from a South African ID number. 29 February birthdays are celebrated on 28 February in other years.
 - **Settings → Institution & banking → Birthday wishes**: on/off, also staff, also SMS (uses SMS credits, off by default), and your own message (`{name}` = first name).
+
+## Two courses, deregistration, deletion and payment approval ✅ (migration 036)
+
+**Management security code.** The Super Administrator sets it on the **Approvals** page (at least 6 characters; changing it needs the current code). Management types it every time they approve, reject, deregister, delete or record a payment. Five wrong tries lock it for 15 minutes. It is stored scrambled (hashed) and nobody can read it from the app. *Forgotten code:* run `delete from public.management_key;` in the Supabase SQL editor, then set a new one.
+
+**Two courses at a time.** A learner keeps one learner file (one ID number). When an applicant who is already a learner is enrolled:
+- still attending (attendance in the last 30 days, newly enrolled, or the class has not started) → the new course is added as **Course 2**. At most two courses at a time.
+- stopped attending without being deregistered → enrolment is refused: they must be **deregistered** first.
+- deregistered or finished before → the new course becomes their current course; the old one is kept under "Earlier" on the learner file.
+Second-course learners appear on that class's register, marksheets, class cards and class SMS.
+
+**Deregister / delete.** On the learner file: **Courses → Deregister**, or the bin button to delete. An administrator gives a reason; it goes to management on the **Approvals** page (nothing changes until approved). If management is away and gave the admin the security code, the admin can type it to do it at once (the log shows "admin used the management security code"). Nobody can change a learner's status to Withdrawn or delete a learner directly any more.
+
+**Payments.** Recording a payment needs a **proof of payment (POP)** file (PDF or picture, max 5 MB) from administrators. It waits on the **Approvals** page and only counts (balance, registration fee, statements) once management approves with the security code. Management can view the POP, approve, or reject with a reason. Deleting a payment needs the security code and a reason, and a copy is kept. PayFast payments are confirmed by PayFast and are still recorded automatically.

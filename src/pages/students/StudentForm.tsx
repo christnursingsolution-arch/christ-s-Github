@@ -212,9 +212,10 @@ export default function StudentForm() {
               </Select>
             </Field>
             <Field label="Registration date" required><Input type="date" value={values.registration_date} onChange={set("registration_date")} required /></Field>
-            <Field label="Status" required>
+            <Field label="Status" required hint="To deregister a learner, use Deregister on their file (management must approve).">
               <Select value={values.status} onChange={set("status")} required>
-                {Object.entries(STATUS_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                {/* Deregistering needs management approval: use "Deregister" on the learner file. */}
+                {Object.entries(STATUS_LABELS).filter(([v]) => v !== "withdrawn" || values.status === "withdrawn").map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </Select>
             </Field>
             <Field label="Notes" className="sm:col-span-2 lg:col-span-3"><Textarea value={values.notes} onChange={set("notes")} /></Field>

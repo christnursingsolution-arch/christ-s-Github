@@ -7,6 +7,7 @@ import { attendancePercent } from "@/components/HoursProgress";
 import { lookup, useFacilitators, useInstitutionSettings, useModules, useQualifications } from "@/hooks/useReferenceData";
 import { useTeachingGroups } from "@/hooks/useTeachingGroups";
 import { supabase } from "@/lib/supabase";
+import { fetchClassLearners } from "@/lib/classLearners";
 import type { ClassSession, LearnerHours, Student } from "@/lib/types";
 import { cn, formatDate, formatHours, friendlyError, fullName, shortTime, moduleLabel } from "@/lib/utils";
 
@@ -87,8 +88,7 @@ function HoursReport({ groupId }: { groupId: string }) {
     queryKey: ["learner_hours", "group", groupId],
     enabled: Boolean(groupId),
     queryFn: async () => {
-      const { data: students, error } = await supabase.from("students").select("*").eq("group_id", groupId).order("surname");
-      if (error) throw error;
+      const students = await fetchClassLearners<Student>(groupId, null);
       const ids = (students as Student[]).map((s) => s.id);
       const { data: hours, error: e2 } = ids.length ? await supabase.from("learner_hours").select("*").in("student_id", ids) : { data: [], error: null };
       if (e2) throw e2;
