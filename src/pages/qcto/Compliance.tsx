@@ -112,6 +112,7 @@ function useCourseAccreditations() {
 // ---------------------------------------------------------------------
 function ProviderCard({ warnDays }: { warnDays: number }) {
   const settings = useInstitutionSettings();
+  const isManagement = useAuth().hasRole("super_admin");
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ body: "QCTO", type: "", number: "", start: "", expiry: "", warn: "60", alerts: true });
@@ -156,7 +157,7 @@ function ProviderCard({ warnDays }: { warnDays: number }) {
   return (
     <Card>
       <CardHeader title="Institution accreditation" description={st?.accreditation_type ? `Accredited as: ${st.accreditation_type}` : "Your institution's accreditation."}
-        action={!editing && <Button size="sm" variant="outline" className="print:hidden" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" /> Edit</Button>} />
+        action={!editing && isManagement && <Button size="sm" variant="outline" className="print:hidden" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" /> Edit</Button>} />
       {editing ? (
         <form onSubmit={save} className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
           <Field label="Accredited by"><Input value={form.body} onChange={set("body")} /></Field>

@@ -5,12 +5,17 @@ import { useQuery } from "@tanstack/react-query";
 import { Wallet } from "lucide-react";
 import { Alert, Badge, Card, EmptyState, Input, PageHeader, Spinner } from "@/components/ui";
 import { useInstitutionSettings } from "@/hooks/useReferenceData";
+import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import type { FeeAccount, PayfastPayment, Payment, Student } from "@/lib/types";
 import { cn, formatDate, formatRand, friendlyError, fullName, PAYMENT_CATEGORY_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/utils";
 
 export default function Finance() {
   const settings = useInstitutionSettings();
+  // Administrators see each learner's payments and what they owe, but not the
+  // academy's money totals, all payments received or PayFast takings.
+  const { hasRole } = useAuth();
+  const isManagement = hasRole("super_admin");
   const [tab, setTab] = useState<"all" | "arrears" | "payments" | "invoices">("all");
   const invoices = useInvoices();
   const [search, setSearch] = useState("");
@@ -31,6 +36,7 @@ export default function Finance() {
 
   const payments = useQuery({
     queryKey: ["payments", "recent"],
+    enabled: isManagement,
     queryFn: async () => {
       const { data, error } = await supabase.from("payments").select("*, students(id, first_names, surname, student_number), applications(id, first_names, surname, reference_number)")
         .order("payment_date", { ascending: false }).order("created_at", { ascending: false }).limit(200);
@@ -62,6 +68,7 @@ export default function Finance() {
   return (
     <div>
       <PageHeader title="Financial Management" description={st ? `Tuition accounts. Monthly payments open on the ${st.payment_window_start_day}th and are due by the ${st.payment_due_day}th of the next month; late payments get a ${Number(st.late_penalty_percent)}% penalty.` : "Tuition accounts."} />
+      {isManagement ? (
       <div className="mb-6 grid gap-4 sm:grid-cols-4">
         {[
           ["Total outstanding", formatRand(totals.outstanding), "text-brand-900"],
@@ -72,10 +79,13 @@ export default function Finance() {
           <Card key={label} className="p-4"><div className="text-xs text-slate-500">{label}</div><div className={cn("mt-1 text-xl font-bold", cls)}>{value}</div></Card>
         ))}
       </div>
+      ) : (
+        <div className="mb-6"><Alert tone="gold">You can see each learner's payments and what they owe. Totals for the academy are visible to Management only.</Alert></div>
+      )}
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-3">
           <div className="flex gap-1">
-            {(["all", "arrears", "payments", "invoices"] as const).map((t) => (
+            {(isManagement ? ["all", "arrears", "payments", "invoices"] as const : ["all", "arrears", "invoices"] as const).map((t) => (
               <button key={t} onClick={() => setTab(t)} className={cn("rounded-lg px-3 py-1.5 text-sm font-medium", tab === t ? "bg-brand-800 text-white" : "text-slate-600 hover:bg-brand-50")}>
                 {t === "arrears" ? `In arrears (${totals.inArrears})` : t === "all" ? `Tuition accounts (${all.length})` : t === "payments" ? "Recent payments" : "Invoices"}
               </button>
@@ -175,7 +185,7 @@ export default function Finance() {
           </div>
         )}
       </Card>
-      <OnlinePayments enabled={Boolean(settings.data?.payfast_enabled)} />
+      {isManagement && <OnlinePayments enabled={Boolean(settings.data?.payfast_enabled)} />}
     </div>
   );
 }

@@ -19,6 +19,7 @@ export interface NavItem {
 
 const ADMIN: AppRole[] = ["super_admin", "admin"];
 const STAFF: AppRole[] = ["super_admin", "admin", "facilitator"];
+const MGMT: AppRole[] = ["super_admin"];
 
 // The 16 CNS-IMS modules, in menu order.
 export const NAV_ITEMS: NavItem[] = [
@@ -48,10 +49,10 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "finance", label: "Financial Management", path: "/finance", icon: Wallet, roles: ADMIN, phase: "live",
     summary: "Student accounts, payments and balances.",
     planned: ["Student accounts opened automatically", "Registration and monthly tuition fees", "Invoices and automatic receipts", "Payment allocation and history", "Outstanding balances and overdue reminders", "Discounts, sponsorships and financial reports"] },
-  { key: "facilitators", label: "Facilitator & Staff", path: "/facilitators", icon: UserCheck, roles: ADMIN, phase: "live",
+  { key: "facilitators", label: "Facilitator & Staff", path: "/facilitators", icon: UserCheck, roles: MGMT, phase: "live",
     summary: "Staff profiles, contracts and allocations.",
     planned: ["Staff profiles and qualifications", "Employment contracts", "Module and group allocations", "Assessment responsibilities", "Staff attendance and performance records"] },
-  { key: "staff-inbox", label: "Staff Inbox", path: "/staff-inbox", icon: MessagesSquare, roles: ADMIN, phase: "live",
+  { key: "staff-inbox", label: "Staff Inbox", path: "/staff-inbox", icon: MessagesSquare, roles: MGMT, phase: "live",
     summary: "Messages from staff and work they uploaded.", planned: [] },
   { key: "timetables", label: "Timetable Management", path: "/timetables", icon: CalendarDays, roles: STAFF, phase: "live",
     summary: "Programme, class and facilitator schedules.",
@@ -80,9 +81,9 @@ export const NAV_ITEMS: NavItem[] = [
     summary: "Payments, deregistrations and deletions waiting for management approval.", planned: [] },
   { key: "gate", label: "Gate", path: "/gate", icon: ScanLine, roles: ["super_admin", "admin", "staff"], phase: "live",
     summary: "Scan student cards at the entrance.", planned: [] },
-  { key: "history", label: "History", path: "/history", icon: History, roles: ADMIN, phase: "live",
+  { key: "history", label: "History", path: "/history", icon: History, roles: MGMT, phase: "live",
     summary: "Who printed or downloaded what, and when.", planned: [] },
-  { key: "settings", label: "System Settings", path: "/settings", icon: Settings, roles: ADMIN, phase: "live",
+  { key: "settings", label: "System Settings", path: "/settings", icon: Settings, roles: MGMT, phase: "live",
     summary: "Users, roles, qualifications and groups.", planned: [] },
 ];
 

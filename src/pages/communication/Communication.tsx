@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MessageSquare, Send } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { useGroups, useInstitutionSettings } from "@/hooks/useReferenceData";
+import { useAuth } from "@/hooks/useAuth";
 import { EMAIL_FUNCTION, supabase } from "@/lib/supabase";
 import { fetchClassLearners } from "@/lib/classLearners";
 import type { InstitutionSettings } from "@/lib/types";
@@ -65,7 +66,10 @@ function useSmsStatus() {
 
 export default function Communication() {
   const [params, setParams] = useSearchParams();
-  const tab = (TABS.find(([t]) => t === params.get("tab"))?.[0] ?? "send") as Tab;
+  // Automatic SMS settings are System Settings: Management only.
+  const isManagement = useAuth().hasRole("super_admin");
+  const tabs = TABS.filter(([t]) => t !== "auto" || isManagement);
+  const tab = (tabs.find(([t]) => t === params.get("tab"))?.[0] ?? "send") as Tab;
   const status = useSmsStatus();
 
   return (
@@ -73,7 +77,7 @@ export default function Communication() {
       <PageHeader title="Communication" description="Send SMS to learners, applicants and staff, and choose which automatic SMS go out." />
       <SmsStatusBanner q={status} />
       <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 sm:w-fit">
-        {TABS.map(([t, label]) => (
+        {tabs.map(([t, label]) => (
           <button key={t} onClick={() => setParams({ tab: t })} className={cn("rounded-lg px-4 py-1.5 text-sm font-medium", tab === t ? "bg-brand-800 text-white" : "text-slate-600 hover:bg-brand-50")}>{label}</button>
         ))}
       </div>
@@ -154,6 +158,7 @@ function usePeople(audience: Audience, groupId: string, appStatus: string) {
 }
 
 function SendSms({ ready }: { ready: boolean }) {
+  const isManagement = useAuth().hasRole("super_admin");
   const queryClient = useQueryClient();
   const groups = useGroups();
   const settings = useInstitutionSettings();
@@ -240,7 +245,7 @@ function SendSms({ ready }: { ready: boolean }) {
                 <option value="class">A class</option>
                 <option value="learners">All active learners</option>
                 <option value="applicants">Applicants</option>
-                <option value="staff">All active staff</option>
+                {isManagement && <option value="staff">All active staff</option>}
                 <option value="pick">Choose learners one by one</option>
               </Select>
             </Field>

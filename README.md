@@ -263,3 +263,13 @@ Second-course learners appear on that class's register, marksheets, class cards 
 - **Staff file without a login**: Management clicks **Create login and email it**, chooses the access and types the security code. The staff member gets an email with a "Choose my password" button.
 - **Forgot password?** on the sign-in page now sends the academy's own email (through the email function) with a link to `/set-password`, where the person chooses a new password.
 - **One-time setup in Supabase:** Authentication → URL Configuration → **Redirect URLs** → add `https://YOUR-SITE/set-password` (your CNS-IMS address). Without it the email links open the home page instead of the "Choose your password" page.
+
+## What Administrators cannot see ✅ (migration 038)
+
+Only **Management** can:
+- open **System Settings** (users & roles, institution & banking, courses & fees, classes & intakes, document types, new-student documents), change the **automatic SMS** settings and the **provider accreditation** details. Administrators can still use courses and classes in their work, but must ask Management for changes.
+- open **History** (activity log).
+- open **Facilitator & Staff** (staff files, documents, staff register, pay) and the **Staff Inbox**, or SMS all staff. Every staff member still sees their own record on My Staff Portal.
+- see the academy's **money totals** on Financial Management (total outstanding, overdue, penalties), the list of all payments received, and PayFast takings. Administrators see each learner's account: what they paid and what they still owe, the arrears list and invoices.
+
+These limits are enforced by the database, not only hidden in the menu.
