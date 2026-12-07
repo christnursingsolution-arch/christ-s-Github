@@ -20,7 +20,7 @@ type Person = { id: string; kind: Kind; name: string; first: string; phone: stri
 type Audience = "class" | "learners" | "applicants" | "staff" | "pick";
 
 const MAX_MESSAGE = 480;
-const APPLICANT_STATUSES: [string, string][] = [["submitted", "New applications"], ["under_review", "Under review"], ["approved", "Approved (not yet enrolled)"]];
+const APPLICANT_STATUSES: [string, string][] = [["submitted", "New applications"], ["under_review", "Under review"], ["provisionally_accepted", "Provisionally accepted"], ["approved", "Approved (not yet enrolled)"]];
 
 /** South African cellphone numbers: 082 123 4567 -> 27821234567 (the same rule the SMS function uses). */
 export function smsNumber(raw: string | null | undefined) {

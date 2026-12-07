@@ -99,7 +99,7 @@ export interface StudentDocument {
   document_types?: Pick<DocumentType, "name" | "sort_order"> | null;
 }
 
-export type ApplicationStatus = "submitted" | "under_review" | "approved" | "rejected" | "enrolled" | "withdrawn";
+export type ApplicationStatus = "submitted" | "under_review" | "provisionally_accepted" | "approved" | "rejected" | "enrolled" | "withdrawn";
 
 /** Learner details used for QCTO learner records. */
 export interface LearnerDemographics {
@@ -139,6 +139,10 @@ export interface Application extends LearnerDemographics {
   registration_fee_due: number;
   group_id: string | null;
   decision_reason: string | null;
+  /** Provisionally accepted: why, what is still needed (one per line) and by when. */
+  provisional_reason?: string | null;
+  provisional_requirements?: string | null;
+  provisional_due?: string | null;
   review_notes: string | null;
   reviewed_at: string | null;
   student_id: string | null;

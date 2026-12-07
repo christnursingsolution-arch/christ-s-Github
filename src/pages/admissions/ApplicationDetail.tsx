@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowLeft, CheckCircle2, Download, FileText, GraduationCap, Mail, Search, XCircle } from "lucide-react";
-import { Alert, Button, Card, CardHeader, Field, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
+import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardList, Download, FileText, GraduationCap, Mail, Search, XCircle } from "lucide-react";
+import { Alert, Button, Card, CardHeader, Field, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { ApplicationStatusBadge } from "@/components/StatusBadges";
 import { PaymentsPanel, usePayments } from "@/components/PaymentsPanel";
 import { useGroups, useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
@@ -54,6 +54,8 @@ export default function ApplicationDetail() {
   const [groupId, setGroupId] = useState("");
   const [reason, setReason] = useState("");
   const [askReason, setAskReason] = useState(false);
+  const [prov, setProv] = useState({ reason: "", needs: "", due: "" });
+  const [askProv, setAskProv] = useState(false);
   const onboardingDocs = useOnboardingDocuments();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -114,6 +116,7 @@ export default function ApplicationDetail() {
     if (app.data) {
       setNotes(app.data.review_notes ?? "");
       setReason(app.data.decision_reason ?? "");
+      setProv({ reason: app.data.provisional_reason ?? "", needs: app.data.provisional_requirements ?? "", due: app.data.provisional_due ?? "" });
       const match = app.data.group_id ?? groups.data?.find((g) => g.qualification_id === app.data!.qualification_id && g.is_active)?.id;
       if (match && !groupId) setGroupId(match);
     }
@@ -152,13 +155,38 @@ export default function ApplicationDetail() {
       setAskReason(true);
       return setError("Please type the reason the applicant will receive, then click “Confirm: not successful”.");
     }
+    if (status === "provisionally_accepted" && !prov.needs.trim()) {
+      setBusy(null);
+      setAskProv(true);
+      return setError("Please list what is still needed (one item per line), then click “Confirm: provisionally accept”.");
+    }
     const update: Record<string, unknown> = { status, review_notes: notes.trim() || null, reviewed_by: user.user?.id, reviewed_at: new Date().toISOString() };
     if (status === "approved") update.group_id = groupId || null;
     if (status === "rejected") update.decision_reason = reason.trim();
+    if (status === "provisionally_accepted") Object.assign(update, provisionalFields());
     const { error } = await supabase.from("applications").update(update as never).eq("id", a.id);
     setBusy(null);
-    if (error) return setError(friendlyError(error));
+    if (error) return setError(/provisional/i.test(error.message) ? "Run migration 030 in Supabase first (see the README)." : friendlyError(error));
+    setAskProv(false);
     await notifyApplicant(a.id);
+    refresh();
+  }
+
+  function provisionalFields() {
+    return { provisional_reason: prov.reason.trim() || null, provisional_requirements: prov.needs.trim(), provisional_due: prov.due || null };
+  }
+
+  /** Already provisionally accepted: save the changed list and email the applicant again. */
+  async function updateProvisional() {
+    setError("");
+    if (!prov.needs.trim()) return setError("Please list what is still needed (one item per line).");
+    setBusy("prov-update");
+    const { error } = await supabase.from("applications").update(provisionalFields() as never).eq("id", a.id);
+    if (error) { setBusy(null); return setError(friendlyError(error)); }
+    const result = await sendApplicantEmail(a.id, true);
+    setBusy(null);
+    setAskProv(false);
+    setSendResult(result.ok ? { ok: true, message: `Updated list emailed to ${a.email}.` } : { ok: false, message: `Saved, but the email was not sent: ${result.message}` });
     refresh();
   }
 
@@ -189,6 +217,7 @@ export default function ApplicationDetail() {
     window.open(data.signedUrl, "_blank", "noopener");
   }
 
+  const extraFiles = (files.data ?? []).filter((f) => f.name.startsWith("extra-"));
   const address = [a.address_line1, a.address_line2, a.city, a.province, a.postal_code].filter(Boolean).join(", ");
   const dup = duplicates.data;
 
@@ -270,7 +299,39 @@ export default function ApplicationDetail() {
                   <Search className="h-4 w-4" /> Mark as under review
                 </Button>
               )}
-              {(a.status === "submitted" || a.status === "under_review" || a.status === "rejected") && (
+              {a.status === "provisionally_accepted" && !askProv && (
+                <div className="space-y-2 rounded-xl border border-gold-300 bg-gold-50 p-4 text-sm">
+                  <div className="flex items-center gap-2 font-semibold text-gold-800"><ClipboardList className="h-4 w-4" /> Provisionally accepted – waiting for:</div>
+                  <ul className="list-disc space-y-0.5 pl-5 text-slate-700">
+                    {(a.provisional_requirements ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l, i) => <li key={i}>{l}</li>)}
+                  </ul>
+                  {a.provisional_reason && <p className="text-slate-600"><strong>Reason sent:</strong> {a.provisional_reason}</p>}
+                  {a.provisional_due && <p className="text-slate-600"><strong>Due:</strong> {formatDate(a.provisional_due)}</p>}
+                  {extraFiles.length > 0 && <p className="font-medium text-brand-800">{extraFiles.length} document{extraFiles.length === 1 ? "" : "s"} uploaded by the applicant – see “Documents uploaded” below.</p>}
+                  <button onClick={() => { setAskProv(true); setError(""); }} className="text-xs font-medium text-brand-700 hover:underline">Change the list and email the applicant again</button>
+                  <p className="text-xs text-slate-500">When everything is in, choose the class and click <strong>Approve</strong>.</p>
+                </div>
+              )}
+              {askProv && (
+                <div className="space-y-2 rounded-xl border border-gold-300 bg-gold-50 p-3">
+                  <Field label="Reason (sent to the applicant)" hint="Optional – why it is provisional.">
+                    <Textarea rows={2} value={prov.reason} onChange={(e) => setProv({ ...prov, reason: e.target.value })} placeholder="e.g. Your final Matric results are still outstanding." />
+                  </Field>
+                  <Field label="What is still needed (sent to the applicant)" required hint="One item per line. The applicant can upload these on their tracking page.">
+                    <Textarea rows={4} value={prov.needs} onChange={(e) => setProv({ ...prov, needs: e.target.value })} placeholder={"Certified copy of your Matric certificate\nProof of payment of the registration fee"} />
+                  </Field>
+                  <Field label="Due date (optional)">
+                    <Input type="date" value={prov.due} onChange={(e) => setProv({ ...prov, due: e.target.value })} />
+                  </Field>
+                  <div className="flex flex-wrap gap-2">
+                    {a.status === "provisionally_accepted"
+                      ? <Button size="sm" onClick={updateProvisional} loading={busy === "prov-update"}>Save &amp; email the applicant again</Button>
+                      : <Button size="sm" onClick={() => setStatus("provisionally_accepted")} loading={busy === "provisionally_accepted"}>Confirm: provisionally accept</Button>}
+                    <Button size="sm" variant="ghost" onClick={() => setAskProv(false)}>Cancel</Button>
+                  </div>
+                </div>
+              )}
+              {(a.status === "submitted" || a.status === "under_review" || a.status === "rejected" || a.status === "provisionally_accepted") && (
                 <div className="space-y-3">
                   <Field label="Class offered (sent to the applicant when approved)" hint={groupStart(groupId)}>
                     <Select value={groupId} onChange={(e) => setGroupId(e.target.value)}>
@@ -278,6 +339,11 @@ export default function ApplicationDetail() {
                       {groups.data?.filter((g) => g.is_active).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
                     </Select>
                   </Field>
+                  {a.status !== "provisionally_accepted" && !askProv && (
+                    <Button variant="outline" className="w-full border-gold-400 text-gold-800 hover:bg-gold-50" onClick={() => { setAskProv(true); setAskReason(false); setError(""); }}>
+                      <ClipboardList className="h-4 w-4" /> Provisionally accept
+                    </Button>
+                  )}
                   <div className="grid grid-cols-2 gap-2">
                     <Button variant="primary" onClick={() => setStatus("approved")} loading={busy === "approved"}>
                       <CheckCircle2 className="h-4 w-4" /> Approve
@@ -380,7 +446,7 @@ export default function ApplicationDetail() {
           </Card>
 
           <Card>
-            <CardHeader title="Documents uploaded" description="Sent with the application." />
+            <CardHeader title="Documents uploaded" description={extraFiles.length ? "Sent with the application, and missing items uploaded later." : "Sent with the application."} />
             {files.isLoading ? <Spinner /> : !files.data?.length ? (
               <p className="px-5 py-6 text-sm text-slate-500">No documents were uploaded with this application.</p>
             ) : (
@@ -388,7 +454,10 @@ export default function ApplicationDetail() {
                 {files.data.filter((f) => !f.name.startsWith("signed-")).map((f) => (
                   <li key={f.name} className="flex items-center justify-between gap-3 px-5 py-3">
                     <span className="flex items-center gap-2 text-sm text-slate-700">
-                      <FileText className="h-4 w-4 text-brand-600" /> {FILE_LABELS[f.name.replace(/\.[^.]+$/, "")] ?? f.name}
+                      <FileText className="h-4 w-4 text-brand-600" />
+                      {f.name.startsWith("extra-")
+                        ? <span>Missing item uploaded by the applicant{f.created_at ? <span className="text-slate-400"> · {formatDate(f.created_at)}</span> : null}</span>
+                        : FILE_LABELS[f.name.replace(/\.[^.]+$/, "")] ?? f.name}
                     </span>
                     <Button size="sm" variant="ghost" onClick={() => openFile(f.name)}><Download className="h-4 w-4" /></Button>
                   </li>

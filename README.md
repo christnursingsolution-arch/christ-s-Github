@@ -183,3 +183,14 @@ All invoices are listed under Financial Management → Invoices; learners see th
   and add a line at the end of your SMS (e.g. a WhatsApp number).
 - Switch SMS on: buy SMS credits in Brevo, add the `SMS_SENDER` secret (max 11 letters, e.g. `CNSAcademy`)
   and redeploy the `Application-email` function. The page shows the credits left.
+
+## Provisionally accepted applications ✅ (migration 030)
+- On an application, **Provisionally accept** asks for the reason (optional), **what is still needed**
+  (one item per line, required) and an optional due date.
+- The applicant is emailed (and SMSed, if SMS is on) with the list and a link to their tracking page.
+- The tracking page shows the "Provisionally accepted" step and the list, and the applicant can **upload the
+  missing documents there** (PDF or photo, up to 15 files). The office sees them under "Documents uploaded".
+- Change the list later with "Change the list and email the applicant again".
+- When everything is in, choose the class and click **Approve** (the usual next step), or **Not successful**.
+- Admissions has a **Provisional** tab. Redeploy the `Application-email` function for the new email.
+

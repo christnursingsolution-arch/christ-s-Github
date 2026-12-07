@@ -11,6 +11,7 @@ import { APP_STATUS_LABELS, APPLICATION_FORM_PATH, cn, formatDate, friendlyError
 
 const TABS: { key: ApplicationStatus | "open" | "all"; label: string }[] = [
   { key: "open", label: "To review" },
+  { key: "provisionally_accepted", label: "Provisional" },
   { key: "approved", label: "Approved" },
   { key: "enrolled", label: "Enrolled" },
   { key: "rejected", label: APP_STATUS_LABELS.rejected },
@@ -69,6 +70,7 @@ export default function AdmissionsList() {
     const all = apps.data ?? [];
     return {
       open: all.filter((a) => isOpen(a.status)).length,
+      provisionally_accepted: all.filter((a) => a.status === "provisionally_accepted").length,
       approved: all.filter((a) => a.status === "approved").length,
       enrolled: all.filter((a) => a.status === "enrolled").length,
       rejected: all.filter((a) => a.status === "rejected").length,

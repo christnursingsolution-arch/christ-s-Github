@@ -49,7 +49,7 @@ const CORS = {
 const GREEN = "#0A4502";
 const GOLD = "#F9DF06";
 
-type Status = "submitted" | "under_review" | "approved" | "rejected" | "enrolled" | "withdrawn";
+type Status = "submitted" | "under_review" | "provisionally_accepted" | "approved" | "rejected" | "enrolled" | "withdrawn";
 
 const esc = (v: unknown) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
@@ -1037,6 +1037,20 @@ Deno.serve(async (req) => {
           <p>We will contact you if we need anything further, and you will receive another email once a decision has been made.</p>
           ${trackButton}`;
         break;
+      case "provisionally_accepted": {
+        subject = `Your application has been provisionally accepted – ${app.reference_number}`;
+        const needs = String(app.provisional_requirements ?? "").split(/\r?\n/).map((l: string) => l.replace(/^[-*•\s]+/, "").trim()).filter(Boolean);
+        body = `<p>Dear ${name},</p>
+          <p>Good news! Your application (<strong>${ref}</strong>) for ${programme} has been <strong style="color:${GREEN}">provisionally accepted</strong>.</p>
+          ${app.provisional_reason ? box(`<strong>Why provisionally:</strong> ${esc(app.provisional_reason).replace(/\n/g, "<br>")}`) : ""}
+          ${needs.length ? `<p style="margin-bottom:4px"><strong>To be fully accepted, we still need:</strong></p>
+            <ul style="margin-top:4px;padding-left:20px">${needs.map((n: string) => `<li style="margin:4px 0">${esc(n)}</li>`).join("")}</ul>` : ""}
+          ${app.provisional_due ? `<p>Please send this by <strong>${esc(fmtDate(app.provisional_due))}</strong>.</p>` : ""}
+          ${trackUrl ? `<p>You can upload the missing documents on your application page:</p>${button(trackUrl, "Upload what is missing")}` : "<p>Please send the missing items to our office and quote your reference number.</p>"}
+          ${owing > 0 ? `<p>The registration fee is still to be confirmed. If you have not paid yet, please use these details:</p>${bankDetails}` : ""}
+          <p>As soon as we have everything, your application moves to the next step and you will receive your class details. If you have any questions, please contact our office.</p>`;
+        break;
+      }
       case "approved": {
         subject = `Congratulations ${app.first_names} – your application has been approved`;
         const lead = Number(settings?.onboarding_lead_business_days ?? 5);
@@ -1092,6 +1106,7 @@ Deno.serve(async (req) => {
     const smsText: Record<string, string> = {
       submitted: `${institution}: Hi ${app.first_names}, we received your application ${app.reference_number}. It is now in process.${trackUrl ? ` Track it: ${trackUrl}` : ""}`,
       under_review: `${institution}: Your application ${app.reference_number} is being reviewed.`,
+      provisionally_accepted: `${institution}: Hi ${app.first_names}, your application ${app.reference_number} is provisionally accepted. Please check your email for what is still needed${app.provisional_due ? ` by ${fmtDate(app.provisional_due)}` : ""}.${trackUrl ? ` Upload here: ${trackUrl}` : ""}`,
       approved: `${institution}: Congratulations ${app.first_names}! Your application ${app.reference_number} is approved. Check your email for class details and documents to sign.${trackUrl ? ` ${trackUrl}` : ""}`,
       rejected: `${institution}: Your application ${app.reference_number} was not successful. Please check your email for details.`,
       enrolled: `${institution}: Welcome! You are enrolled.${student?.student_number ? ` Student number: ${student.student_number}.` : ""}`,

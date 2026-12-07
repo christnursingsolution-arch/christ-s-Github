@@ -26,7 +26,18 @@ interface Tracked {
   documents: string[];
   decision_reason: string | null;
   onboarding: Onboarding | null;
+  provisional?: Provisional | null;
 }
+
+interface Provisional {
+  upload_key: string;
+  reason: string | null;
+  requirements: string | null;
+  due: string | null;
+  uploads: string[];
+}
+
+const needsList = (text: string | null) => (text ?? "").split(/\r?\n/).map((l) => l.replace(/^[-*•\s]+/, "").trim()).filter(Boolean);
 
 interface Onboarding {
   upload_key: string;
@@ -160,11 +171,65 @@ function NextSteps({ ob, onUploaded }: { ob: Onboarding; onUploaded: () => void 
   );
 }
 
+/** Provisionally accepted: what is still needed, and a place to upload it. */
+function MissingItems({ p, onUploaded }: { p: Provisional; onUploaded: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState(0);
+  const needs = needsList(p.requirements);
+
+  async function upload(list: FileList | null) {
+    if (!list?.length) return;
+    setError("");
+    setDone(0);
+    const files = Array.from(list);
+    const big = files.find((f) => f.size > 5 * 1024 * 1024);
+    if (big) return setError(`"${big.name}" is larger than 5 MB. Please upload a smaller file or a photo.`);
+    if (p.uploads.length + files.length > 15) return setError("You can upload at most 15 files here. Please contact our office.");
+    setBusy(true);
+    let ok = 0;
+    for (const [i, file] of files.entries()) {
+      const ext = (file.name.split(".").pop() || "pdf").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "pdf";
+      const { error } = await supabase.storage.from("application-files").upload(`${p.upload_key}/extra-${Date.now() + i}.${ext}`, file);
+      if (error) { setError(/mime|type/i.test(error.message) ? `"${file.name}" is not a PDF or photo.` : friendlyError(error)); break; }
+      ok++;
+    }
+    setBusy(false);
+    setDone(ok);
+    if (ok) onUploaded();
+  }
+
+  return (
+    <div className="rounded-2xl border-2 border-gold-300 bg-white p-6 shadow-sm">
+      <h2 className="font-semibold text-brand-900">What we still need from you</h2>
+      {p.reason && <p className="mt-2 text-sm text-slate-600"><strong>Why provisionally:</strong> {p.reason}</p>}
+      {needs.length > 0 && (
+        <ul className="mt-3 space-y-1.5 text-sm">
+          {needs.map((n, i) => <li key={i} className="flex items-start gap-2"><Circle className="mt-1 h-2.5 w-2.5 shrink-0 fill-gold-500 text-gold-500" /><span className="text-slate-800">{n}</span></li>)}
+        </ul>
+      )}
+      {p.due && <p className="mt-3 text-sm text-slate-700">Please send this by <strong>{formatDate(p.due)}</strong>.</p>}
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <label className={cn("flex cursor-pointer items-center gap-2 rounded-lg bg-gold-400 px-4 py-2 text-sm font-semibold text-brand-950 hover:bg-gold-300", busy && "pointer-events-none opacity-60")}>
+          <FileUp className="h-4 w-4" /> {busy ? "Uploading…" : "Upload documents"}
+          <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic" className="hidden" onChange={(e) => { upload(e.target.files); e.target.value = ""; }} />
+        </label>
+        <span className="text-xs text-slate-500">PDF or photo, up to 5 MB each. You can choose several at once.</span>
+      </div>
+      {error && <div className="mt-3"><Alert>{error}</Alert></div>}
+      {done > 0 && <div className="mt-3"><Alert tone="green">Thank you – {done} document{done === 1 ? "" : "s"} received. Our office will check {done === 1 ? "it" : "them"} and let you know.</Alert></div>}
+      {p.uploads.length > 0 && (
+        <p className="mt-3 flex items-center gap-1.5 text-sm text-brand-800"><Check className="h-4 w-4" /> You have uploaded {p.uploads.length} document{p.uploads.length === 1 ? "" : "s"} so far.</p>
+      )}
+    </div>
+  );
+}
+
 function Progress({ app, settings, onRefresh, payTarget }: { app: Tracked; settings: InstitutionSettings | null; onRefresh: () => void; payTarget: { token?: string; reference?: string; id_number?: string } }) {
   const fee = Number(app.registration_fee_due);
   const owing = Math.max(0, fee - Number(app.amount_paid));
   const s = app.status;
-  const reviewedOrLater = ["under_review", "approved", "rejected", "enrolled"].includes(s);
+  const reviewedOrLater = ["under_review", "provisionally_accepted", "approved", "rejected", "enrolled"].includes(s);
   const decided = ["approved", "rejected", "enrolled"].includes(s);
 
   return (
@@ -204,9 +269,16 @@ function Progress({ app, settings, onRefresh, payTarget }: { app: Tracked; setti
           <Step state={reviewedOrLater ? (s === "under_review" ? "current" : "done") : "todo"} title="Being reviewed">
             {s === "submitted" ? "Our admissions team will review your application soon." : s === "under_review" ? "Our admissions team is reviewing your application now." : "Review completed."}
           </Step>
-          <Step state={s === "rejected" ? "failed" : decided ? "done" : "todo"} title={s === "rejected" ? "Not successful" : "Decision"}>
+          {s === "provisionally_accepted" && (
+            <Step state="current" title="Provisionally accepted">
+              Good news – your application is <strong className="text-brand-700">provisionally accepted</strong>{app.reviewed_at ? ` (${formatDate(app.reviewed_at)})` : ""}.
+              {" "}To be fully accepted, please send us what is listed below.
+            </Step>
+          )}
+          <Step state={s === "rejected" ? "failed" : decided ? "done" : "todo"} title={s === "rejected" ? "Not successful" : s === "provisionally_accepted" ? "Fully accepted" : "Decision"}>
             {s === "rejected" ? <>Unfortunately your application was not successful this time.{app.decision_reason && <> <strong>Reason:</strong> {app.decision_reason}</>} You are welcome to contact us or apply again for a future intake.</>
               : decided ? <>Congratulations, your application was <strong className="text-brand-700">approved</strong>{app.reviewed_at ? ` on ${formatDate(app.reviewed_at)}` : ""}.</>
+              : s === "provisionally_accepted" ? "Once we have everything, you will be fully accepted and receive your class details."
               : "You will be emailed as soon as a decision is made."}
           </Step>
           {s !== "rejected" && (
@@ -218,6 +290,7 @@ function Progress({ app, settings, onRefresh, payTarget }: { app: Tracked; setti
         </ol>
       </div>
 
+      {app.provisional && <MissingItems p={app.provisional} onUploaded={onRefresh} />}
       {app.onboarding && <NextSteps ob={app.onboarding} onUploaded={onRefresh} />}
 
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -228,7 +301,7 @@ function Progress({ app, settings, onRefresh, payTarget }: { app: Tracked; setti
             return (
               <li key={k} className="flex items-center gap-2">
                 {got ? <Check className="h-4 w-4 text-brand-600" /> : <X className="h-4 w-4 text-red-500" />}
-                <span className={got ? "text-slate-700" : "text-red-600"}>{label}{!got && " — not received, please send it to our office"}</span>
+                <span className={got ? "text-slate-700" : "text-red-600"}>{label}{!got && (app.provisional ? " — not received, you can upload it above" : " — not received, please send it to our office")}</span>
               </li>
             );
           })}

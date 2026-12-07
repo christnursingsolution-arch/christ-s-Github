@@ -55,6 +55,7 @@ export function friendlyError(error: unknown): string {
 export const APP_STATUS_LABELS: Record<import("./types").ApplicationStatus, string> = {
   submitted: "New",
   under_review: "Under review",
+  provisionally_accepted: "Provisionally accepted",
   approved: "Approved",
   rejected: "Not successful",
   enrolled: "Enrolled",
