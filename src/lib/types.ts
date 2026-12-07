@@ -861,3 +861,44 @@ export interface WebsiteEnquiry {
   notes: string | null;
   created_at: string;
 }
+
+export type UniformStatus = "ordered" | "ready" | "collected" | "cancelled";
+
+export interface UniformItem {
+  id: string;
+  name: string;
+  description: string | null;
+  sizes: string[];
+  price: number;
+  active: boolean;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface UniformOrder {
+  id: string;
+  student_id: string;
+  item_id: string | null;
+  item_name: string;
+  size: string | null;
+  quantity: number;
+  unit_price: number;
+  total: number;
+  status: UniformStatus;
+  notes: string | null;
+  ordered_by: string | null;
+  created_at: string;
+  ready_at: string | null;
+  collected_at: string | null;
+  collected_by: string | null;
+  cancelled_at: string | null;
+  cancelled_by: string | null;
+  cancel_reason: string | null;
+}
+
+export interface UniformAccount {
+  charged: number;
+  paid: number;
+  outstanding: number;
+}

@@ -45,6 +45,7 @@ import History from "@/pages/history/History";
 import CardCheck from "@/pages/CardCheck";
 import Gate from "@/pages/gate/Gate";
 import Approvals from "@/pages/approvals/Approvals";
+import Uniforms from "@/pages/uniforms/Uniforms";
 import SetPassword from "@/pages/SetPassword";
 import StudentCardPage from "@/pages/students/StudentCardPage";
 import StudentCardsBatch from "@/pages/students/StudentCardsBatch";
@@ -128,6 +129,7 @@ export default function App() {
               <Route path="practical/:id" element={<RequireRole roles={STAFF}><PlacementDetail /></RequireRole>} />
               <Route path="qcto" element={<RequireRole roles={MGMT}><Compliance /></RequireRole>} />
               <Route path="documents" element={<RequireRole roles={ADMIN}><DocumentsOverview /></RequireRole>} />
+              <Route path="uniforms" element={<RequireRole roles={ADMIN}><Uniforms /></RequireRole>} />
               <Route path="finance" element={<RequireRole roles={MGMT}><Finance /></RequireRole>} />
               <Route path="website" element={<RequireRole roles={MGMT}><WebsiteAdmin /></RequireRole>} />
               <Route path="communication" element={<RequireRole roles={MGMT}><Communication /></RequireRole>} />

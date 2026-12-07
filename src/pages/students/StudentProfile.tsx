@@ -12,6 +12,7 @@ import { HoursProgress } from "@/components/HoursProgress";
 import { PracticalPanel } from "@/components/PracticalPanel";
 import { AssessmentsPanel } from "@/components/AssessmentsPanel";
 import { TuitionPanel } from "@/components/TuitionPanel";
+import { UniformsPanel } from "@/components/UniformsPanel";
 import { InvoicesPanel } from "@/components/InvoicesPanel";
 import { useAuth } from "@/hooks/useAuth";
 import { useFacilitators, useGroups, useQualifications } from "@/hooks/useReferenceData";
@@ -398,6 +399,7 @@ export default function StudentProfile() {
           <AssessmentsPanel studentId={s.id} staff />
           <PracticalPanel studentId={s.id} staff isAdmin={isAdmin} />
           {isAdmin && <TuitionPanel student={s} editable />}
+          {isAdmin && <UniformsPanel studentId={s.id} editable />}
           <div className="grid gap-4 sm:grid-cols-3">
             {UPCOMING.map((u) => (
               <div key={u.title} className="rounded-xl border border-dashed border-brand-300 bg-brand-50/50 p-4">

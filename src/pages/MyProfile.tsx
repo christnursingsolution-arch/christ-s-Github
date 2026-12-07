@@ -12,6 +12,7 @@ import { AssessmentsPanel } from "@/components/AssessmentsPanel";
 import { ClassTimetableCard } from "@/components/ClassTimetableCard";
 import { PracticalPanel } from "@/components/PracticalPanel";
 import { TuitionPanel } from "@/components/TuitionPanel";
+import { UniformsPanel } from "@/components/UniformsPanel";
 import { InvoicesPanel } from "@/components/InvoicesPanel";
 import { CardFront, cardDataFor, loadPhotos } from "@/components/StudentCard";
 import { useGroups, useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
@@ -69,6 +70,7 @@ export default function MyProfile() {
           </p>
         </Card>
           <TuitionPanel student={s} editable={false} />
+          <UniformsPanel studentId={s.id} editable={false} />
           <PracticalPanel studentId={s.id} staff={false} />
         </div>
         <div className="space-y-6">

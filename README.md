@@ -286,3 +286,11 @@ These limits are enforced by the database, not only hidden in the menu.
 - **Financial Management**, **Graduation**, **Inventory** and **Approvals** are Management only. Administrators still see each learner's payments and outstanding balance on the learner file, and still send payments with a POP for approval.
 - **Uniforms** is a separate item that Administrators keep.
 - **Payslips** are made by Management only. Staff (including administrators) receive theirs in **My Staff Portal** and by email.
+
+### Uniforms (migration 041)
+
+- New **Uniforms** page for Management and Administrators: take orders (learner, item, size, quantity), mark them **ready** and **collected**, and see a **Sizes to order** count for the supplier.
+- **Management** sets the items, sizes and prices (Items & prices tab). Administrators only see the price list.
+- The order price is added to what the learner owes. Record uniform payments under **Payments** with type **Uniform** (POP and Management approval as usual).
+- Uniform orders appear on the learner file, on invoices, and in the learner's own portal.
+- Administrators can cancel an order (with a reason) only while it is still "Ordered"; only Management can undo a collection or re-open a cancelled order.
