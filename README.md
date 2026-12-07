@@ -338,3 +338,16 @@ These limits are enforced by the database, not only hidden in the menu.
   - Management is told about every request waiting for them, new portal registrations and new applications.
   - The administrator who asked is told when Management approves, rejects or cancels.
   - A notice is closed for everyone once the request is handled. Clicking a notice opens the right page.
+
+## Who answered it, and learner details on approvals (migration 046)
+
+- Every request on the **Approvals** page shows the details of the learner or applicant it is about:
+  - name, student number or reference, ID number and date of birth;
+  - course and class;
+  - phone and email;
+  - status, application date and registration fee.
+
+  There is also a link to the full file.
+- **Admissions** shows "Answered by … · date" on every application, "Not answered yet" for new ones, and "Waiting for Management" when it has been sent for approval.
+- **Website → Enquiries** shows who answered each enquiry and when.
+- When one person answers a new application or enquiry, its bell notice closes for everyone, so the same one is not answered twice.

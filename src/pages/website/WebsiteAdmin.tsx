@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, ExternalLink, FileText, ImagePlus, Inbox, Ma
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Spinner, Textarea, type BadgeTone } from "@/components/ui";
 import { useQualifications } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
+import { useStaffNames } from "@/hooks/useStaffNames";
 import type { WebsiteLayout, WebsitePhoto, WebsiteCourse, WebsiteCourseCategory, WebsiteEnquiry, WebsiteFaq, WebsiteTestimonial, WebsiteEnquiryStatus, WebsitePost, WebsitePostKind, WebsiteSettings } from "@/lib/types";
 import { cn, formatDate, formatRand } from "@/lib/utils";
 import {
@@ -653,6 +654,7 @@ const ENQ_STATUS: Record<WebsiteEnquiryStatus, [string, BadgeTone]> = { new: ["N
 function Enquiries({ q }: { q: ReturnType<typeof useEnquiries> }) {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<WebsiteEnquiryStatus | "">("new");
+  const who = useStaffNames();
   const rows = (q.data ?? []).filter((e) => !status || e.status === status);
 
   async function update(e: WebsiteEnquiry, patch: Partial<WebsiteEnquiry>) {
@@ -692,6 +694,9 @@ function Enquiries({ q }: { q: ReturnType<typeof useEnquiries> }) {
                   {e.course && <span className="text-sm text-slate-600">{e.course}</span>}
                   <span className="ml-auto text-xs text-slate-500">{new Date(e.created_at).toLocaleString("en-ZA", { dateStyle: "medium", timeStyle: "short" })}</span>
                 </div>
+                {e.handled_by
+                  ? <div className="text-xs font-medium text-brand-700">Answered by {who(e.handled_by)}{e.handled_at ? ` · ${new Date(e.handled_at).toLocaleString("en-ZA", { dateStyle: "medium", timeStyle: "short" })}` : ""}</div>
+                  : e.status === "new" && <div className="text-xs font-medium text-red-600">Not answered yet</div>}
                 {e.message && <p className="whitespace-pre-line text-sm text-slate-700">{e.message}</p>}
                 <div className="flex flex-wrap items-center gap-3 text-sm">
                   {e.phone && <a href={telLink(e.phone)!} className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline"><Phone className="h-4 w-4" /> {e.phone}</a>}

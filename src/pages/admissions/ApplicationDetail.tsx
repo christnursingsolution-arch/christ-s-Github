@@ -6,6 +6,7 @@ import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardList, Download, FileTe
 import { Alert, Button, Card, CardHeader, Field, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { ApprovalDialog, requestAction, SENT_TO_MANAGEMENT } from "@/components/ApprovalDialog";
 import { useAuth } from "@/hooks/useAuth";
+import { useStaffNames } from "@/hooks/useStaffNames";
 import { ApplicationStatusBadge } from "@/components/StatusBadges";
 import { PaymentsPanel, usePayments } from "@/components/PaymentsPanel";
 import { useGroups, useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
@@ -63,6 +64,7 @@ export default function ApplicationDetail() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const isManagement = useAuth().hasRole("super_admin");
+  const who = useStaffNames();
   // Approve / provisionally accept / enrol need Management (code on site, or sent for approval).
   const [ask, setAsk] = useState<{ kind: "application_status" | "application_enrol"; title: string; text: string; payload: Record<string, unknown> } | null>(null);
   const [sent, setSent] = useState("");
@@ -351,7 +353,10 @@ export default function ApplicationDetail() {
 
         <div className="space-y-6">
           <Card>
-            <CardHeader title="Decision" description={a.reviewed_at ? `Last updated ${formatDate(a.reviewed_at)}` : "Not reviewed yet"} />
+            <CardHeader title="Decision" description={a.status === "submitted" ? "Not answered yet" : [
+              (a.first_answered_by || a.reviewed_by) && `Answered by ${who(a.first_answered_by ?? a.reviewed_by)}${(a.first_answered_at ?? a.reviewed_at) ? ` on ${formatDate((a.first_answered_at ?? a.reviewed_at)!)}` : ""}`,
+              a.reviewed_at && `last updated ${formatDate(a.reviewed_at)}${a.reviewed_by ? ` by ${who(a.reviewed_by)}` : ""}`,
+            ].filter(Boolean).join(" · ") || "Not reviewed yet"} />
             <div className="space-y-4 p-5">
               <Field label="Review notes" hint="Internal only – applicants never see these.">
                 <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} disabled={decided} />

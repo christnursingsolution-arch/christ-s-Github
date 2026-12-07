@@ -5,6 +5,7 @@ import { Check, Copy, ExternalLink, Inbox, Search, Share2 } from "lucide-react";
 import { Alert, Badge, Button, Card, EmptyState, Input, PageHeader, Spinner } from "@/components/ui";
 import { ApplicationStatusBadge } from "@/components/StatusBadges";
 import { lookup, useQualifications } from "@/hooks/useReferenceData";
+import { useStaffNames } from "@/hooks/useStaffNames";
 import { supabase } from "@/lib/supabase";
 import type { Application, ApplicationStatus, Payment } from "@/lib/types";
 import { APP_STATUS_LABELS, APPLICATION_FORM_PATH, cn, formatDate, friendlyError, fullName } from "@/lib/utils";
@@ -52,6 +53,17 @@ export default function AdmissionsList() {
       const { data, error } = await supabase.from("applications").select("*").order("created_at", { ascending: false });
       if (error) throw error;
       return data as Application[];
+    },
+  });
+
+  const who = useStaffNames();
+  // Applications sent to Management and not decided yet.
+  const waiting = useQuery({
+    queryKey: ["approvals", "applications-waiting"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("action_requests").select("target_id").in("kind", ["application_status", "application_enrol"]).eq("status", "pending");
+      if (error) return new Set<string>();
+      return new Set((data as { target_id: string }[]).map((r) => r.target_id));
     },
   });
 
@@ -135,7 +147,17 @@ export default function AdmissionsList() {
                       {a.status === "enrolled" || Number(a.registration_fee_due) === 0 ? <span className="text-slate-400">—</span>
                         : (paid.data?.get(a.id) ?? 0) >= Number(a.registration_fee_due) ? <Badge tone="green">Paid</Badge> : <Badge tone="red">Unpaid</Badge>}
                     </td>
-                    <td className="px-4 py-3"><ApplicationStatusBadge status={a.status} /></td>
+                    <td className="px-4 py-3">
+                      <ApplicationStatusBadge status={a.status} />
+                      {waiting.data?.has(a.id) && <div className="mt-1"><Badge tone="gold">Waiting for Management</Badge></div>}
+                      {a.status === "submitted"
+                        ? <div className="mt-1 text-xs font-medium text-red-600">Not answered yet</div>
+                        : (a.first_answered_by || a.reviewed_by) && (
+                          <div className="mt-1 text-xs text-slate-500" title={a.reviewed_at ? `Last updated ${formatDate(a.reviewed_at)}${a.reviewed_by ? ` by ${who(a.reviewed_by)}` : ""}` : undefined}>
+                            Answered by {who(a.first_answered_by ?? a.reviewed_by)}{(a.first_answered_at ?? a.reviewed_at) ? ` · ${formatDate((a.first_answered_at ?? a.reviewed_at)!)}` : ""}
+                          </div>
+                        )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

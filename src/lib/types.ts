@@ -163,6 +163,10 @@ export interface Application extends LearnerDemographics {
   provisional_due?: string | null;
   review_notes: string | null;
   reviewed_at: string | null;
+  reviewed_by?: string | null;
+  /** Who first answered it (so two people do not answer the same application). */
+  first_answered_by?: string | null;
+  first_answered_at?: string | null;
   student_id: string | null;
   created_at: string;
 }
@@ -899,6 +903,8 @@ export interface WebsiteEnquiry {
   status: WebsiteEnquiryStatus;
   notes: string | null;
   created_at: string;
+  handled_by?: string | null;
+  handled_at?: string | null;
 }
 
 export type UniformStatus = "awaiting_payment" | "ordered" | "ready" | "collected" | "cancelled";

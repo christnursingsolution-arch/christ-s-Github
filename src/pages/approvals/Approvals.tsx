@@ -6,9 +6,61 @@ import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageH
 import { ApprovalDialog, approvalProblem } from "@/components/ApprovalDialog";
 import { openPop } from "@/components/PaymentsPanel";
 import { useAuth } from "@/hooks/useAuth";
+import { useGroups, useQualifications } from "@/hooks/useReferenceData";
 import { notifyApplicant, supabase, sendUniformEmail } from "@/lib/supabase";
 import type { ActionRequest, PaymentRequest, StudentRequest } from "@/lib/types";
 import { formatDate, formatRand, friendlyError, PAYMENT_CATEGORY_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/utils";
+
+/** The learner or applicant a request is about, shown so Management can decide without opening other pages. */
+interface Person {
+  kind: "student" | "applicant";
+  id: string;
+  number: string | null;
+  first_names: string;
+  surname: string;
+  id_number: string | null;
+  date_of_birth: string | null;
+  phone: string | null;
+  email: string | null;
+  qualification_id: string | null;
+  group_id: string | null;
+  status: string;
+  created_at?: string;
+  registration_fee_due?: number;
+}
+
+function PersonCard({ person }: { person: Person | undefined }) {
+  const quals = useQualifications();
+  const groups = useGroups();
+  if (!person) return null;
+  const course = quals.data?.find((q) => q.id === person.qualification_id)?.title;
+  const cls = groups.data?.find((g) => g.id === person.group_id)?.name;
+  const row = (label: string, value: string | null | undefined) => value ? (
+    <div><span className="text-slate-400">{label}: </span><span className="text-slate-700">{value}</span></div>
+  ) : null;
+  return (
+    <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+      <div className="mb-1 flex flex-wrap items-center gap-2">
+        <span className="font-semibold text-slate-800">{person.first_names} {person.surname}</span>
+        {person.number && <span className="font-mono text-brand-800">{person.number}</span>}
+        <Badge tone="slate">{person.kind === "student" ? `Learner · ${person.status}` : `Applicant · ${person.status.replace(/_/g, " ")}`}</Badge>
+      </div>
+      <div className="grid gap-x-6 gap-y-0.5 sm:grid-cols-2">
+        {row("ID / passport", person.id_number)}
+        {row("Date of birth", person.date_of_birth ? formatDate(person.date_of_birth) : null)}
+        {row("Course", course)}
+        {row("Class", cls)}
+        {row("Phone", person.phone)}
+        {row("Email", person.email)}
+        {row("Applied", person.created_at && person.kind === "applicant" ? formatDate(person.created_at) : null)}
+        {row("Registration fee", person.kind === "applicant" && person.registration_fee_due !== undefined ? formatRand(person.registration_fee_due) : null)}
+      </div>
+      <Link to={person.kind === "student" ? `/students/${person.id}` : `/admissions/${person.id}`} className="mt-1 inline-block font-medium text-brand-700 hover:underline">
+        {person.kind === "student" ? "Open full learner file →" : "Open full application →"}
+      </Link>
+    </div>
+  );
+}
 
 type Item =
   | { kind: "student"; row: StudentRequest }
@@ -54,12 +106,50 @@ function useApprovals(showDone: boolean) {
       ]);
       if (s.error && !/student_requests/.test(s.error.message)) throw s.error;
       if (p.error && !/payment_requests/.test(p.error.message)) throw p.error;
+      // The learners / applicants the requests are about.
+      const actions = (x.error ? [] : x.data ?? []) as ActionRequest[];
+      const studentIds = new Set<string>();
+      const appIds = new Set<string>();
+      for (const r of (s.data ?? []) as StudentRequest[]) if (r.student_id) studentIds.add(r.student_id);
+      for (const r of (p.data ?? []) as PaymentRequest[]) {
+        if (r.student_id) studentIds.add(r.student_id); else if (r.application_id) appIds.add(r.application_id);
+      }
+      const orderIds = actions.filter((r) => r.kind === "uniform_cancel").map((r) => r.target_id);
+      const invoiceIds = actions.filter((r) => r.kind === "invoice_cancel").map((r) => r.target_id);
+      for (const r of actions) if (r.kind.startsWith("application")) appIds.add(r.target_id);
+      const [orders, invoices] = await Promise.all([
+        orderIds.length ? supabase.from("uniform_orders").select("id, student_id").in("id", orderIds) : Promise.resolve({ data: [] }),
+        invoiceIds.length ? supabase.from("invoices").select("id, student_id").in("id", invoiceIds) : Promise.resolve({ data: [] }),
+      ]);
+      const ownerOf = new Map<string, string>();
+      for (const o of [...((orders.data ?? []) as { id: string; student_id: string | null }[]), ...((invoices.data ?? []) as { id: string; student_id: string | null }[])]) {
+        if (o.student_id) { ownerOf.set(o.id, o.student_id); studentIds.add(o.student_id); }
+      }
+      const [stu, apps] = await Promise.all([
+        studentIds.size ? supabase.from("students").select("id, student_number, first_names, surname, id_number, date_of_birth, phone, email, qualification_id, group_id, status").in("id", [...studentIds]) : Promise.resolve({ data: [] }),
+        appIds.size ? supabase.from("applications").select("id, reference_number, first_names, surname, id_number, date_of_birth, phone, email, qualification_id, group_id, status, created_at, registration_fee_due").in("id", [...appIds]) : Promise.resolve({ data: [] }),
+      ]);
+      const who = new Map<string, Person>();
+      for (const r of (stu.data ?? []) as (Omit<Person, "kind" | "number"> & { student_number: string })[]) who.set(r.id, { ...r, kind: "student", number: r.student_number });
+      for (const r of (apps.data ?? []) as (Omit<Person, "kind" | "number"> & { reference_number: string })[]) who.set(r.id, { ...r, kind: "applicant", number: r.reference_number, registration_fee_due: Number(r.registration_fee_due) });
+      const personOf = (item: Item): Person | undefined => {
+        if (item.kind === "student") return item.row.student_id ? who.get(item.row.student_id) : undefined;
+        if (item.kind === "payment") return who.get(item.row.student_id ?? item.row.application_id ?? "");
+        const r = item.row;
+        if (r.kind.startsWith("application")) {
+          const a = who.get(r.target_id);
+          // Once enrolled, show the new learner file instead.
+          return r.result?.student_id ? who.get(r.result.student_id) ?? a : a;
+        }
+        return who.get(ownerOf.get(r.target_id) ?? "");
+      };
       const names = new Map((people.data ?? []).map((x: { id: string; full_name: string | null; email: string | null }) => [x.id, x.full_name || x.email || "Someone"]));
       return {
         missing: Boolean(s.error || p.error),
         learners: (s.data ?? []) as StudentRequest[],
         payments: (p.data ?? []) as PaymentRequest[],
-        actions: (x.error ? [] : x.data ?? []) as ActionRequest[],
+        actions,
+        personOf,
         actionsMissing: Boolean(x.error),
         name: (id: string | null) => (id ? names.get(id) ?? "Someone" : "—"),
       };
@@ -230,6 +320,7 @@ export default function Approvals() {
                           {r.result?.student_id ? "Learner file →" : "Open →"}
                         </Link>
                       )}
+                      <PersonCard person={list.data!.personOf({ kind: "action", row: r })} />
                       {decided(r, list.data!.name)}
                     </div>
                     {actions({ kind: "action", row: r })}
@@ -259,6 +350,7 @@ export default function Approvals() {
                         {r.student_id ? <Link to={`/students/${r.student_id}`} className="font-medium text-brand-700 hover:underline">Learner file →</Link>
                           : r.application_id && <Link to={`/admissions/${r.application_id}`} className="font-medium text-brand-700 hover:underline">Application →</Link>}
                       </div>
+                      <PersonCard person={list.data!.personOf({ kind: "payment", row: r })} />
                       {decided(r, list.data!.name)}
                     </div>
                     {actions({ kind: "payment", row: r })}
@@ -282,6 +374,7 @@ export default function Approvals() {
                       <div className="text-xs text-slate-500">Reason: {r.reason}</div>
                       <div className="text-xs text-slate-500">Asked by {list.data!.name(r.requested_by)} on {formatDate(r.requested_at)}</div>
                       {r.student_id && <Link to={`/students/${r.student_id}`} className="text-xs font-medium text-brand-700 hover:underline">Learner file →</Link>}
+                      <PersonCard person={list.data!.personOf({ kind: "student", row: r })} />
                       {decided(r, list.data!.name)}
                     </div>
                     {actions({ kind: "student", row: r })}
