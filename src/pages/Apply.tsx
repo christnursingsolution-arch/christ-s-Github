@@ -111,6 +111,11 @@ export default function Apply() {
   }, []);
 
   const selected = qualifications.find((q) => q.id === values.qualification_id);
+  // Occupational (QCTO) qualifications are face-to-face only; only CPD skills programmes offer a choice.
+  const modeChoice = selected?.course_type === "cpd";
+  useEffect(() => {
+    if (!modeChoice) setValues((v) => (v.learning_mode === "face_to_face" ? v : { ...v, learning_mode: "face_to_face" }));
+  }, [modeChoice]);
   const fee = Number(selected?.registration_fee ?? 0);
   // Proof of payment is only needed when the programme has a registration fee.
   // With online payments switched on, it can also be paid by card after submitting.
@@ -144,7 +149,7 @@ export default function Apply() {
     if (!consent) return setError("Please tick the consent box at the bottom of the form.");
     setBusy(true);
     try {
-      const { data, error } = await supabase.rpc("submit_application", { application: { ...values, consent_given: true } });
+      const { data, error } = await supabase.rpc("submit_application", { application: { ...values, learning_mode: modeChoice ? values.learning_mode : "face_to_face", consent_given: true } });
       if (error) throw error;
       const row = (Array.isArray(data) ? data[0] : data) as { id: string; reference_number: string };
 
@@ -247,11 +252,20 @@ export default function Apply() {
                   )}
                 </div>
               )}
-              <Field label="Preferred learning mode" required>
-                <Select value={values.learning_mode} onChange={set("learning_mode")} required>
-                  {Object.entries(MODE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                </Select>
-              </Field>
+              {modeChoice ? (
+                <Field label="Preferred learning mode" required>
+                  <Select value={values.learning_mode} onChange={set("learning_mode")} required>
+                    {Object.entries(MODE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </Select>
+                </Field>
+              ) : (
+                <Field label="Learning mode">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+                    <strong>{MODE_LABELS.face_to_face}</strong>
+                    <span className="block text-xs text-slate-500">{selected ? "This occupational qualification is offered face-to-face only." : "Occupational qualifications are face-to-face only. CPD skills programmes may offer a choice."}</span>
+                  </div>
+                </Field>
+              )}
             </Section>
 
             <Section n={2} title="Personal details">

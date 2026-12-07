@@ -229,5 +229,6 @@ All invoices are listed under Financial Management → Invoices; learners see th
 ## CPD-accredited skills programmes and accreditation numbers ✅ (migration 034)
 
 - **Settings → Courses & fees → Type of course**: *QCTO occupational qualification* (SAQA ID, QCTO code, NQF level, KM/PM/WM credits) or *CPD-accredited skills programme* (no codes or modules: CPD accredited by, CPD points, duration and total training hours).
+- **Learning mode on the application form**: occupational (QCTO) qualifications are face-to-face only (no choice shown); only CPD skills programmes let the applicant choose online, face-to-face or blended.
 - **Accreditation number** on every course (QCTO or CPD). It is the same number as on the QCTO Compliance page.
 - For CPD courses: Academic Management shows no KM/PM/WM modules; registers are recorded without a module and count towards the training hours; learner files and the hours report show training hours only; the application form, emails and the website course (when filled in from the course) say "CPD-accredited skills programme".
