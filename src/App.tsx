@@ -45,6 +45,7 @@ import History from "@/pages/history/History";
 import CardCheck from "@/pages/CardCheck";
 import Gate from "@/pages/gate/Gate";
 import Approvals from "@/pages/approvals/Approvals";
+import Messages from "@/pages/messages/Messages";
 import Uniforms from "@/pages/uniforms/Uniforms";
 import UniformTrack from "@/pages/UniformTrack";
 import EnrolmentLetter from "@/pages/EnrolmentLetter";
@@ -110,6 +111,7 @@ export default function App() {
               <Route path="students/:id" element={<RequireRole roles={STAFF}><StudentProfile /></RequireRole>} />
               <Route path="students/:id/card" element={<RequireRole roles={ADMIN}><StudentCardPage /></RequireRole>} />
               <Route path="cards" element={<RequireRole roles={ADMIN}><StudentCardsBatch /></RequireRole>} />
+              <Route path="messages" element={<RequireRole roles={ADMIN}><Messages /></RequireRole>} />
               <Route path="approvals" element={<RequireRole roles={MGMT}><Approvals /></RequireRole>} />
               <Route path="gate" element={<RequireRole roles={["super_admin", "admin", "staff"]}><Gate /></RequireRole>} />
               <Route path="students/:id/edit" element={<RequireRole roles={ADMIN}><StudentForm /></RequireRole>} />

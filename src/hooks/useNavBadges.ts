@@ -28,6 +28,9 @@ export function useNavBadges() {
           (await count(supabase.from("action_requests").select("id", { count: "exact", head: true }).eq("status", "pending")));
         out["settings"] = await count(supabase.from("profiles").select("id", { count: "exact", head: true }).eq("access_status", "pending"));
       }
+      if (isAdmin) {
+        out["messages"] = await count(supabase.from("chat_messages").select("id", { count: "exact", head: true }).eq("recipient_id", session!.user.id).is("read_at", null));
+      }
       if (portal) {
         const { data: me } = await supabase.from("staff_members").select("id").eq("user_id", session!.user.id).maybeSingle();
         if (me) {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, CheckCheck, CheckCircle2, ClipboardCheck, FileText, Inbox, UserPlus } from "lucide-react";
+import { Bell, CheckCheck, CheckCircle2, ClipboardCheck, FileText, Inbox, MessageCircle, UserPlus } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import type { AppNotification } from "@/lib/types";
@@ -24,6 +24,7 @@ const ICONS: Record<string, typeof Bell> = {
   decision: CheckCircle2,
   registration: UserPlus,
   application: FileText,
+  message: MessageCircle,
 };
 
 export function useNotifications() {
@@ -51,6 +52,7 @@ export function useNotifications() {
         queryClient.invalidateQueries({ queryKey: ["notifications", uid] });
         queryClient.invalidateQueries({ queryKey: ["approvals"] });
         queryClient.invalidateQueries({ queryKey: ["nav-badges"] });
+        queryClient.invalidateQueries({ queryKey: ["chat"] });
       })
       .subscribe();
     return () => { void supabase.removeChannel(channel); };

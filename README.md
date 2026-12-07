@@ -368,3 +368,10 @@ These limits are enforced by the database, not only hidden in the menu.
 - An application that Management already approved is never sent to Management again. This covers applications that are provisionally accepted or approved, and applications Management approved a request for. The admin's next step (approve, enrol) happens at once, even if "Send to Management" is chosen. The History records "Management already approved this application".
 - The same payment (same learner, type, amount, date and reference) cannot be sent twice. The admin is told it is already waiting or already approved. A genuine second payment needs its own reference.
 - The same uniform order cannot be captured twice while its payment waits for approval.
+
+## Messages – chat between admins and Management (migration 049)
+
+- **Messages** in the menu, for administrators and Management: private one-to-one chat.
+- Every Management login has its own conversations. Only the two people in a conversation can see it.
+- New messages appear live. There is a red count in the menu and a bell notice "New message from …". Sent messages show ✓, and ✓✓ once read.
+- Messages cannot be edited or deleted; they are kept as a record.

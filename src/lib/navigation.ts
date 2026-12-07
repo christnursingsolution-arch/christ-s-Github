@@ -1,5 +1,5 @@
 import {
-  Award, BarChart3, CheckCheck, Shirt, BookOpen, BriefcaseBusiness, Globe, MessagesSquare, Boxes, CalendarCheck, CalendarDays, ClipboardCheck, FileText,
+  Award, BarChart3, CheckCheck, Shirt, BookOpen, BriefcaseBusiness, Globe, MessageCircle, MessagesSquare, Boxes, CalendarCheck, CalendarDays, ClipboardCheck, FileText,
   GraduationCap, HeartPulse, History, LayoutDashboard, Megaphone, ScanLine, Settings, ShieldCheck, UserCheck, UserPlus, Users, Wallet,
   type LucideIcon,
 } from "lucide-react";
@@ -80,6 +80,8 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "communication", label: "Communication", path: "/communication", icon: Megaphone, roles: MGMT, phase: "live",
     summary: "SMS to learners, applicants and staff, and the automatic SMS.",
     planned: ["Registration confirmations", "Outstanding document and payment reminders", "Assessment and timetable announcements", "Attendance warnings", "Graduation and completion notices", "Email and WhatsApp integration"] },
+  { key: "messages", label: "Messages", path: "/messages", icon: MessageCircle, roles: ADMIN, phase: "live",
+    summary: "Private chat between administrators and Management.", planned: [] },
   { key: "approvals", label: "Approvals", path: "/approvals", icon: CheckCheck, roles: MGMT, phase: "live",
     summary: "Payments, deregistrations and deletions waiting for management approval.", planned: [] },
   { key: "gate", label: "Gate", path: "/gate", icon: ScanLine, roles: ["super_admin", "admin", "staff"], phase: "live",
