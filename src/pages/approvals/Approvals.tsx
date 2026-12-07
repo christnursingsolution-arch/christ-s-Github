@@ -260,8 +260,8 @@ export default function Approvals() {
     <div className="flex flex-wrap gap-2">
       {isManagement && (
         <>
-          <Button size="sm" variant="gold" onClick={() => setDecision({ item, approve: true })}><Check className="h-4 w-4" /> Approve</Button>
-          <Button size="sm" variant="outline" onClick={() => setDecision({ item, approve: false })}><X className="h-4 w-4" /> Reject</Button>
+          <Button size="sm" variant="gold" onClick={() => setDecision({ item, approve: true })}><Check className="h-4 w-4" /> {item.kind === "payment" ? "Accept payment" : "Approve"}</Button>
+          <Button size="sm" variant="outline" onClick={() => setDecision({ item, approve: false })}><X className="h-4 w-4" /> {item.kind === "payment" ? "Reject payment" : "Reject"}</Button>
         </>
       )}
       {(item.row.requested_by === session?.user.id || isManagement) && (
@@ -284,7 +284,7 @@ export default function Approvals() {
     ? <>{d.approve ? "Approve" : "Reject"}: <strong>{d.item.row.label}</strong>{d.item.row.details && <><br /><span className="text-slate-500">{d.item.row.details}</span></>}</>
     : d.item.kind === "student"
     ? <>{d.approve ? "Approve" : "Reject"}: <strong>{d.item.row.action === "delete" ? "delete the learner file of" : `deregister from ${d.item.row.course_label ?? "course"}`}</strong> {d.item.row.student_label}.<br /><span className="text-slate-500">Reason given: {d.item.row.reason}</span></>
-    : <>{d.approve ? "Approve" : "Reject"} the payment of <strong>{formatRand(d.item.row.amount)}</strong> from {d.item.row.payer_label}. {d.approve && "It will be added to their account."}</>);
+    : <>{d.approve ? "Accept" : "Reject"} the payment of <strong>{formatRand(d.item.row.amount)}</strong> ({PAYMENT_CATEGORY_LABELS[d.item.row.category]}) from {d.item.row.payer_label}. {d.approve ? "It will be recorded on their account." : "It will not be recorded; the admin is told why."}</>);
 
   return (
     <div>
@@ -311,6 +311,47 @@ export default function Approvals() {
           {list.data!.missing && <Alert tone="gold">Run database update 036 in Supabase to switch on approvals.</Alert>}
           {list.data!.actionsMissing && <Alert tone="gold">Run database update 045 in Supabase to switch on approvals for applications, uniform cancellations and invoices.</Alert>}
           <Card>
+            <CardHeader title="Payments to accept" description="Payments captured by administrators, with the proof of payment (POP). A payment is recorded on the account only once you accept it." />
+            {!list.data!.payments.length ? (
+              <EmptyState icon={<CheckCircle2 className="h-8 w-8" />} title="Nothing waiting" />
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {list.data!.payments.map((r) => {
+                  const who = list.data!.personOf({ kind: "payment", row: r });
+                  return (
+                  <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge tone="blue">{r.category === "uniform" ? "Uniform payment" : "Payment"}</Badge>
+                        <span className="text-lg font-bold text-brand-900">{formatRand(r.amount)}</span>
+                        <span className="text-sm font-medium text-slate-700">{PAYMENT_CATEGORY_LABELS[r.category]}</span>
+                        <Badge tone={STATUS_TONE[r.status]}>{r.status === "pending" ? "waiting to be accepted" : r.status}</Badge>
+                      </div>
+                      <dl className="mt-2 grid gap-x-6 gap-y-0.5 text-xs sm:grid-cols-2">
+                        <div><dt className="inline text-slate-400">Paid by: </dt><dd className="inline font-medium text-slate-800">{r.payer_label}</dd></div>
+                        <div><dt className="inline text-slate-400">Date paid: </dt><dd className="inline text-slate-700">{formatDate(r.payment_date)}</dd></div>
+                        <div><dt className="inline text-slate-400">Method: </dt><dd className="inline text-slate-700">{PAYMENT_METHOD_LABELS[r.method]}</dd></div>
+                        <div><dt className="inline text-slate-400">Reference: </dt><dd className="inline text-slate-700">{r.reference || "—"}</dd></div>
+                        {who?.id_number && <div><dt className="inline text-slate-400">ID number: </dt><dd className="inline text-slate-700">{who.id_number}</dd></div>}
+                        {who?.phone && <div><dt className="inline text-slate-400">Phone: </dt><dd className="inline text-slate-700">{who.phone}</dd></div>}
+                        <div><dt className="inline text-slate-400">Captured by: </dt><dd className="inline text-slate-700">{list.data!.name(r.requested_by)} on {formatDate(r.requested_at)}</dd></div>
+                        {r.notes && <div><dt className="inline text-slate-400">Notes: </dt><dd className="inline text-slate-700">{r.notes}</dd></div>}
+                      </dl>
+                      {r.pop_path ? <PopPreview path={r.pop_path} /> : <div className="mt-2 text-xs font-semibold text-red-600">No proof of payment attached</div>}
+                      <div className="mt-1 text-xs">
+                        {r.student_id ? <Link to={`/students/${r.student_id}`} className="font-medium text-brand-700 hover:underline">Learner's account →</Link>
+                          : r.application_id && <Link to={`/admissions/${r.application_id}`} className="font-medium text-brand-700 hover:underline">Applicant →</Link>}
+                      </div>
+                      {decided(r, list.data!.name)}
+                    </div>
+                    {actions({ kind: "payment", row: r })}
+                  </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+          <Card>
             <CardHeader title="Applications, enrolments, uniform and invoice cancellations" description="Approving or enrolling an applicant, cancelling a paid uniform order and cancelling an invoice need Management" />
             {!list.data!.actions.length ? (
               <EmptyState icon={<CheckCircle2 className="h-8 w-8" />} title="Nothing waiting" />
@@ -334,38 +375,6 @@ export default function Approvals() {
                       {decided(r, list.data!.name)}
                     </div>
                     {actions({ kind: "action", row: r })}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-          <Card>
-            <CardHeader title="Payments" description="Payments sent by administrators with proof of payment (POP)" />
-            {!list.data!.payments.length ? (
-              <EmptyState icon={<CheckCircle2 className="h-8 w-8" />} title="Nothing waiting" />
-            ) : (
-              <ul className="divide-y divide-slate-100">
-                {list.data!.payments.map((r) => (
-                  <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
-                    <div>
-                      <div className="text-sm font-semibold text-slate-800">
-                        {formatRand(r.amount)} · {r.payer_label} <Badge tone={STATUS_TONE[r.status]}>{r.status}</Badge>
-                      </div>
-                      <div className="text-xs text-slate-500">
-                        {PAYMENT_CATEGORY_LABELS[r.category]} · paid {formatDate(r.payment_date)} · {PAYMENT_METHOD_LABELS[r.method]}{r.reference ? ` · Ref ${r.reference}` : ""}
-                      </div>
-                      <div className="text-xs text-slate-500">Sent by {list.data!.name(r.requested_by)} on {formatDate(r.requested_at)}{r.notes ? ` · ${r.notes}` : ""}</div>
-                      <div className="mt-1 flex gap-3 text-xs">
-                        {r.pop_path ? <button onClick={() => openPop(r.pop_path!)} className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline"><Paperclip className="h-3 w-3" /> View proof of payment</button> : <span className="text-red-600">No POP attached</span>}
-                        {r.student_id ? <Link to={`/students/${r.student_id}`} className="font-medium text-brand-700 hover:underline">Learner file →</Link>
-                          : r.application_id && <Link to={`/admissions/${r.application_id}`} className="font-medium text-brand-700 hover:underline">Application →</Link>}
-                      </div>
-                      {r.pop_path && <PopPreview path={r.pop_path} />}
-                      <PersonCard person={list.data!.personOf({ kind: "payment", row: r })} />
-                      {!r.student_id && r.application_id && <ApplicationEvidence applicationId={r.application_id} />}
-                      {decided(r, list.data!.name)}
-                    </div>
-                    {actions({ kind: "payment", row: r })}
                   </li>
                 ))}
               </ul>
@@ -400,12 +409,12 @@ export default function Approvals() {
 
       <ApprovalDialog
         open={Boolean(decision)}
-        title={decision?.approve ? "Approve request" : "Reject request"}
+        title={decision?.item.kind === "payment" ? (decision.approve ? "Accept payment" : "Reject payment") : decision?.approve ? "Approve request" : "Reject request"}
         description={describe}
         reasonLabel={decision?.approve ? "Note (optional)" : "Reason for rejecting"}
         reasonRequired={!decision?.approve}
         code="required"
-        confirmLabel={decision?.approve ? "Approve" : "Reject"}
+        confirmLabel={decision?.item.kind === "payment" ? (decision.approve ? "Accept payment" : "Reject payment") : decision?.approve ? "Approve" : "Reject"}
         danger={!decision?.approve}
         onClose={() => setDecision(null)}
         onSubmit={async ({ reason, code }) => {
@@ -493,7 +502,7 @@ function ApplicationEvidence({ applicationId }: { applicationId: string }) {
         </div>
       )}
       {missing.length > 0 && <div className="mt-1 text-red-600">Missing: {missing.map((m) => APP_FILE_LABELS[m]).join(", ")}</div>}
-      <div className="mb-1 mt-2 font-semibold text-brand-900">Registration fee payments</div>
+      <div className="mb-1 mt-2 font-semibold text-brand-900">Registration fee payments <span className="font-normal text-slate-500">(for information – payments are accepted separately under “Payments to accept”)</span></div>
       {!paid.length && !waiting.length ? <div className="text-slate-500">No payments recorded yet.</div> : (
         <ul className="space-y-1">
           {paid.map((p) => (
