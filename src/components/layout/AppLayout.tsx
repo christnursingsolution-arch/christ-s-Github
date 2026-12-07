@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { ChevronsLeft, ChevronsRight, LogOut, Menu, X } from "lucide-react";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { ArrowLeft, ChevronsLeft, ChevronsRight, LogOut, Menu, X } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { NAV_ITEMS } from "@/lib/navigation";
 import { useQualifications } from "@/hooks/useReferenceData";
@@ -15,6 +15,15 @@ export function AppLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
+  const atHome = location.pathname === "/";
+  /** Back: the previous page in the system, or one level up (e.g. a learner file → Student Management). */
+  function goBack() {
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (idx > 0) return navigate(-1);
+    const parts = location.pathname.split("/").filter(Boolean);
+    navigate(parts.length > 1 ? `/${parts.slice(0, -1).join("/")}` : "/");
+  }
   const items = NAV_ITEMS.filter((item) => hasRole(...item.roles));
   const badges = useNavBadges().data ?? {};
   const name = profile?.full_name || session?.user.email || "User";
@@ -96,6 +105,11 @@ export function AppLayout() {
             <button onClick={() => setMobileOpen(true)} className="rounded-lg p-2 text-brand-800 hover:bg-brand-50 lg:hidden" aria-label="Open menu">
               <Menu className="h-5 w-5" />
             </button>
+            {!atHome && (
+              <button onClick={goBack} className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-brand-800 hover:border-brand-300 hover:bg-brand-50" title="Go back" aria-label="Go back">
+                <ArrowLeft className="h-4 w-4" /> <span className="hidden sm:inline">Back</span>
+              </button>
+            )}
             <div>
               <div className="text-xs font-semibold uppercase tracking-wider text-gold-600">CNS-IMS</div>
               <div className="text-sm font-semibold text-brand-900">{current?.label ?? "Institutional Management System"}</div>
