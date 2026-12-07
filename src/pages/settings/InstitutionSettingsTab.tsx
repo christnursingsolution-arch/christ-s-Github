@@ -7,7 +7,7 @@ import type { InstitutionSettings } from "@/lib/types";
 import { friendlyError } from "@/lib/utils";
 
 const TEXT_FIELDS = ["institution_name", "contact_phone", "contact_email", "bank_name", "account_name", "account_number", "branch_code", "account_type", "payment_instructions", "physical_address", "accreditation_number", "company_registration_number", "uif_reference_number", "paye_reference_number"] as const;
-type Values = Record<(typeof TEXT_FIELDS)[number], string> & { require_fee_before_enrolment: boolean; minimum_attendance_percent: string; payment_window_start_day: string; payment_due_day: string; late_penalty_percent: string; payment_reminders_enabled: boolean; default_pass_mark_percent: string; payfast_enabled: boolean };
+type Values = Record<(typeof TEXT_FIELDS)[number], string> & { require_fee_before_enrolment: boolean; minimum_attendance_percent: string; payment_window_start_day: string; payment_due_day: string; late_penalty_percent: string; payment_reminders_enabled: boolean; default_pass_mark_percent: string; payfast_enabled: boolean; gate_block_overdue: boolean };
 
 export default function InstitutionSettingsTab() {
   const settings = useInstitutionSettings();
@@ -29,6 +29,7 @@ export default function InstitutionSettingsTab() {
         payment_reminders_enabled: s.payment_reminders_enabled ?? true,
         default_pass_mark_percent: String(s.default_pass_mark_percent ?? 50),
         payfast_enabled: s.payfast_enabled ?? false,
+        gate_block_overdue: s.gate_block_overdue ?? false,
       });
     }
   }, [settings.data]);
@@ -53,6 +54,8 @@ export default function InstitutionSettingsTab() {
     // Only once migration 014 (assessments) has been run.
     // Only once migration 021 (PayFast) has been run.
     if (settings.data && "payfast_enabled" in settings.data) payload.payfast_enabled = values!.payfast_enabled;
+    // Only once migration 032 (student cards) has been run.
+    if (settings.data && "gate_block_overdue" in settings.data) payload.gate_block_overdue = values!.gate_block_overdue;
     if (hasPassMark) payload.default_pass_mark_percent = Math.min(100, Math.max(0, Number(values!.default_pass_mark_percent || 50)));
     // Only fields that exist in the database (newer ones need their migration first).
     TEXT_FIELDS.forEach((k) => { if (settings.data && k in settings.data) payload[k] = values![k].trim() || null; });
@@ -147,6 +150,19 @@ export default function InstitutionSettingsTab() {
             </span>
           </span>
         </label>
+        {settings.data && "gate_block_overdue" in settings.data && (
+          <label className="flex items-start gap-3 border-t border-slate-100 px-5 py-4 text-sm">
+            <input type="checkbox" className="mt-0.5 h-5 w-5 accent-brand-700" checked={values.gate_block_overdue}
+              onChange={(e) => setValues((v) => v && { ...v, gate_block_overdue: e.target.checked })} />
+            <span>
+              <span className="font-medium text-slate-800">Gate: refuse entry when fees are overdue</span>
+              <span className="block text-slate-500">
+                When the student card is scanned at the gate, learners with overdue fees are shown as NOT ALLOWED.
+                When this is off, they are let in but the gate staff see a warning with the amount owed.
+              </span>
+            </span>
+          </label>
+        )}
         {settings.data && "payfast_enabled" in settings.data && (
           <label className="flex items-start gap-3 border-t border-slate-100 px-5 py-4 text-sm">
             <input type="checkbox" className="mt-0.5 h-5 w-5 accent-brand-700" checked={values.payfast_enabled}

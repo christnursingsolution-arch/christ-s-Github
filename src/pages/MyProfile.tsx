@@ -13,6 +13,8 @@ import { ClassTimetableCard } from "@/components/ClassTimetableCard";
 import { PracticalPanel } from "@/components/PracticalPanel";
 import { TuitionPanel } from "@/components/TuitionPanel";
 import { InvoicesPanel } from "@/components/InvoicesPanel";
+import { CardFront, cardDataFor, loadPhotos } from "@/components/StudentCard";
+import { useGroups, useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
 
 /** Learner portal: a student's own read-only file. */
 export default function MyProfile() {
@@ -64,6 +66,7 @@ export default function MyProfile() {
           <PracticalPanel studentId={s.id} staff={false} />
         </div>
         <div className="space-y-6">
+          {s.card_token && <MyCard student={s} />}
           <HoursProgress studentId={s.id} qualificationId={s.qualification_id} />
           <ClassTimetableCard groupId={s.group_id} />
           <AssessmentsPanel studentId={s.id} staff={false} />
@@ -72,5 +75,25 @@ export default function MyProfile() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** The learner's own student card, so they can show it on their phone too. */
+function MyCard({ student }: { student: Student }) {
+  const quals = useQualifications();
+  const groups = useGroups();
+  const settings = useInstitutionSettings();
+  const photo = useQuery({
+    queryKey: ["student-card-photo", student.photo_path],
+    enabled: Boolean(student.photo_path),
+    queryFn: async () => (await loadPhotos([student.photo_path!]))[student.photo_path!] ?? null,
+  });
+  return (
+    <Card>
+      <CardHeader title="My student card" description="Show it at the gate. Your printed card is collected from the office." />
+      <div className="flex justify-center overflow-x-auto p-5">
+        <CardFront data={cardDataFor(student, quals.data, groups.data, photo.data ?? null, settings.data)} />
+      </div>
+    </Card>
   );
 }

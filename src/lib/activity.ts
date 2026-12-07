@@ -26,6 +26,7 @@ export const ITEM_TYPES: Record<string, string> = {
   logbook: "Logbook",
   compliance_report: "QCTO compliance report",
   history: "History report",
+  student_card: "Student card",
 };
 
 export function logActivity(action: ActivityAction, itemType: string, itemId: string | null, label: string, details?: string) {

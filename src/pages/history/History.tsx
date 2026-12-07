@@ -25,7 +25,7 @@ const ACTION_TONE: Record<ActivityAction, BadgeTone> = { print: "gold", download
 const PLURAL: Record<string, string> = {
   invoice: "invoices", payslip: "payslips", learner_document: "learner documents", application_document: "applicant documents",
   staff_document: "staff documents", compliance_document: "compliance documents", practical_document: "practical documents",
-  timetable: "timetables", marksheet: "mark sheets", logbook: "logbooks", compliance_report: "compliance reports", history: "history reports",
+  timetable: "timetables", marksheet: "mark sheets", logbook: "logbooks", compliance_report: "compliance reports", history: "history reports", student_card: "student cards",
 };
 const VERB: Record<ActivityAction, string> = { print: "printed", download: "opened", export: "exported" };
 

@@ -42,6 +42,10 @@ import { CoursePage, PostPage, PublicHome, VisitorHome } from "@/pages/website/P
 import WebsiteAdmin from "@/pages/website/WebsiteAdmin";
 import Communication from "@/pages/communication/Communication";
 import History from "@/pages/history/History";
+import CardCheck from "@/pages/CardCheck";
+import Gate from "@/pages/gate/Gate";
+import StudentCardPage from "@/pages/students/StudentCardPage";
+import StudentCardsBatch from "@/pages/students/StudentCardsBatch";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } } });
 
@@ -83,6 +87,7 @@ export default function App() {
             <Route path="/admissions/applicationstatus" element={<ApplicationStatus />} />
             <Route path="/:page/applicationstatus" element={<ApplicationStatus />} />
             <Route path="/home" element={<PublicHome />} />
+            <Route path="/card/:token" element={<CardCheck />} />
             <Route path="/courses/:id" element={<CoursePage />} />
             <Route path="/news/:id" element={<PostPage />} />
             <Route path="/payslips/:id" element={<Protected><PayslipPrint /></Protected>} />
@@ -93,6 +98,9 @@ export default function App() {
               <Route path="students" element={<RequireRole roles={STAFF}><StudentsList /></RequireRole>} />
               <Route path="students/new" element={<RequireRole roles={ADMIN}><StudentForm /></RequireRole>} />
               <Route path="students/:id" element={<RequireRole roles={STAFF}><StudentProfile /></RequireRole>} />
+              <Route path="students/:id/card" element={<RequireRole roles={ADMIN}><StudentCardPage /></RequireRole>} />
+              <Route path="cards" element={<RequireRole roles={ADMIN}><StudentCardsBatch /></RequireRole>} />
+              <Route path="gate" element={<RequireRole roles={["super_admin", "admin", "staff"]}><Gate /></RequireRole>} />
               <Route path="students/:id/edit" element={<RequireRole roles={ADMIN}><StudentForm /></RequireRole>} />
               <Route path="admissions" element={<RequireRole roles={ADMIN}><AdmissionsList /></RequireRole>} />
               <Route path="admissions/:id" element={<RequireRole roles={ADMIN}><ApplicationDetail /></RequireRole>} />

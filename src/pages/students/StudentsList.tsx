@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Search, Users } from "lucide-react";
+import { IdCard, Plus, Search, Users } from "lucide-react";
 import { Button, Card, EmptyState, Input, PageHeader, Select, Spinner, Alert } from "@/components/ui";
 import { StudentStatusBadge } from "@/components/StatusBadges";
 import { useAuth } from "@/hooks/useAuth";
@@ -45,9 +45,10 @@ export default function StudentsList() {
       <PageHeader
         title="Student Management"
         description={isAdmin ? "Every learner's digital file in one place." : "Learners allocated to you."}
-        actions={isAdmin && (
+        actions={isAdmin && (<>
+          <Link to="/cards"><Button variant="outline"><IdCard className="h-4 w-4" /> Print class cards</Button></Link>
           <Link to="/students/new"><Button variant="gold"><Plus className="h-4 w-4" /> Register learner</Button></Link>
-        )}
+        </>)}
       />
 
       <Card>

@@ -204,3 +204,17 @@ All invoices are listed under Financial Management → Invoices; learners see th
   per person, e.g. "3 invoices printed". **Download for Excel** (CSV) or **Print**.
 - Entries can't be changed or deleted by anyone. Payslip entries are visible to Super Administrators only.
 - On an invoice, "Printed N×" links to that invoice's history.
+
+## Student cards and the gate ✅ (migration 032)
+
+- **Every learner has a student card**: logo, company name, photograph, name, student number, programme, class, valid-until date and a QR code. Open a learner file → **Student card** to print it (A4 to cut out and laminate, or a PVC card printer) or download it as pictures. **Learners → Print class cards** prints a whole class at once.
+- **QR code** = a link `https://<your site>/card/<secret number>` (never the ID number). Any phone camera can scan it:
+  - anyone sees only whether the card is valid, the name, student number and programme;
+  - signed-in staff also see the photo and fees (overdue and outstanding);
+  - administrators also get **Open learner file**.
+- **Gate** (menu, for administrators and the *staff* role, e.g. a security guard): a phone or tablet camera scans cards one after another and shows a big green ALLOWED or red NOT ALLOWED, the face and the fees. You can also type a student number. Every scan is recorded with who scanned it. No special hardware is needed.
+- **NOT ALLOWED** when the learner is not *active*, the card has expired, or it is an old card. **Card lost?** → *Make a new card*: the old card stops working straight away.
+- **Settings → Gate: refuse entry when fees are overdue** (off by default: the learner is let in and the guard sees a warning).
+- Valid until = the date set on the card page, otherwise the end date of the learner's class.
+- Printing and downloading cards are recorded in the History.
+- POPIA: learners' photos are personal information; make sure the registration form's consent covers a photo on the student card.

@@ -76,6 +76,10 @@ export interface Student extends LearnerDemographics {
   registration_date: string;
   status: StudentStatus;
   notes: string | null;
+  /** Student card (migration 032): secret number in the QR code; changes when a card is reissued. */
+  card_token?: string;
+  card_issued_at?: string;
+  card_valid_until?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -196,6 +200,8 @@ export interface InstitutionSettings {
   accreditation_letter_path: string | null;
   compliance_warning_days: number;
   compliance_alerts_enabled: boolean;
+  /** Migration 032: refuse gate entry when fees are overdue. */
+  gate_block_overdue?: boolean;
   default_pass_mark_percent: number;
 }
 

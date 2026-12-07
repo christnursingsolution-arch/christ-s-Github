@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { APPLICATION_FORM_PATH, friendlyError } from "@/lib/utils";
 import { useWebsiteSettings } from "@/pages/website/websiteShared";
+import { NEXT_KEY } from "@/pages/CardCheck";
 
 type Mode = "signin" | "signup" | "reset";
 
@@ -21,7 +22,9 @@ export default function Login() {
   const [message, setMessage] = useState("");
 
   const websitePublished = useWebsiteSettings().data?.published;
-  if (!loading && session) return <Navigate to="/" replace />;
+  // After scanning a student card, staff come back to that card once signed in.
+  const next = sessionStorage.getItem(NEXT_KEY);
+  if (!loading && session) return <Navigate to={next && /^\/(card\/|gate)/.test(next) ? next : "/"} replace />;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
