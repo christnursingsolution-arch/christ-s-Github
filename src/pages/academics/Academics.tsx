@@ -120,6 +120,19 @@ function Curriculum({ qualificationId, editable }: { qualificationId: string; ed
   const set = (k: keyof ModuleForm) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   if (modules.isLoading) return <Spinner />;
+  // CPD skills programmes have no QCTO modules (KM / PM / WM).
+  if (qual?.course_type === "cpd" && !modules.data?.length) {
+    return (
+      <Card>
+        <div className="space-y-2 p-6 text-sm text-slate-600">
+          <p className="font-semibold text-brand-900">CPD-accredited skills programme</p>
+          <p>This course is skills-based: it has no SAQA/QCTO codes and no Knowledge, Practical or Work experience modules.</p>
+          <p>Record attendance registers for the class without choosing a module – the hours count towards the learner's total training hours{qual.notional_hours ? ` (${qual.notional_hours} hours)` : ""}.</p>
+          {qual.cpd_accredited_by && <p>Accredited by: <strong>{qual.cpd_accredited_by}</strong>{qual.cpd_points != null ? ` · ${qual.cpd_points} CPD points` : ""}</p>}
+        </div>
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-6">

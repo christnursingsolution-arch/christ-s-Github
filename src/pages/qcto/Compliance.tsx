@@ -281,7 +281,9 @@ function CoursesCard({ warnDays }: { warnDays: number }) {
                   <div className="min-w-0">
                     <div className="font-semibold text-slate-800">{q.title}</div>
                     <div className="text-xs text-slate-500">
-                      {[q.qcto_code && `QCTO ${q.qcto_code}`, q.saqa_id && `SAQA ${q.saqa_id}`, q.nqf_level && `NQF ${q.nqf_level}`, q.credits && `${q.credits} credits`].filter(Boolean).join(" · ") || "Curriculum code not captured"}
+                      {q.course_type === "cpd"
+                        ? ["CPD-accredited skills programme", q.cpd_accredited_by && `accredited by ${q.cpd_accredited_by}`, q.cpd_points != null && `${q.cpd_points} CPD points`].filter(Boolean).join(" · ")
+                        : [q.qcto_code && `QCTO ${q.qcto_code}`, q.saqa_id && `SAQA ${q.saqa_id}`, q.nqf_level && `NQF ${q.nqf_level}`, q.credits && `${q.credits} credits`].filter(Boolean).join(" · ") || "Curriculum code not captured"}
                     </div>
                     <div className="mt-1 text-sm text-slate-600">
                       {a?.accreditation_number ? <>No. <span className="font-medium">{a.accreditation_number}</span> · </> : <span className="text-red-600">No accreditation number · </span>}

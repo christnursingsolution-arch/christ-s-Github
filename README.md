@@ -225,3 +225,9 @@ All invoices are listed under Financial Management → Invoices; learners see th
 - **Academic Management → modules**: typing a module's credits fills in its notional hours (credits × 10); each KM/PM/WM section shows its credits next to the hours.
 - **Course totals**: the full tuition and the monthly option total (monthly fee × months) are shown both excluding and including the registration fee – on the course form, the course list, the application form and the "application received" email.
 - **Entry requirement** (migration 033): typed by the office (or picked from suggestions). Shown on the course list, on the application form when the course is chosen, and in the "application received" email.
+
+## CPD-accredited skills programmes and accreditation numbers ✅ (migration 034)
+
+- **Settings → Courses & fees → Type of course**: *QCTO occupational qualification* (SAQA ID, QCTO code, NQF level, KM/PM/WM credits) or *CPD-accredited skills programme* (no codes or modules: CPD accredited by, CPD points, duration and total training hours).
+- **Accreditation number** on every course (QCTO or CPD). It is the same number as on the QCTO Compliance page.
+- For CPD courses: Academic Management shows no KM/PM/WM modules; registers are recorded without a module and count towards the training hours; learner files and the hours report show training hours only; the application form, emails and the website course (when filled in from the course) say "CPD-accredited skills programme".

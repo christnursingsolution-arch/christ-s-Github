@@ -1,15 +1,17 @@
 import { useState, type FormEvent } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus } from "lucide-react";
-import { Alert, Badge, Button, Card, CardHeader, Field, Input, Spinner } from "@/components/ui";
+import { Alert, Badge, Button, Card, CardHeader, Field, Input, Select, Spinner } from "@/components/ui";
 import { useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
 import type { Qualification } from "@/lib/types";
 import { formatRand, friendlyError } from "@/lib/utils";
 
-const TEXT = ["title", "saqa_id", "qcto_code", "entry_requirement"] as const;
+const TEXT = ["title", "saqa_id", "qcto_code", "entry_requirement", "cpd_accredited_by", "duration_text"] as const;
 const ENTRY_SUGGESTIONS = ["Grade 12 (Matric pass)", "Grade 12 (Matric) with Life Sciences", "Grade 10, 11 or 12", "Grade 10 or equivalent (NQF 2)", "Grade 9 or equivalent (ABET Level 4)", "A relevant NQF Level 4 qualification"];
-const NUM = ["registration_fee", "course_fee", "monthly_fee", "monthly_payments", "nqf_level", "credits"] as const;
+const NUM = ["registration_fee", "course_fee", "monthly_fee", "monthly_payments", "nqf_level", "credits", "cpd_points"] as const;
+/** Fields only a QCTO qualification has – cleared when a course is saved as a CPD skills programme. */
+const QCTO_ONLY = ["saqa_id", "qcto_code", "nqf_level", "credits", "knowledge_hours", "practical_hours", "work_experience_hours"] as const;
 /** Credits per part of the qualification. QCTO: 1 credit = 10 notional hours. */
 const PARTS = [
   { key: "km", hours: "knowledge_hours", label: "Knowledge modules (KM)" },
@@ -17,8 +19,8 @@ const PARTS = [
   { key: "wm", hours: "work_experience_hours", label: "Work experience modules (WM)" },
 ] as const;
 export const HOURS_PER_CREDIT = 10;
-type Values = Record<(typeof TEXT)[number] | (typeof NUM)[number] | (typeof PARTS)[number]["key"], string>;
-const EMPTY = Object.fromEntries([...TEXT, ...NUM, ...PARTS.map((p) => p.key)].map((k) => [k, ""])) as Values;
+type Values = Record<(typeof TEXT)[number] | (typeof NUM)[number] | (typeof PARTS)[number]["key"] | "training_hours" | "accreditation_number", string> & { course_type: "qcto" | "cpd" };
+const EMPTY = { ...Object.fromEntries([...TEXT, ...NUM, ...PARTS.map((p) => p.key), "training_hours", "accreditation_number"].map((k) => [k, ""])), course_type: "qcto" } as Values;
 const toCredits = (hours: number | null | undefined) => (hours == null ? "" : String(Math.round((hours / HOURS_PER_CREDIT) * 10) / 10));
 
 export default function Qualifications() {
@@ -30,6 +32,16 @@ export default function Qualifications() {
   const [values, setValues] = useState<Values>(EMPTY);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  // Accreditation number per course (same record as on the QCTO Compliance page).
+  const accreditations = useQuery({
+    queryKey: ["qualification_accreditations"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("qualification_accreditations").select("*");
+      if (error) throw error;
+      return data as { qualification_id: string; accreditation_number: string | null }[];
+    },
+  });
+  const accNo = (id: string) => accreditations.data?.find((a) => a.qualification_id === id)?.accreditation_number ?? "";
 
   function open(q: Qualification | "new") {
     setError("");
@@ -37,11 +49,17 @@ export default function Qualifications() {
     setValues(q === "new" ? EMPTY : {
       ...(Object.fromEntries([...TEXT, ...NUM].map((k) => [k, q[k]?.toString() ?? ""])) as Values),
       ...Object.fromEntries(PARTS.map((p) => [p.key, toCredits(q[p.hours])])),
+      course_type: q.course_type === "cpd" ? "cpd" : "qcto",
+      training_hours: q.notional_hours?.toString() ?? "",
+      accreditation_number: accNo(q.id),
     });
   }
 
   async function save(e: FormEvent) {
     e.preventDefault();
+    const was = editing !== "new" ? editing : null;
+    if (cpd && was && was.course_type !== "cpd" && (was.saqa_id || was.qcto_code || was.credits != null)
+      && !window.confirm("Change this course to a CPD skills programme?\n\nIts SAQA ID, QCTO code, NQF level, credits and KM/PM/WM hours will be removed.")) return;
     setSaving(true);
     setError("");
     const payload: Record<string, string | number | null> = {};
@@ -56,17 +74,38 @@ export default function Qualifications() {
     PARTS.forEach((p) => (payload[p.hours] = values[p.key] === "" ? null : Math.round(Number(values[p.key]) * HOURS_PER_CREDIT)));
     if (hasParts) payload.credits = partCredits;
     payload.notional_hours = payload.credits == null ? null : Math.round(Number(payload.credits) * HOURS_PER_CREDIT);
-    const { error } = editing === "new"
-      ? await supabase.from("qualifications").insert(payload as never)
-      : await supabase.from("qualifications").update(payload as never).eq("id", (editing as Qualification).id);
+    if (cpd) {
+      // CPD skills programme: no SAQA/QCTO codes, credits or KM/PM/WM – just the total training hours.
+      QCTO_ONLY.forEach((k) => (payload[k] = null));
+      payload.notional_hours = values.training_hours === "" ? null : Math.round(Number(values.training_hours));
+    }
+    if (cpdReady) payload.course_type = values.course_type;
+    else ["cpd_accredited_by", "duration_text", "cpd_points"].forEach((k) => delete payload[k]);
+    const { data: savedRow, error } = editing === "new"
+      ? await supabase.from("qualifications").insert(payload as never).select("id").single()
+      : await supabase.from("qualifications").update(payload as never).eq("id", (editing as Qualification).id).select("id").single();
+    if (error) {
+      setSaving(false);
+      return setError(/entry_requirement/.test(error.message) ? "Run migration 033 in Supabase first (see the README)."
+        : /course_type|cpd_|duration_text/.test(error.message) ? "Run migration 034 in Supabase first (see the README)." : friendlyError(error));
+    }
+    const id = (savedRow as { id: string } | null)?.id;
+    if (id && values.accreditation_number.trim() !== accNo(id)) {
+      const { error: accErr } = await supabase.from("qualification_accreditations")
+        .upsert({ qualification_id: id, accreditation_number: values.accreditation_number.trim() || null } as never, { onConflict: "qualification_id" });
+      if (accErr) { setSaving(false); return setError(`Course saved, but the accreditation number was not: ${friendlyError(accErr)}`); }
+      queryClient.invalidateQueries({ queryKey: ["qualification_accreditations"] });
+    }
     setSaving(false);
-    if (error) return setError(/entry_requirement/.test(error.message) ? "Run migration 033 in Supabase first (see the README)." : friendlyError(error));
     queryClient.invalidateQueries({ queryKey: ["qualifications"] });
     setEditing(null);
   }
 
   // The entry requirement can be saved once migration 033 has been run (the column then comes back with every qualification).
   const entryReady = !quals.data?.length || "entry_requirement" in quals.data[0];
+  // CPD courses can be saved once migration 034 has been run.
+  const cpdReady = !quals.data?.length || "course_type" in quals.data[0];
+  const cpd = values.course_type === "cpd";
   const hasParts = PARTS.some((p) => values[p.key] !== "");
   const partCredits = Math.round(PARTS.reduce((sum, p) => sum + Number(values[p.key] || 0), 0) * 10) / 10;
   const totalCredits = hasParts ? partCredits : values.credits === "" ? null : Number(values.credits);
@@ -76,9 +115,15 @@ export default function Qualifications() {
     <div className="space-y-6">
       {editing && (
         <Card>
-          <CardHeader title={editing === "new" ? "Add qualification" : "Edit qualification"} />
+          <CardHeader title={editing === "new" ? "Add course" : "Edit course"} />
           <form onSubmit={save} className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label="Title" required className="sm:col-span-2 lg:col-span-3"><Input value={values.title} onChange={set("title")} required /></Field>
+            <Field label="Title" required className="sm:col-span-2"><Input value={values.title} onChange={set("title")} required /></Field>
+            <Field label="Type of course" required hint={cpdReady ? undefined : "Run migration 034 in Supabase first to save CPD courses."}>
+              <Select value={values.course_type} onChange={(e) => setValues((v) => ({ ...v, course_type: e.target.value as Values["course_type"] }))}>
+                <option value="qcto">QCTO occupational qualification</option>
+                <option value="cpd">CPD-accredited skills programme</option>
+              </Select>
+            </Field>
             <Field label="Registration fee (R)" hint="Paid WITH the application (non-refundable). Applicants must upload proof of payment. 0 = no fee.">
               <Input type="number" min={0} step="0.01" value={values.registration_fee} onChange={set("registration_fee")} />
             </Field>
@@ -97,10 +142,22 @@ export default function Qualifications() {
               <Input list="entry-suggestions" value={values.entry_requirement} onChange={set("entry_requirement")} placeholder="e.g. Grade 12 (Matric pass)" />
               <datalist id="entry-suggestions">{ENTRY_SUGGESTIONS.map((x) => <option key={x} value={x} />)}</datalist>
             </Field>
+            <Field label={cpd ? "CPD accreditation number" : "QCTO accreditation number"} hint="Also shown on the QCTO Compliance page.">
+              <Input value={values.accreditation_number} onChange={set("accreditation_number")} placeholder={cpd ? "e.g. CPD accreditation / activity number" : "e.g. 03-QCTO/SDP191124141352"} />
+            </Field>
+            {cpd ? (
+              <>
+                <Field label="CPD accredited by" hint="The body that accredited the programme."><Input value={values.cpd_accredited_by} onChange={set("cpd_accredited_by")} /></Field>
+                <Field label="CPD points (optional)"><Input type="number" min={0} step="0.5" value={values.cpd_points} onChange={set("cpd_points")} /></Field>
+                <Field label="Duration" hint="e.g. 12 months, or 6 weeks."><Input value={values.duration_text} onChange={set("duration_text")} /></Field>
+                <Field label="Total training hours" hint="Attendance registers count towards these hours."><Input type="number" min={0} value={values.training_hours} onChange={set("training_hours")} /></Field>
+                <p className="self-end pb-2 text-xs text-slate-500 sm:col-span-2 lg:col-span-1">Skills-based CPD programme: no SAQA/QCTO codes, credits or KM/PM/WM modules.</p>
+              </>
+            ) : (
+              <>
             <Field label="SAQA ID"><Input value={values.saqa_id} onChange={set("saqa_id")} /></Field>
             <Field label="QCTO curriculum code"><Input value={values.qcto_code} onChange={set("qcto_code")} /></Field>
             <Field label="NQF level"><Input type="number" min={1} max={10} value={values.nqf_level} onChange={set("nqf_level")} /></Field>
-            <div className="hidden lg:block" />
             <div className="sm:col-span-2 lg:col-span-3">
               <h3 className="text-sm font-semibold text-brand-900">Credits</h3>
               <p className="text-xs text-slate-500">Type the credits from the QCTO curriculum. The hours are worked out for you: 1 credit = {HOURS_PER_CREDIT} notional hours.</p>
@@ -119,6 +176,8 @@ export default function Qualifications() {
               <span>Total credits: <strong>{totalCredits ?? "—"}</strong>{hasParts && <span className="text-slate-500"> (KM {values.km || 0} + PM {values.pm || 0} + WM {values.wm || 0})</span>}</span>
               <span>Total notional hours: <strong>{totalCredits == null ? "—" : (totalCredits * HOURS_PER_CREDIT).toLocaleString()}</strong></span>
             </div>
+              </>
+            )}
             {error && <div className="sm:col-span-2 lg:col-span-3"><Alert>{error}</Alert></div>}
             <div className="flex gap-2 sm:col-span-2 lg:col-span-3">
               <Button type="submit" variant="gold" loading={saving}>Save</Button>
@@ -145,12 +204,16 @@ export default function Qualifications() {
                     {Number(q.monthly_fee) > 0 && <Badge tone="gold">Monthly {formatRand(q.monthly_fee)}{q.monthly_payments ? ` × ${q.monthly_payments}` : ""}</Badge>}
                     {feeTotals(q).map((t) => <Badge key={t.label} tone="slate">{t.label}: {formatRand(t.excl)} excl. / {formatRand(t.incl)} incl. registration</Badge>)}
                     {q.entry_requirement && <Badge tone="blue">Entry: {q.entry_requirement}</Badge>}
+                    {q.course_type === "cpd" ? <Badge tone="blue">CPD skills programme{q.cpd_accredited_by ? ` · ${q.cpd_accredited_by}` : ""}</Badge> : null}
+                    {accNo(q.id) && <Badge tone="green">Accreditation {accNo(q.id)}</Badge>}
+                    {q.cpd_points != null && <Badge>{q.cpd_points} CPD points</Badge>}
+                    {q.duration_text && <Badge>{q.duration_text}</Badge>}
                     {q.qcto_code && <Badge tone="green">QCTO {q.qcto_code}</Badge>}
                     {q.saqa_id && <Badge>SAQA {q.saqa_id}</Badge>}
                     {q.nqf_level && <Badge>NQF {q.nqf_level}</Badge>}
                     {q.credits != null && <Badge>{q.credits} credits{q.knowledge_hours != null || q.practical_hours != null || q.work_experience_hours != null ? ` (KM ${toCredits(q.knowledge_hours) || 0} · PM ${toCredits(q.practical_hours) || 0} · WM ${toCredits(q.work_experience_hours) || 0})` : ""}</Badge>}
-                    {q.notional_hours != null && <Badge tone="gold">{q.notional_hours.toLocaleString()} notional hours</Badge>}
-                    {!q.qcto_code && !q.saqa_id && <span className="text-slate-400">SAQA ID and QCTO code not captured yet</span>}
+                    {q.notional_hours != null && <Badge tone="gold">{q.notional_hours.toLocaleString()} {q.course_type === "cpd" ? "training" : "notional"} hours</Badge>}
+                    {q.course_type !== "cpd" && !q.qcto_code && !q.saqa_id && <span className="text-slate-400">SAQA ID and QCTO code not captured yet</span>}
                   </div>
                 </div>
                 <Button size="sm" variant="outline" onClick={() => open(q)}><Pencil className="h-3.5 w-3.5" /> Edit</Button>

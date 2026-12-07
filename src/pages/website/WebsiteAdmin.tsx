@@ -432,7 +432,14 @@ function CourseForm({ course, onDone }: { course: WebsiteCourse | null; onDone: 
       registration_fee_text: v.registration_fee_text || (Number(q.registration_fee) > 0 ? formatRand(q.registration_fee) : ""),
       monthly_fee_text: v.monthly_fee_text || (Number(q.monthly_fee) > 0 ? formatRand(q.monthly_fee) : ""),
       fee_text: v.fee_text || (Number(q.course_fee) > 0 ? formatRand(q.course_fee) : ""),
-      duration: v.duration || (q.monthly_payments ? `${q.monthly_payments} months` : ""),
+      duration: v.duration || q.duration_text || (q.monthly_payments ? `${q.monthly_payments} months` : ""),
+      requirements: v.requirements || q.entry_requirement || "",
+      entry_text: v.entry_text || q.entry_requirement || "",
+      ...(q.course_type === "cpd" ? {
+        category: "skills",
+        course_type: v.course_type || "Skills-based CPD programme",
+        accreditation_no: v.accreditation_no || (q.cpd_accredited_by ? `CPD accredited – ${q.cpd_accredited_by}` : "CPD accredited"),
+      } : {}),
     });
   }
 

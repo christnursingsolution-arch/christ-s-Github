@@ -29,6 +29,11 @@ export interface Qualification {
   monthly_payments: number | null;
   /** Migration 033: e.g. "Grade 12 (Matric pass)", typed by the office. */
   entry_requirement?: string | null;
+  /** Migration 034: QCTO occupational qualification or CPD-accredited skills programme (no codes or modules). */
+  course_type?: "qcto" | "cpd";
+  cpd_accredited_by?: string | null;
+  cpd_points?: number | null;
+  duration_text?: string | null;
   is_active: boolean;
 }
 

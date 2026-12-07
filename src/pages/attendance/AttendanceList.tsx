@@ -98,19 +98,20 @@ function HoursReport({ groupId }: { groupId: string }) {
   });
 
   if (!groupId) return <Card><EmptyState title="Choose a group" description="Select a group above to see each learner's accumulated hours." /></Card>;
+  const cpd = qual?.course_type === "cpd";
   const cell = (v: number | undefined, target: number | null | undefined) => (
     <span>{formatHours(v ?? 0)}{target ? <span className="text-slate-400"> / {target}</span> : null}</span>
   );
 
   return (
     <Card>
-      <CardHeader title={`Hours report · ${group?.name ?? ""}`} description={qual ? `${qual.title}${qual.notional_hours ? ` · ${qual.notional_hours} notional hours` : ""}` : undefined} />
+      <CardHeader title={`Hours report · ${group?.name ?? ""}`} description={qual ? `${qual.title}${qual.notional_hours ? ` · ${qual.notional_hours} ${cpd ? "training" : "notional"} hours` : ""}` : undefined} />
       {report.isLoading ? <Spinner /> : !report.data?.length ? <EmptyState title="No learners in this group" /> : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-brand-50 text-xs uppercase tracking-wide text-brand-800">
-              <tr><th className="px-4 py-3">Learner</th><th className="px-4 py-3">KM h</th><th className="px-4 py-3">PM h</th><th className="px-4 py-3">WM h</th>
-                <th className="px-4 py-3">Total h</th><th className="px-4 py-3">Attendance</th></tr>
+              <tr><th className="px-4 py-3">Learner</th>{!cpd && <><th className="px-4 py-3">KM h</th><th className="px-4 py-3">PM h</th><th className="px-4 py-3">WM h</th></>}
+                <th className="px-4 py-3">{cpd ? "Training hours" : "Total h"}</th><th className="px-4 py-3">Attendance</th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {report.data.map(({ student: s, hours: h }) => {
@@ -118,9 +119,11 @@ function HoursReport({ groupId }: { groupId: string }) {
                 return (
                   <tr key={s.id} className="hover:bg-brand-50/50">
                     <td className="px-4 py-3"><Link to={`/students/${s.id}`} className="font-medium text-slate-800 hover:text-brand-700">{fullName(s)}</Link><div className="text-xs text-slate-500">{s.student_number}</div></td>
-                    <td className="px-4 py-3">{cell(Number(h?.knowledge_hours ?? 0), qual?.knowledge_hours)}</td>
-                    <td className="px-4 py-3">{cell(Number(h?.practical_hours ?? 0), qual?.practical_hours)}</td>
-                    <td className="px-4 py-3">{cell(Number(h?.work_experience_hours ?? 0), qual?.work_experience_hours)}</td>
+                    {!cpd && <>
+                      <td className="px-4 py-3">{cell(Number(h?.knowledge_hours ?? 0), qual?.knowledge_hours)}</td>
+                      <td className="px-4 py-3">{cell(Number(h?.practical_hours ?? 0), qual?.practical_hours)}</td>
+                      <td className="px-4 py-3">{cell(Number(h?.work_experience_hours ?? 0), qual?.work_experience_hours)}</td>
+                    </>}
                     <td className="px-4 py-3 font-semibold text-brand-900">{cell(Number(h?.total_hours ?? 0), qual?.notional_hours)}</td>
                     <td className="px-4 py-3">{pct === null ? <span className="text-slate-400">—</span> : <Badge tone={pct >= min ? "green" : "red"}>{pct}%</Badge>}</td>
                   </tr>

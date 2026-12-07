@@ -40,6 +40,7 @@ export function HoursProgress({ studentId, qualificationId }: { studentId: strin
   });
   const q = quals.data?.find((x) => x.id === qualificationId);
   const h = hours.data;
+  const cpd = q?.course_type === "cpd";
   const pct = attendancePercent(h ?? undefined);
   const min = settings.data?.minimum_attendance_percent ?? 80;
   const types: [ModuleType, number, number | null][] = [
@@ -60,11 +61,12 @@ export function HoursProgress({ studentId, qualificationId }: { studentId: strin
               <AlertTriangle className="h-4 w-4" /> Below the {min}% minimum attendance requirement.
             </div>
           )}
-          {types.map(([t, v, target]) => <Bar key={t} label={`${MODULE_TYPE_LABELS[t].short} · ${MODULE_TYPE_LABELS[t].long}`} value={v} target={target} />)}
-          <div className="border-t border-slate-100 pt-4">
-            <Bar label="Total notional hours" value={Number(h?.total_hours ?? 0)} target={q?.notional_hours ?? null} />
+          {/* CPD skills programmes have no KM/PM/WM modules – only the total training hours. */}
+          {!cpd && types.map(([t, v, target]) => <Bar key={t} label={`${MODULE_TYPE_LABELS[t].short} · ${MODULE_TYPE_LABELS[t].long}`} value={v} target={target} />)}
+          <div className={cpd ? "" : "border-t border-slate-100 pt-4"}>
+            <Bar label={cpd ? "Training hours" : "Total notional hours"} value={Number(h?.total_hours ?? 0)} target={q?.notional_hours ?? null} />
           </div>
-          {Number(h?.unassigned_hours ?? 0) > 0 && (
+          {!cpd && Number(h?.unassigned_hours ?? 0) > 0 && (
             <p className="text-xs text-slate-500">{formatHours(h!.unassigned_hours)} h were recorded in sessions without a module.</p>
           )}
         </div>

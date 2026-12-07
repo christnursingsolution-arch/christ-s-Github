@@ -224,6 +224,9 @@ export default function Apply() {
               </Field>
               {selected && (
                 <div className="rounded-xl border border-gold-300 bg-gold-100 px-4 py-3 text-sm sm:col-span-2">
+                  {selected.course_type === "cpd" && (
+                    <div className="mb-2 border-b border-gold-300 pb-2">CPD-accredited skills programme{selected.cpd_accredited_by ? ` (${selected.cpd_accredited_by})` : ""}{selected.duration_text ? ` · ${selected.duration_text}` : ""}{selected.notional_hours ? ` · ${selected.notional_hours} training hours` : ""}</div>
+                  )}
                   {selected.entry_requirement && (
                     <div className="mb-2 border-b border-gold-300 pb-2">Entry requirement: <strong className="text-brand-900">{selected.entry_requirement}</strong></div>
                   )}
