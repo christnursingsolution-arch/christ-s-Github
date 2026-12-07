@@ -1,0 +1,166 @@
+import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bell, CheckCheck, CheckCircle2, ClipboardCheck, FileText, Inbox, UserPlus } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/lib/supabase";
+import type { AppNotification } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+/** "just now", "5 min ago", "3 h ago", "2 days ago", then the date. */
+function timeAgo(iso: string) {
+  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.round(hours / 24);
+  if (days < 7) return `${days} day${days === 1 ? "" : "s"} ago`;
+  return new Date(iso).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" });
+}
+
+const ICONS: Record<string, typeof Bell> = {
+  approval: ClipboardCheck,
+  decision: CheckCircle2,
+  registration: UserPlus,
+  application: FileText,
+};
+
+export function useNotifications() {
+  const { session } = useAuth();
+  const uid = session?.user.id;
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: ["notifications", uid],
+    enabled: Boolean(uid),
+    refetchInterval: 30_000,
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("notifications").select("*").order("created_at", { ascending: false }).limit(40);
+      if (error) return null; // database update 045 not run yet
+      return data as AppNotification[];
+    },
+  });
+
+  // Live: a new notice appears straight away.
+  useEffect(() => {
+    if (!uid) return;
+    const channel = supabase
+      .channel(`notifications-${uid}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${uid}` }, () => {
+        queryClient.invalidateQueries({ queryKey: ["notifications", uid] });
+        queryClient.invalidateQueries({ queryKey: ["approvals"] });
+        queryClient.invalidateQueries({ queryKey: ["nav-badges"] });
+      })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [uid, queryClient]);
+
+  return query;
+}
+
+export function NotificationBell() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { session } = useAuth();
+  const list = useNotifications();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const items = list.data ?? [];
+  const unread = items.filter((n) => !n.read_at).length;
+
+  // Unread count in the browser tab, e.g. "(2) CNS-IMS".
+  useEffect(() => {
+    const base = document.title.replace(/^\(\d+\)\s*/, "");
+    document.title = unread ? `(${unread}) ${base}` : base;
+  }, [unread]);
+
+  useEffect(() => {
+    if (!open) return;
+    void supabase.rpc("tidy_my_notifications");
+    const close = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
+  }, [open]);
+
+  if (list.data === null) return null; // notifications not switched on yet
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["notifications", session?.user.id] });
+
+  async function openOne(n: AppNotification) {
+    setOpen(false);
+    if (!n.read_at) {
+      await supabase.from("notifications").update({ read_at: new Date().toISOString() } as never).eq("id", n.id);
+      refresh();
+    }
+    if (n.link) navigate(n.link);
+  }
+
+  async function readAll() {
+    await supabase.from("notifications").update({ read_at: new Date().toISOString() } as never).is("read_at", null);
+    refresh();
+  }
+
+  return (
+    <div className="relative" ref={box}>
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className={cn("relative rounded-lg p-2 text-slate-500 hover:bg-brand-50 hover:text-brand-800", open && "bg-brand-50 text-brand-800")}
+        title={unread ? `${unread} waiting for your attention` : "Notifications"}
+        aria-label="Notifications"
+      >
+        <Bell className="h-5 w-5" />
+        {unread > 0 && (
+          <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white ring-2 ring-white">
+            {unread > 99 ? "99+" : unread}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div className="absolute right-0 z-50 mt-2 w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+            <div>
+              <div className="text-sm font-bold text-brand-900">Notifications</div>
+              <div className="text-xs text-slate-500">{unread ? `${unread} waiting for your attention` : "You are all caught up"}</div>
+            </div>
+            {unread > 0 && (
+              <button onClick={readAll} className="flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline">
+                <CheckCheck className="h-3.5 w-3.5" /> Mark all as read
+              </button>
+            )}
+          </div>
+          {!items.length ? (
+            <div className="flex flex-col items-center gap-2 px-4 py-10 text-sm text-slate-500">
+              <Inbox className="h-8 w-8 text-slate-300" /> Nothing waiting for you.
+            </div>
+          ) : (
+            <ul className="max-h-[70vh] divide-y divide-slate-100 overflow-y-auto">
+              {items.map((n) => {
+                const Icon = ICONS[n.category] ?? Bell;
+                const rejected = /^Management rejected/.test(n.title);
+                return (
+                  <li key={n.id}>
+                    <button onClick={() => openOne(n)} className={cn("flex w-full gap-3 px-4 py-3 text-left hover:bg-slate-50", !n.read_at && "bg-gold-50/70")}>
+                      <span className={cn("mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
+                        rejected ? "bg-red-100 text-red-700" : n.category === "approval" ? "bg-gold-100 text-gold-800" : "bg-brand-100 text-brand-800")}>
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className={cn("block text-sm", n.read_at ? "text-slate-700" : "font-semibold text-slate-900")}>{n.title}</span>
+                        {n.body && <span className="block truncate text-xs text-slate-500">{n.body}</span>}
+                        <span className="mt-0.5 block text-[11px] text-slate-400">{timeAgo(n.created_at)}</span>
+                      </span>
+                      {!n.read_at && <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-red-500" aria-label="Unread" />}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -3,11 +3,12 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Ban, Printer } from "lucide-react";
 import { Alert, Badge, Button, Spinner } from "@/components/ui";
+import { ApprovalDialog, requestAction, SENT_TO_MANAGEMENT } from "@/components/ApprovalDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { useInstitutionSettings } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
 import { usePrintLog } from "@/lib/activity";
-import type { Invoice } from "@/lib/types";
+import type { ActionRequest, Invoice } from "@/lib/types";
 import { formatDate, formatRand, friendlyError } from "@/lib/utils";
 
 export default function InvoicePrint() {
@@ -17,6 +18,18 @@ export default function InvoicePrint() {
   const queryClient = useQueryClient();
   const settings = useInstitutionSettings();
   const [error, setError] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [info, setInfo] = useState("");
+  const isManagement = hasRole("super_admin");
+  const waiting = useQuery({
+    queryKey: ["approvals", "invoice", id],
+    enabled: isAdmin,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("action_requests").select("*").eq("target_id", id!).eq("kind", "invoice_cancel").eq("status", "pending").maybeSingle();
+      if (error) return null;
+      return data as ActionRequest | null;
+    },
+  });
 
   const invoice = useQuery({
     queryKey: ["invoice", id],
@@ -45,13 +58,12 @@ export default function InvoicePrint() {
     window.print();
   }
 
-  async function cancel() {
-    const reason = window.prompt("Why is this invoice being cancelled? (It stays on record, marked Cancelled.)");
-    if (!reason?.trim()) return;
-    const { error } = await supabase.from("invoices").update({ cancelled: true, cancelled_reason: reason.trim() } as never).eq("id", id!);
+  async function withdraw() {
+    if (!waiting.data || !confirm("Withdraw the request to cancel this invoice?")) return;
+    const { error } = await supabase.rpc("decide_action_request", { _request_id: waiting.data.id, _decision: "cancel", _note: null, _key: null });
     if (error) return setError(friendlyError(error));
-    queryClient.invalidateQueries({ queryKey: ["invoices"] });
-    queryClient.invalidateQueries({ queryKey: ["invoice", id] });
+    setInfo("");
+    waiting.refetch();
   }
 
   if (invoice.isLoading || settings.isLoading) return <Spinner />;
@@ -67,11 +79,34 @@ export default function InvoicePrint() {
         <Button variant="outline" onClick={() => navigate(-1)}><ArrowLeft className="h-4 w-4" /> Back</Button>
         <div className="flex flex-wrap items-center gap-2">
           {isAdmin && <Link to={`/history?q=${encodeURIComponent(inv.invoice_number)}`} className="text-xs text-slate-500 hover:underline" title="See who printed it">Printed {inv.print_count}×{inv.last_printed_at ? `, last ${formatDate(inv.last_printed_at)}` : ""}</Link>}
-          {hasRole("super_admin") && !inv.cancelled && <Button variant="outline" onClick={cancel}><Ban className="h-4 w-4" /> Cancel invoice</Button>}
+          {isAdmin && !inv.cancelled && (waiting.data
+            ? <span className="text-xs text-gold-800">Cancel request waiting for Management · <button className="font-semibold underline" onClick={withdraw}>withdraw</button></span>
+            : <Button variant="outline" onClick={() => { setInfo(""); setAsking(true); }}><Ban className="h-4 w-4" /> Cancel invoice</Button>)}
           <Button variant="gold" onClick={print}><Printer className="h-4 w-4" /> Print / save as PDF</Button>
         </div>
       </div>
       {error && <div className="mx-auto mb-4 max-w-[210mm] px-4 print:hidden"><Alert>{error}</Alert></div>}
+      {info && <div className="mx-auto mb-4 max-w-[210mm] px-4 print:hidden"><Alert tone="green">{info}</Alert></div>}
+      <ApprovalDialog
+        open={asking}
+        title={`Cancel invoice ${inv.invoice_number}`}
+        description="The invoice stays on record, marked Cancelled. Cancelling an invoice needs Management."
+        reasonLabel="Why is this invoice being cancelled?"
+        reasonRequired
+        code={isManagement ? "required" : "optional"}
+        confirmLabel="Cancel invoice now"
+        danger
+        onClose={() => setAsking(false)}
+        onSubmit={async ({ reason, code }) => {
+          const r = await requestAction("invoice_cancel", inv.id, { reason }, code);
+          if (r.problem) return r.problem;
+          setInfo(r.status === "pending" ? SENT_TO_MANAGEMENT : "The invoice has been cancelled.");
+          queryClient.invalidateQueries({ queryKey: ["invoices"] });
+          queryClient.invalidateQueries({ queryKey: ["invoice", id] });
+          waiting.refetch();
+          return null;
+        }}
+      />
 
       <div className="relative mx-auto max-w-[210mm] bg-white p-10 text-sm text-slate-800 shadow-sm print:max-w-none print:p-0 print:shadow-none">
         {inv.cancelled && (

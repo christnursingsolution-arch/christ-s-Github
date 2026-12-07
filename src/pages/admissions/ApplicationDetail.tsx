@@ -4,12 +4,14 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardList, Download, FileText, GraduationCap, Mail, Search, XCircle } from "lucide-react";
 import { Alert, Button, Card, CardHeader, Field, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
+import { ApprovalDialog, requestAction, SENT_TO_MANAGEMENT } from "@/components/ApprovalDialog";
+import { useAuth } from "@/hooks/useAuth";
 import { ApplicationStatusBadge } from "@/components/StatusBadges";
 import { PaymentsPanel, usePayments } from "@/components/PaymentsPanel";
 import { useGroups, useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
 import { useOnboardingDocuments } from "@/pages/settings/OnboardingTab";
 import { notifyApplicant, sendApplicantEmail, supabase } from "@/lib/supabase";
-import type { Application, ApplicationStatus } from "@/lib/types";
+import type { ActionRequest, Application, ApplicationStatus } from "@/lib/types";
 import { formatDate, formatRand, friendlyError, fullName, MODE_LABELS } from "@/lib/utils";
 
 const BUCKET = "application-files";
@@ -60,6 +62,19 @@ export default function ApplicationDetail() {
   const onboardingDocs = useOnboardingDocuments();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const isManagement = useAuth().hasRole("super_admin");
+  // Approve / provisionally accept / enrol need Management (code on site, or sent for approval).
+  const [ask, setAsk] = useState<{ kind: "application_status" | "application_enrol"; title: string; text: string; payload: Record<string, unknown> } | null>(null);
+  const [sent, setSent] = useState("");
+
+  const waiting = useQuery({
+    queryKey: ["approvals", "application", id],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("action_requests").select("*").eq("target_id", id!).eq("status", "pending");
+      if (error) return [] as ActionRequest[];
+      return data as ActionRequest[];
+    },
+  });
 
   const app = useQuery({
     queryKey: ["application", id],
@@ -161,10 +176,20 @@ export default function ApplicationDetail() {
       setAskProv(true);
       return setError("Please list what is still needed (one item per line), then click “Confirm: provisionally accept”.");
     }
+    if (status === "approved" || status === "provisionally_accepted") {
+      // Acceptance needs Management: open the "manager on site?" dialog.
+      setBusy(null);
+      const payload: Record<string, unknown> = { status, review_notes: notes.trim() || "" };
+      if (status === "approved") payload.group_id = groupId || "";
+      else Object.assign(payload, provisionalFields());
+      const qualTitle = quals.data?.find((q) => q.id === app.data?.qualification_id)?.title ?? "the programme";
+      setAsk(status === "approved"
+        ? { kind: "application_status", title: "Approve application", text: `Approve ${fullName(app.data!)} for ${qualTitle}. The applicant is emailed once it is approved.`, payload }
+        : { kind: "application_status", title: "Provisionally accept", text: `Provisionally accept ${fullName(app.data!)} for ${qualTitle}. The applicant is emailed the list of what is still needed once it is approved.`, payload });
+      return;
+    }
     const update: Record<string, unknown> = { status, review_notes: notes.trim() || null, reviewed_by: user.user?.id, reviewed_at: new Date().toISOString() };
-    if (status === "approved") update.group_id = groupId || null;
     if (status === "rejected") update.decision_reason = reason.trim();
-    if (status === "provisionally_accepted") Object.assign(update, provisionalFields());
     const { error } = await supabase.from("applications").update(update as never).eq("id", a.id);
     setBusy(null);
     if (error) return setError(/provisional/i.test(error.message) ? "Run migration 030 in Supabase first (see the README)." : friendlyError(error));
@@ -175,6 +200,7 @@ export default function ApplicationDetail() {
 
   function provisionalFields() {
     const fields: Record<string, unknown> = { provisional_reason: prov.reason.trim() || null, provisional_requirements: prov.needs.trim(), provisional_due: prov.due || null };
+    // (null values are read as "clear it" when Management approves.)
     // The registration fee the applicant must pay (the email gives them the ways to pay).
     const fee = Number(prov.fee.replace(",", "."));
     if (prov.fee.trim() !== "" && Number.isFinite(fee) && fee >= 0) fields.registration_fee_due = Math.round(fee * 100) / 100;
@@ -204,17 +230,40 @@ export default function ApplicationDetail() {
     refresh();
   }
 
-  async function enrol() {
+  function enrol() {
     setError("");
-    setBusy("enrol");
-    const { data, error } = await supabase.rpc("enrol_application", { _application_id: a.id, _group_id: groupId || null });
-    setBusy(null);
-    if (error) return setError(friendlyError(error));
+    const g = groups.data?.find((x) => x.id === groupId);
+    setAsk({ kind: "application_enrol", title: "Enrol learner", text: `Enrol ${fullName(a)} as a learner${g ? ` in ${g.name}` : ""}. A student number is given and the congratulations email with the confirmation letter is sent.`, payload: { group_id: groupId || "" } });
+  }
+
+  /** The dialog's answer: done at once (code typed) or sent to Management. */
+  async function submitAsk(code: string): Promise<string | null> {
+    const r = await requestAction(ask!.kind, a.id, ask!.payload, code);
+    if (r.problem) return r.problem;
+    setAskProv(false);
+    if (r.status === "pending") {
+      setSent(SENT_TO_MANAGEMENT);
+      waiting.refetch();
+      return null;
+    }
+    setSent("");
     await notifyApplicant(a.id);
     await refresh();
-    queryClient.invalidateQueries({ queryKey: ["students"] });
-    navigate(`/students/${data as string}`);
+    if (ask!.kind === "application_enrol" && r.result?.student_id) {
+      queryClient.invalidateQueries({ queryKey: ["students"] });
+      navigate(`/students/${r.result.student_id}`);
+    }
+    return null;
   }
+
+  async function cancelWaiting(r: ActionRequest) {
+    if (!confirm("Cancel this request to Management?")) return;
+    const { error } = await supabase.rpc("decide_action_request", { _request_id: r.id, _decision: "cancel", _note: null, _key: null });
+    if (error) return setError(friendlyError(error));
+    setSent("");
+    waiting.refetch();
+  }
+  const pendingAsk = (waiting.data ?? [])[0];
 
   async function openFile(name: string) {
     const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(`${a.id}/${name}`, 60);
@@ -236,6 +285,16 @@ export default function ApplicationDetail() {
         actions={<Link to="/admissions"><Button variant="outline"><ArrowLeft className="h-4 w-4" /> All applications</Button></Link>}
       />
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
+      {pendingAsk ? (
+        <div className="mb-4">
+          <Alert tone="gold">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span><strong>Waiting for Management:</strong> {pendingAsk.label.replace(/ – .*$/, "")}. {sent || "Nothing changes until Management approves it on their Approvals page."}</span>
+              <button onClick={() => cancelWaiting(pendingAsk)} className="text-xs font-semibold underline">Cancel request</button>
+            </div>
+          </Alert>
+        </div>
+      ) : sent ? <div className="mb-4"><Alert tone="green">{sent}</Alert></div> : null}
       {dup && (dup.students.length > 0 || dup.others.length > 0) && (
         <div className="mb-4">
           <Alert tone="gold">
@@ -337,7 +396,7 @@ export default function ApplicationDetail() {
                   <div className="flex flex-wrap gap-2">
                     {a.status === "provisionally_accepted"
                       ? <Button size="sm" onClick={updateProvisional} loading={busy === "prov-update"}>Save &amp; email the applicant again</Button>
-                      : <Button size="sm" onClick={() => setStatus("provisionally_accepted")} loading={busy === "provisionally_accepted"}>Confirm: provisionally accept</Button>}
+                      : <Button size="sm" onClick={() => setStatus("provisionally_accepted")} loading={busy === "provisionally_accepted"} disabled={Boolean(pendingAsk)}>Confirm: provisionally accept</Button>}
                     <Button size="sm" variant="ghost" onClick={() => setAskProv(false)}>Cancel</Button>
                   </div>
                 </div>
@@ -356,7 +415,7 @@ export default function ApplicationDetail() {
                     </Button>
                   )}
                   <div className="grid grid-cols-2 gap-2">
-                    <Button variant="primary" onClick={() => setStatus("approved")} loading={busy === "approved"}>
+                    <Button variant="primary" onClick={() => setStatus("approved")} loading={busy === "approved"} disabled={Boolean(pendingAsk)}>
                       <CheckCircle2 className="h-4 w-4" /> Approve
                     </Button>
                     {a.status !== "rejected" && !askReason && (
@@ -395,7 +454,7 @@ export default function ApplicationDetail() {
                   {feeBlocks && (
                     <Alert tone="gold">Record the registration fee first: {formatRand(owing)} still owing.</Alert>
                   )}
-                  <Button variant="gold" className="w-full" onClick={enrol} loading={busy === "enrol"} disabled={feeBlocks}>
+                  <Button variant="gold" className="w-full" onClick={enrol} loading={busy === "enrol"} disabled={feeBlocks || Boolean(pendingAsk)}>
                     <GraduationCap className="h-4 w-4" /> Enrol learner
                   </Button>
                   <button onClick={() => setStatus("under_review")} className="w-full text-center text-xs text-slate-500 hover:underline">Undo approval</button>
@@ -478,6 +537,15 @@ export default function ApplicationDetail() {
           </Card>
         </div>
       </div>
+      <ApprovalDialog
+        open={Boolean(ask)}
+        title={ask?.title ?? ""}
+        description={<>{ask?.text}{!isManagement && <><br /><span className="text-slate-500">Approving and enrolling needs Management.</span></>}</>}
+        code={isManagement ? "required" : "optional"}
+        confirmLabel={ask?.kind === "application_enrol" ? "Enrol now" : "Approve now"}
+        onClose={() => setAsk(null)}
+        onSubmit={({ code }) => submitAsk(code)}
+      />
     </div>
   );
 }

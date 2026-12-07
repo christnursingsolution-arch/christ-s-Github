@@ -7,6 +7,7 @@ import { useQualifications } from "@/hooks/useReferenceData";
 import { useNavBadges } from "@/hooks/useNavBadges";
 import { cn, ROLE_LABELS } from "@/lib/utils";
 import { Logo } from "./Logo";
+import { NotificationBell } from "./NotificationBell";
 
 export function AppLayout() {
   const { profile, primaryRole, hasRole, signOut, session } = useAuth();
@@ -101,6 +102,7 @@ export function AppLayout() {
             </div>
           </div>
           <div className="flex items-center gap-3">
+            <NotificationBell />
             <div className="hidden text-right sm:block">
               <div className="text-sm font-medium text-slate-800">{name}</div>
               <div className="text-xs text-slate-500">{primaryRole ? ROLE_LABELS[primaryRole] : ""}</div>

@@ -239,6 +239,40 @@ export interface StudentRequest {
   decision_note: string | null;
 }
 
+export type ActionKind = "application_status" | "application_enrol" | "uniform_cancel" | "invoice_cancel";
+
+/** Something an administrator asked Management to approve (besides payments and deregistrations). */
+export interface ActionRequest {
+  id: string;
+  kind: ActionKind;
+  target_id: string;
+  label: string;
+  details: string | null;
+  payload: Record<string, unknown>;
+  link: string | null;
+  status: "pending" | "approved" | "rejected" | "cancelled";
+  approved_with: "management" | "key" | null;
+  result: Record<string, string> | null;
+  requested_by: string | null;
+  requested_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
+}
+
+/** A notice in the bell at the top of the screen. */
+export interface AppNotification {
+  id: string;
+  user_id: string;
+  category: "approval" | "decision" | "registration" | "application" | "general" | string;
+  title: string;
+  body: string | null;
+  link: string | null;
+  ref_id: string | null;
+  created_at: string;
+  read_at: string | null;
+}
+
 export interface InstitutionSettings {
   institution_name: string;
   contact_phone: string | null;

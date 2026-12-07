@@ -322,3 +322,19 @@ These limits are enforced by the database, not only hidden in the menu.
 - The "approved" email no longer says congratulations. The **enrolled** email is the congratulations email, with the student number and a "View my confirmation letter" button.
 - Settings → Institution → *Confirmation of enrolment letter*: contact name, signatory, website, and the stamp/signature picture (uploaded there, not stored in the code).
 - Staff open the letter from the learner's file ("Enrolment letter"); learners open it from My Profile.
+
+## Management approval everywhere and notifications (migration 045)
+
+- These now need Management, like payments and uniform orders:
+  - approving and provisionally accepting an application;
+  - enrolling an applicant;
+  - cancelling a paid uniform order;
+  - cancelling an invoice.
+- The administrator chooses **"Is a manager on site?"**:
+  - **Yes:** the manager types the security code and it is done at once.
+  - **No:** it is sent to Management's **Approvals** page and the admin carries on working.
+- The database itself blocks these actions without approval, so they cannot be skipped.
+- **Notification bell** (top right of every screen), with a red count of unread notices that also shows in the browser tab:
+  - Management is told about every request waiting for them, new portal registrations and new applications.
+  - The administrator who asked is told when Management approves, rejects or cancels.
+  - A notice is closed for everyone once the request is handled. Clicking a notice opens the right page.

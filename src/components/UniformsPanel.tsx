@@ -2,12 +2,12 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Mail, Plus, Shirt } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, Field, Input, Select, Spinner, type BadgeTone } from "@/components/ui";
-import { approvalProblem, ManagerCodeChoice, ON_SITE_NEEDS_CODE } from "@/components/ApprovalDialog";
+import { ApprovalDialog, approvalProblem, ManagerCodeChoice, ON_SITE_NEEDS_CODE, requestAction, SENT_TO_MANAGEMENT } from "@/components/ApprovalDialog";
 import { POP_BUCKET } from "@/components/PaymentsPanel";
 import { useAuth } from "@/hooks/useAuth";
 import { useQualifications } from "@/hooks/useReferenceData";
 import { sendUniformEmail, supabase } from "@/lib/supabase";
-import type { PaymentMethod, Student, UniformAccount, UniformItem, UniformOrder, UniformStatus } from "@/lib/types";
+import type { ActionRequest, PaymentMethod, Student, UniformAccount, UniformItem, UniformOrder, UniformStatus } from "@/lib/types";
 import { cn, formatDate, formatRand, friendlyError, PAYMENT_METHOD_LABELS } from "@/lib/utils";
 
 export const UNIFORM_STATUS: Record<UniformStatus, { label: string; tone: BadgeTone }> = {
@@ -343,6 +343,45 @@ export function UniformOrderActions({ order }: { order: UniformOrder }) {
     setInfo(r.ok ? r.message : `Not emailed: ${r.message}`);
   }
 
+  // A paid order (ordered / ready / collected) can only be cancelled with Management's approval.
+  const paid = order.status === "ordered" || order.status === "ready" || order.status === "collected";
+  const waitingList = usePendingUniformCancels();
+  const waiting = (waitingList.data ?? []).find((r) => r.target_id === order.id);
+  const [askCancel, setAskCancel] = useState(false);
+
+  async function cancelWaiting() {
+    if (!waiting || !confirm("Cancel the request to Management?")) return;
+    const { error } = await supabase.rpc("decide_action_request", { _request_id: waiting.id, _decision: "cancel", _note: null, _key: null });
+    if (error) return setError(friendlyError(error));
+    queryClient.invalidateQueries({ queryKey: ["approvals"] });
+  }
+
+  const cancelDialog = (
+    <ApprovalDialog
+      open={askCancel}
+      title="Cancel uniform order"
+      description={<>Cancel {order.item_name}{order.size ? ` size ${order.size}` : ""} ({formatRand(order.total)}). This order has been paid, so cancelling it needs Management. The amount comes off the learner’s account once it is cancelled.</>}
+      reasonLabel="Reason for cancelling"
+      reasonRequired
+      code={isManagement ? "required" : "optional"}
+      confirmLabel="Cancel order now"
+      danger
+      onClose={() => setAskCancel(false)}
+      onSubmit={async ({ reason, code }) => {
+        if (code && !isManagement && order.status !== "ordered") return "Only Management can cancel an order that is ready or collected. Choose “No – manager is not here” to send it to Management.";
+        const r = await requestAction("uniform_cancel", order.id, { reason }, code);
+        if (r.problem) return r.problem;
+        if (r.status === "pending") setInfo(SENT_TO_MANAGEMENT);
+        else {
+          const m = await sendUniformEmail(order.id);
+          setInfo(m.ok ? "Order cancelled. Learner emailed." : `Order cancelled. Not emailed: ${m.message}`);
+        }
+        ["uniforms", "payments", "approvals"].forEach((k) => queryClient.invalidateQueries({ queryKey: [k] }));
+        return null;
+      }}
+    />
+  );
+
   if (cancelling) {
     return (
       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -360,16 +399,32 @@ export function UniformOrderActions({ order }: { order: UniformOrder }) {
       {order.status === "ordered" && <Button size="sm" variant="outline" loading={busy} onClick={() => setStatus("ready")}>Mark ready</Button>}
       {(order.status === "ordered" || order.status === "ready") && <Button size="sm" variant="gold" loading={busy} onClick={() => setStatus("collected")}>Mark collected</Button>}
       {order.status === "ready" && <Button size="sm" variant="ghost" loading={busy} onClick={() => setStatus("ordered")}>Back to ordered</Button>}
-      {(order.status === "awaiting_payment" || order.status === "ordered" || (isManagement && order.status !== "cancelled")) && (
+      {order.status === "awaiting_payment" && (
         <Button size="sm" variant="ghost" className="text-red-700" onClick={() => { setReason(""); setCancelling(true); }}>Cancel…</Button>
       )}
+      {paid && (waiting
+        ? <span className="text-xs text-gold-800">Cancel request waiting for Management · <button className="font-semibold underline" onClick={cancelWaiting}>withdraw</button></span>
+        : <Button size="sm" variant="ghost" className="text-red-700" onClick={() => setAskCancel(true)}>Cancel…</Button>)}
       {isManagement && order.status === "cancelled" && order.payment_request_id === null && <Button size="sm" variant="ghost" loading={busy} onClick={() => setStatus("ordered")}>Re-open</Button>}
       {isManagement && order.status === "collected" && <Button size="sm" variant="ghost" loading={busy} onClick={() => setStatus("ready")}>Undo collected</Button>}
       <Button size="sm" variant="ghost" loading={busy} onClick={email} title="Email the learner the order and tracking link"><Mail className="h-3.5 w-3.5" /> Email learner</Button>
       {error && <span className="text-xs text-red-700">{error}</span>}
       {info && <span className="text-xs text-slate-600">{info}</span>}
+      {cancelDialog}
     </div>
   );
+}
+
+/** Cancel requests for uniform orders that are waiting for Management. */
+function usePendingUniformCancels() {
+  return useQuery({
+    queryKey: ["approvals", "uniform-cancels"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("action_requests").select("id, target_id").eq("kind", "uniform_cancel").eq("status", "pending");
+      if (error) return [] as Pick<ActionRequest, "id" | "target_id">[];
+      return data as Pick<ActionRequest, "id" | "target_id">[];
+    },
+  });
 }
 
 export function UniformOrderLine({ order }: { order: UniformOrder }) {

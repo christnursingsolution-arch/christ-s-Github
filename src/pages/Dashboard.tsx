@@ -146,17 +146,19 @@ function ApprovalsCard() {
   const pending = usePendingApprovals(isAdmin);
   // Registrations are approved on System Settings, which only Management opens.
   const registrations = hasRole("super_admin") ? pending.data?.registrations ?? 0 : 0;
-  const total = (pending.data?.payments ?? 0) + (pending.data?.learners ?? 0) + registrations;
+  const other = pending.data?.other ?? 0;
+  const total = (pending.data?.payments ?? 0) + (pending.data?.learners ?? 0) + other + registrations;
   if (!isAdmin || !total) return null;
   return (
-    <Link to={pending.data!.payments || pending.data!.learners ? "/approvals" : "/settings"} className="block rounded-xl border border-gold-300 bg-gold-50 p-5 shadow-sm hover:bg-gold-100">
+    <Link to={pending.data!.payments || pending.data!.learners || other ? "/approvals" : "/settings"} className="block rounded-xl border border-gold-300 bg-gold-50 p-5 shadow-sm hover:bg-gold-100">
       <div className="text-sm font-bold text-brand-900">Waiting for management approval</div>
       <div className="mt-1 text-sm text-slate-700">
         {[pending.data!.payments && `${pending.data!.payments} payment${pending.data!.payments === 1 ? "" : "s"}`,
           pending.data!.learners && `${pending.data!.learners} learner request${pending.data!.learners === 1 ? "" : "s"}`,
+          other && `${other} application, uniform or invoice request${other === 1 ? "" : "s"}`,
           registrations && `${registrations} new registration${registrations === 1 ? "" : "s"} (Settings → Users & roles)`].filter(Boolean).join(" · ")}
       </div>
-      <div className="mt-2 text-xs font-semibold text-brand-700">{pending.data!.payments || pending.data!.learners ? "Open Approvals →" : "Open Users & roles →"}</div>
+      <div className="mt-2 text-xs font-semibold text-brand-700">{pending.data!.payments || pending.data!.learners || other ? "Open Approvals →" : "Open Users & roles →"}</div>
     </Link>
   );
 }

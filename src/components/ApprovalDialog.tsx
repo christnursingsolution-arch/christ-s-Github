@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { KeyRound, X } from "lucide-react";
 import { Alert, Button, Field, Input, Textarea } from "@/components/ui";
 import { friendlyError } from "@/lib/utils";
+import { supabase } from "@/lib/supabase";
+import type { ActionKind } from "@/lib/types";
 
 /** Statuses the approval functions in the database can return. */
 export type ApprovalStatus = "done" | "recorded" | "pending" | "wrong_key" | "locked" | "no_key_set" | "key_required";
@@ -134,3 +136,23 @@ export function ManagerCodeChoice({ management, onSite, onSiteChange, code, onCo
 
 /** Message when "manager is here" was chosen but no code was typed. */
 export const ON_SITE_NEEDS_CODE = "Ask the manager to type their security code, or choose “No – manager is not here” to send it for approval.";
+
+export interface ActionOutcome { status: ApprovalStatus; result?: Record<string, string> | null; problem: string | null }
+
+/**
+ * Ask for an action that needs Management (approve / enrol an application, cancel a paid
+ * uniform order, cancel an invoice). With the security code it is done at once ("done");
+ * without it the request waits for Management ("pending").
+ */
+export async function requestAction(kind: ActionKind, targetId: string, payload: Record<string, unknown>, code: string): Promise<ActionOutcome> {
+  const { data, error } = await supabase.rpc("request_action", { _kind: kind, _target_id: targetId, _payload: payload, _key: code || null });
+  if (error) {
+    const problem = /request_action/.test(error.message) ? "Run database update 045 in Supabase first (see the README)." : friendlyError(error);
+    return { status: "pending", problem };
+  }
+  const out = data as { status: ApprovalStatus; result?: Record<string, string> | null };
+  return { status: out.status, result: out.result ?? null, problem: approvalProblem(out.status) };
+}
+
+/** Message shown to an administrator after sending something to Management. */
+export const SENT_TO_MANAGEMENT = "Sent to Management for approval. You will get a notification (the bell at the top) when they decide – you can carry on working.";

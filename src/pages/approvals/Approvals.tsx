@@ -6,13 +6,23 @@ import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageH
 import { ApprovalDialog, approvalProblem } from "@/components/ApprovalDialog";
 import { openPop } from "@/components/PaymentsPanel";
 import { useAuth } from "@/hooks/useAuth";
-import { supabase, sendUniformEmail } from "@/lib/supabase";
-import type { PaymentRequest, StudentRequest } from "@/lib/types";
+import { notifyApplicant, supabase, sendUniformEmail } from "@/lib/supabase";
+import type { ActionRequest, PaymentRequest, StudentRequest } from "@/lib/types";
 import { formatDate, formatRand, friendlyError, PAYMENT_CATEGORY_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/utils";
 
 type Item =
   | { kind: "student"; row: StudentRequest }
-  | { kind: "payment"; row: PaymentRequest };
+  | { kind: "payment"; row: PaymentRequest }
+  | { kind: "action"; row: ActionRequest };
+
+const DECIDE_FN = { student: "decide_student_request", payment: "decide_payment_request", action: "decide_action_request" } as const;
+
+const ACTION_TITLES: Record<ActionRequest["kind"], string> = {
+  application_status: "Application",
+  application_enrol: "Enrolment",
+  uniform_cancel: "Uniform order",
+  invoice_cancel: "Invoice",
+};
 
 /** Number of requests waiting for management (for badges and the dashboard). */
 export function usePendingApprovals(enabled = true) {
@@ -20,12 +30,13 @@ export function usePendingApprovals(enabled = true) {
     queryKey: ["approvals", "count"],
     enabled,
     queryFn: async () => {
-      const [a, b, c] = await Promise.all([
+      const [a, b, c, d] = await Promise.all([
         supabase.from("student_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
         supabase.from("payment_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
         supabase.from("profiles").select("id", { count: "exact", head: true }).eq("access_status", "pending"),
+        supabase.from("action_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
       ]);
-      return { learners: a.error ? 0 : a.count ?? 0, payments: b.error ? 0 : b.count ?? 0, registrations: c.error ? 0 : c.count ?? 0 };
+      return { learners: a.error ? 0 : a.count ?? 0, payments: b.error ? 0 : b.count ?? 0, registrations: c.error ? 0 : c.count ?? 0, other: d.error ? 0 : d.count ?? 0 };
     },
   });
 }
@@ -35,9 +46,10 @@ function useApprovals(showDone: boolean) {
     queryKey: ["approvals", "list", showDone],
     queryFn: async () => {
       const statuses = showDone ? ["pending", "approved", "rejected", "cancelled"] : ["pending"];
-      const [s, p, people] = await Promise.all([
+      const [s, p, x, people] = await Promise.all([
         supabase.from("student_requests").select("*").in("status", statuses).order("requested_at", { ascending: false }).limit(100),
         supabase.from("payment_requests").select("*").in("status", statuses).order("requested_at", { ascending: false }).limit(100),
+        supabase.from("action_requests").select("*").in("status", statuses).order("requested_at", { ascending: false }).limit(100),
         supabase.from("profiles").select("id, full_name, email"),
       ]);
       if (s.error && !/student_requests/.test(s.error.message)) throw s.error;
@@ -47,6 +59,8 @@ function useApprovals(showDone: boolean) {
         missing: Boolean(s.error || p.error),
         learners: (s.data ?? []) as StudentRequest[],
         payments: (p.data ?? []) as PaymentRequest[],
+        actions: (x.error ? [] : x.data ?? []) as ActionRequest[],
+        actionsMissing: Boolean(x.error),
         name: (id: string | null) => (id ? names.get(id) ?? "Someone" : "—"),
       };
     },
@@ -145,8 +159,7 @@ export default function Approvals() {
 
   async function cancel(item: Item) {
     if (!confirm("Cancel this request?")) return;
-    const fn = item.kind === "student" ? "decide_student_request" : "decide_payment_request";
-    const { data, error } = await supabase.rpc(fn, { _request_id: item.row.id, _decision: "cancel", _note: null, _key: null });
+    const { data, error } = await supabase.rpc(DECIDE_FN[item.kind], { _request_id: item.row.id, _decision: "cancel", _note: null, _key: null });
     if (error) return setError(friendlyError(error));
     const problem = approvalProblem((data as { status?: string })?.status);
     if (problem) return setError(problem);
@@ -167,7 +180,7 @@ export default function Approvals() {
     </div>
   );
 
-  const decided = (r: StudentRequest | PaymentRequest, name: (id: string | null) => string) => r.status !== "pending" && (
+  const decided = (r: StudentRequest | PaymentRequest | ActionRequest, name: (id: string | null) => string) => r.status !== "pending" && (
     <div className="mt-1 text-xs text-slate-500">
       {r.status === "approved" ? "Approved" : r.status === "rejected" ? "Rejected" : "Cancelled"} by {name(r.decided_by)}
       {r.decided_at && <> on {formatDate(r.decided_at)}</>}
@@ -177,7 +190,9 @@ export default function Approvals() {
   );
 
   const d = decision;
-  const describe = d && (d.item.kind === "student"
+  const describe = d && (d.item.kind === "action"
+    ? <>{d.approve ? "Approve" : "Reject"}: <strong>{d.item.row.label}</strong>{d.item.row.details && <><br /><span className="text-slate-500">{d.item.row.details}</span></>}</>
+    : d.item.kind === "student"
     ? <>{d.approve ? "Approve" : "Reject"}: <strong>{d.item.row.action === "delete" ? "delete the learner file of" : `deregister from ${d.item.row.course_label ?? "course"}`}</strong> {d.item.row.student_label}.<br /><span className="text-slate-500">Reason given: {d.item.row.reason}</span></>
     : <>{d.approve ? "Approve" : "Reject"} the payment of <strong>{formatRand(d.item.row.amount)}</strong> from {d.item.row.payer_label}. {d.approve && "It will be added to their account."}</>);
 
@@ -195,6 +210,34 @@ export default function Approvals() {
       {list.isLoading ? <Spinner /> : list.error ? <Alert>{friendlyError(list.error)}</Alert> : (
         <div className="space-y-6">
           {list.data!.missing && <Alert tone="gold">Run database update 036 in Supabase to switch on approvals.</Alert>}
+          {list.data!.actionsMissing && <Alert tone="gold">Run database update 045 in Supabase to switch on approvals for applications, uniform cancellations and invoices.</Alert>}
+          <Card>
+            <CardHeader title="Applications, enrolments, uniform and invoice cancellations" description="Approving or enrolling an applicant, cancelling a paid uniform order and cancelling an invoice need Management" />
+            {!list.data!.actions.length ? (
+              <EmptyState icon={<CheckCircle2 className="h-8 w-8" />} title="Nothing waiting" />
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {list.data!.actions.map((r) => (
+                  <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
+                    <div>
+                      <div className="text-sm font-semibold text-slate-800">
+                        <Badge tone="blue">{ACTION_TITLES[r.kind]}</Badge> {r.label} <Badge tone={STATUS_TONE[r.status]}>{r.status}</Badge>
+                      </div>
+                      {r.details && <div className="text-xs text-slate-500">{r.details}</div>}
+                      <div className="text-xs text-slate-500">Asked by {list.data!.name(r.requested_by)} on {formatDate(r.requested_at)}</div>
+                      {(r.result?.student_id || r.link) && (
+                        <Link to={r.result?.student_id ? `/students/${r.result.student_id}` : r.link!} className="text-xs font-medium text-brand-700 hover:underline">
+                          {r.result?.student_id ? "Learner file →" : "Open →"}
+                        </Link>
+                      )}
+                      {decided(r, list.data!.name)}
+                    </div>
+                    {actions({ kind: "action", row: r })}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
           <Card>
             <CardHeader title="Payments" description="Payments sent by administrators with proof of payment (POP)" />
             {!list.data!.payments.length ? (
@@ -262,14 +305,19 @@ export default function Approvals() {
         onClose={() => setDecision(null)}
         onSubmit={async ({ reason, code }) => {
           const item = decision!.item;
-          const fn = item.kind === "student" ? "decide_student_request" : "decide_payment_request";
-          const { data, error } = await supabase.rpc(fn, {
+          const { data, error } = await supabase.rpc(DECIDE_FN[item.kind], {
             _request_id: item.row.id, _decision: decision!.approve ? "approve" : "reject", _note: reason || null, _key: code,
           });
           if (error) return friendlyError(error);
           const problem = approvalProblem((data as { status?: string })?.status);
           if (problem) return problem;
-          if (item.kind !== "student" && (item.row as { category?: string }).category === "uniform") {
+          if (item.kind === "action" && decision!.approve) {
+            // Email the applicant / learner, as when it is done on the spot.
+            const r = item.row;
+            if (r.kind === "application_status" || r.kind === "application_enrol") await notifyApplicant(r.target_id);
+            if (r.kind === "uniform_cancel") await sendUniformEmail(r.target_id);
+          }
+          if (item.kind === "payment" && item.row.category === "uniform") {
             // Tell the learner their uniform order went ahead (or was cancelled).
             const { data: orders } = await supabase.from("uniform_orders").select("id").eq("payment_request_id", item.row.id);
             for (const o of (orders ?? []) as { id: string }[]) await sendUniformEmail(o.id);
