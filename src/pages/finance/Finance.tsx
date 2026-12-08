@@ -141,7 +141,8 @@ export default function Finance() {
                       <td className="whitespace-nowrap px-4 py-3">{formatDate(p.payment_date)}</td>
                       <td className="px-4 py-3">
                         {p.students ? <Link to={`/students/${p.students.id}`} className="font-medium text-slate-800 hover:text-brand-700">{fullName(p.students)}</Link>
-                          : p.applications ? <Link to={`/admissions/${p.applications.id}`} className="font-medium text-slate-800 hover:text-brand-700">{fullName(p.applications)}</Link> : "—"}
+                          : p.applications ? <Link to={`/admissions/${p.applications.id}`} className="font-medium text-slate-800 hover:text-brand-700">{fullName(p.applications)}</Link>
+                          : (p as { deleted_person?: string | null }).deleted_person ? <span className="italic text-slate-500">{(p as { deleted_person?: string | null }).deleted_person}</span> : "—"}
                         <div className="text-xs text-slate-500">{p.students?.student_number ?? p.applications?.reference_number}</div>
                       </td>
                       <td className="px-4 py-3"><Badge tone={p.category === "tuition" ? "green" : p.category === "registration_fee" ? "gold" : "slate"}>{PAYMENT_CATEGORY_LABELS[p.category]}</Badge></td>
