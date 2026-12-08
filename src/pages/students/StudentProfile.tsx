@@ -445,6 +445,13 @@ export default function StudentProfile() {
               <span>·</span><span>{qual?.title ?? "No qualification allocated"}</span>
               {isBirthdayToday(s.date_of_birth, s.id_number) && <span className="rounded-full bg-gold-100 px-2 py-0.5 text-xs font-semibold text-gold-800">🎂 Birthday today</span>}
             </div>
+            {s.photo_consent_at !== undefined && (
+              <div className="mt-1 text-xs">
+                {s.photo_consent_at
+                  ? <span className="text-brand-700">✔ POPIA photo consent given {formatDate(s.photo_consent_at)}{s.photo_marketing_consent ? " · website / social media: yes" : " · website / social media: no"}</span>
+                  : <span className="text-amber-700">No POPIA photo consent yet{s.photo_consent_withdrawn_at ? ` (withdrawn ${formatDate(s.photo_consent_withdrawn_at)})` : ""} – the learner is asked in their portal.</span>}
+              </div>
+            )}
           </div>
           <StudentStatusBadge status={s.status} />
         </div>

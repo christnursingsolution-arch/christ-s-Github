@@ -84,6 +84,10 @@ export interface Student extends LearnerDemographics {
   emergency_contact_relationship: string | null;
   emergency_contact_phone: string | null;
   photo_path: string | null;
+  /** POPIA photo consent (migration 067). */
+  photo_consent_at?: string | null;
+  photo_marketing_consent?: boolean;
+  photo_consent_withdrawn_at?: string | null;
   qualification_id: string | null;
   group_id: string | null;
   deregistered_at?: string | null;

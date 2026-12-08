@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { UserRound } from "lucide-react";
-import { Button, Card, CardHeader, EmptyState, PageHeader, Spinner } from "@/components/ui";
+import { Camera, ShieldCheck, UserRound } from "lucide-react";
+import { useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Alert, Button, Card, CardHeader, EmptyState, PageHeader, Spinner } from "@/components/ui";
 import { StudentStatusBadge } from "@/components/StatusBadges";
 import { useAuth } from "@/hooks/useAuth";
-import { supabase } from "@/lib/supabase";
+import { STUDENT_FILES_BUCKET, supabase } from "@/lib/supabase";
 import type { Student } from "@/lib/types";
 import { formatDate, fullName, isBirthdayToday, MODE_LABELS } from "@/lib/utils";
 import { DocumentChecklist, useStudentFile } from "./students/StudentProfile";
@@ -47,6 +49,7 @@ export default function MyProfile() {
           <div className="text-sm">Everyone at Christ Nursing Solution Academy wishes you a wonderful day.</div>
         </div>
       )}
+      <PhotoConsent student={s} />
       <PortalSummary student={s} />
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
@@ -106,6 +109,108 @@ function MyCard({ student }: { student: Student }) {
       <CardHeader title="My student card" description="Show it at the gate. Your printed card is collected from the office." />
       <div className="flex justify-center overflow-x-auto p-5">
         <CardFront data={cardDataFor(student, quals.data, groups.data, photo.data ?? null, settings.data)} />
+      </div>
+    </Card>
+  );
+}
+
+/** The POPIA notice shown to the learner before they upload their photograph. */
+const POPIA_POINTS = [
+  "Why: your photograph is used for your learner file, your student card, to identify you at the gate, in class and in assessments, and for records the QCTO and other education authorities require.",
+  "Who sees it: only staff of Christ Nursing Solution Academy who need it. It is stored securely and is not shared with anyone else, unless the law requires it.",
+  "How long: for as long as the law requires us to keep learner records.",
+  "Your rights (POPIA): you may withdraw this consent at any time on this page, and you may ask to see or correct your information. Questions or complaints: contact our office, or the Information Regulator (inforegulator.org.za).",
+];
+
+/**
+ * Learner gives POPIA consent and uploads their own photograph (migration 067).
+ * Shows as a prompt until it is done; afterwards a short line with "withdraw".
+ */
+function PhotoConsent({ student }: { student: Student }) {
+  const queryClient = useQueryClient();
+  const input = useRef<HTMLInputElement>(null);
+  const [agree, setAgree] = useState(false);
+  const [marketing, setMarketing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState("");
+  if (student.photo_consent_at === undefined) return null; // update 067 not run yet
+  if (student.status === "pending") return null; // only once fully accepted
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["my-student-record"] });
+  const friendly = (m: string) => /give_photo_consent|set_my_photo|withdraw_photo_consent|schema cache/i.test(m) ? "This is not switched on yet – please tell the office (update 067)." : m;
+
+  async function upload(file: File) {
+    setError(""); setDone("");
+    if (!file.type.startsWith("image/")) return setError("Please choose a photo (JPG or PNG).");
+    if (file.size > 5 * 1024 * 1024) return setError("The photo must be smaller than 5 MB.");
+    setBusy(true);
+    try {
+      if (!student.photo_consent_at || marketing !== Boolean(student.photo_marketing_consent)) {
+        const { error } = await supabase.rpc("give_photo_consent", { _marketing: marketing });
+        if (error) throw error;
+      }
+      const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+      const path = `${student.id}/my-photo-${Date.now()}.${ext}`;
+      const up = await supabase.storage.from(STUDENT_FILES_BUCKET).upload(path, file, { contentType: file.type });
+      if (up.error) throw up.error;
+      const { error } = await supabase.rpc("set_my_photo", { _path: path });
+      if (error) throw error;
+      setDone("Thank you! Your photograph was uploaded. The office has been told.");
+      refresh();
+    } catch (e) {
+      setError(friendly((e as Error).message));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function withdraw() {
+    if (!confirm("Withdraw your consent? Your photograph will be removed from the system and will not be used any more. Your student card will then have no photo.")) return;
+    setBusy(true); setError(""); setDone("");
+    const { data, error } = await supabase.rpc("withdraw_photo_consent");
+    if (error) { setBusy(false); return setError(friendly(error.message)); }
+    if (typeof data === "string" && data.includes("/my-photo-")) await supabase.storage.from(STUDENT_FILES_BUCKET).remove([data]);
+    setBusy(false);
+    setDone("Your consent was withdrawn and your photograph removed.");
+    refresh();
+  }
+
+  const fileInput = <input ref={input} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />;
+
+  if (student.photo_consent_at && student.photo_path) {
+    return (
+      <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-brand-100 bg-brand-50 px-4 py-3 text-sm text-brand-900">
+        <ShieldCheck className="h-5 w-5 text-brand-700" />
+        <span className="flex-1">You gave POPIA consent for your photograph on {formatDate(student.photo_consent_at)}{student.photo_marketing_consent ? " (also for our website / social media)" : ""}.</span>
+        <button className="font-medium text-brand-700 hover:underline" disabled={busy} onClick={() => input.current?.click()}>Change photo</button>
+        <button className="font-medium text-red-700 hover:underline" disabled={busy} onClick={withdraw}>Withdraw consent</button>
+        {fileInput}
+        {(error || done) && <div className="w-full"><Alert tone={error ? "red" : "green"}>{error || done}</Alert></div>}
+      </div>
+    );
+  }
+
+  return (
+    <Card className="mb-6 border-gold-300">
+      <CardHeader title="Your photograph – POPIA consent" description="Welcome! Please upload a clear passport-style photo of yourself for your learner file and student card. First read how we use it." />
+      <div className="space-y-4 p-5 text-sm text-slate-700">
+        <ul className="list-disc space-y-1.5 pl-5">{POPIA_POINTS.map((p) => <li key={p}>{p}</li>)}</ul>
+        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 hover:bg-brand-50">
+          <input type="checkbox" className="mt-1" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+          <span><strong>I give my consent</strong> under the Protection of Personal Information Act (POPIA) for Christ Nursing Solution Academy to keep and use my photograph as explained above.</span>
+        </label>
+        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 hover:bg-brand-50">
+          <input type="checkbox" className="mt-1" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} />
+          <span><strong>Optional:</strong> photos of me (for example at graduation or in class) may also be used on the academy's website and social media. You can say no – it does not affect your studies.</span>
+        </label>
+        <p className="text-xs text-slate-500">Photo tips: face the camera, plain light background, no sunglasses or hat, good light.</p>
+        {student.photo_consent_withdrawn_at && <Alert tone="gold">You withdrew your consent on {formatDate(student.photo_consent_withdrawn_at)}. You can give it again here at any time.</Alert>}
+        {error && <Alert>{error}</Alert>}
+        {done && <Alert tone="green">{done}</Alert>}
+        <Button disabled={!agree || busy} onClick={() => input.current?.click()}>
+          <Camera className="h-4 w-4" /> {busy ? "Uploading…" : "Agree and upload my photo"}
+        </Button>
+        {fileInput}
       </div>
     </Card>
   );

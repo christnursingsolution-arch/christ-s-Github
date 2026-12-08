@@ -544,3 +544,14 @@ provisionally accepted, approved, not successful, enrolled, and the signed-docum
 
 Optional secrets: `WHATSAPP_LANGUAGE` (default `en`), `WHATSAPP_API_VERSION` (default `v23.0`).
 Each WhatsApp is logged in `email_log` as `whatsapp:<type>`; a WhatsApp failure never stops the email.
+
+## POPIA consent for the learner's photograph (update 067)
+
+Once a learner is fully accepted (enrolled), their student portal asks them to read the POPIA notice,
+tick their consent and upload their own photograph (an optional second tick allows photos on the
+website / social media). The office is notified, the consent wording and date are kept on the learner,
+and every step is in the history. The learner can change the photo or withdraw consent at any time
+(the photo is then removed). The learner file shows the consent status next to the photo.
+The enrolment email tells the learner to do this.
+
+Run `supabase/migrations/20261208000067_photo_consent.sql`, then redeploy `application-email`.
