@@ -12,7 +12,7 @@ import {
   HOW_HEARD_OPTIONS, MODE_LABELS, POPULATION_GROUPS, SA_PROVINCES,
 } from "@/lib/utils";
 
-const MAX_MB = 5;
+const MAX_MB = 10;
 const ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.heic";
 const UPLOADS = [
   { key: "id-copy", label: "Certified copy of ID / passport" },

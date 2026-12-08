@@ -40,7 +40,7 @@ export function usePayments({ applicationId, studentId }: { applicationId?: stri
 }
 
 export const POP_BUCKET = "payment-proofs";
-const MAX_POP_MB = 5;
+const MAX_POP_MB = 10;
 
 export async function openPop(path: string) {
   const { data, error } = await supabase.storage.from(POP_BUCKET).createSignedUrl(path, 120);
@@ -254,7 +254,7 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
           </Field>
           <Field label="Reference / receipt no."><Input value={form.reference} onChange={set("reference")} /></Field>
           <Field label="Notes"><Input value={form.notes} onChange={set("notes")} /></Field>
-          <Field label="Proof of payment (POP)" required={!isManagement} hint="Bank slip, EFT confirmation or a photo of the receipt. PDF or picture, max 5 MB.">
+          <Field label="Proof of payment (POP)" required={!isManagement} hint="Bank slip, EFT confirmation or a photo of the receipt. PDF or picture, max 10 MB.">
             <Input type="file" accept="application/pdf,image/*" onChange={(e) => setPop(e.target.files?.[0] ?? null)} className="py-1.5" />
           </Field>
           <div className="sm:col-span-2">

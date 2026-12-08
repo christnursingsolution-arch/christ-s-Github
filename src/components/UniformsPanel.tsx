@@ -104,7 +104,7 @@ function useCourseIds(student: UniformLearner) {
 export type UniformLearner = Pick<Student, "id" | "first_names" | "surname" | "student_number" | "qualification_id" | "phone" | "email">;
 
 const today = () => new Date().toISOString().slice(0, 10);
-const MAX_POP_MB = 5;
+const MAX_POP_MB = 10;
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -283,7 +283,7 @@ export function UniformOrderForm({ student, onDone }: { student: UniformLearner;
           <div>
             <h3 className="mb-2 text-sm font-semibold text-slate-800">Payment (must be made before the order is captured)</h3>
             <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="Proof of payment (POP)" required={!isManagement} className="sm:col-span-3" hint="PDF or photo, up to 5 MB.">
+              <Field label="Proof of payment (POP)" required={!isManagement} className="sm:col-span-3" hint="PDF or photo, up to 10 MB.">
                 <Input type="file" accept="application/pdf,image/*" onChange={(e) => setPop(e.target.files?.[0] ?? null)} />
               </Field>
               <Field label="Date paid" required><Input type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} /></Field>

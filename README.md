@@ -480,3 +480,7 @@ The sign-in page no longer shows "Want to study with us?" / "Already applied?" (
 ### Login link per learner, with history (update 058)
 
 On a learner file, click **Portal login** at the top (or scroll to "Learner portal access") and click **Send login link**. Below it, **Login link history** shows how many times it was sent, each date and time, who sent it (or "by the learner" for Forgot password), the email address and whether it was sent or failed. Run `20261208000058_login_link_history.sql` and redeploy Application-email.
+
+### Documents up to 10 MB (update 059)
+
+Application documents (online form and the applicant's application page) and proofs of payment can now be up to 10 MB each (was 5 MB). Run `20261208000059_upload_10mb.sql`.

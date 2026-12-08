@@ -96,7 +96,7 @@ function NextSteps({ ob, onUploaded }: { ob: Onboarding; onUploaded: () => void 
   async function upload(docId: string, file: File | undefined) {
     if (!file) return;
     setError("");
-    if (file.size > 5 * 1024 * 1024) return setError(`"${file.name}" is larger than 5 MB. Please upload a smaller file or a photo.`);
+    if (file.size > 10 * 1024 * 1024) return setError(`"${file.name}" is larger than 10 MB. Please upload a smaller file or a photo.`);
     setBusy(docId);
     const ext = (file.name.split(".").pop() || "pdf").toLowerCase();
     const { error } = await supabase.storage.from("application-files").upload(`${ob.upload_key}/signed-${docId}.${ext}`, file);
@@ -183,8 +183,8 @@ function MissingItems({ p, onUploaded }: { p: Provisional; onUploaded: () => voi
     setError("");
     setDone(0);
     const files = Array.from(list);
-    const big = files.find((f) => f.size > 5 * 1024 * 1024);
-    if (big) return setError(`"${big.name}" is larger than 5 MB. Please upload a smaller file or a photo.`);
+    const big = files.find((f) => f.size > 10 * 1024 * 1024);
+    if (big) return setError(`"${big.name}" is larger than 10 MB. Please upload a smaller file or a photo.`);
     if (p.uploads.length + files.length > 15) return setError("You can upload at most 15 files here. Please contact our office.");
     setBusy(true);
     let ok = 0;
@@ -214,7 +214,7 @@ function MissingItems({ p, onUploaded }: { p: Provisional; onUploaded: () => voi
           <FileUp className="h-4 w-4" /> {busy ? "Uploading…" : "Upload documents"}
           <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic" className="hidden" onChange={(e) => { upload(e.target.files); e.target.value = ""; }} />
         </label>
-        <span className="text-xs text-slate-500">PDF or photo, up to 5 MB each. You can choose several at once.</span>
+        <span className="text-xs text-slate-500">PDF or photo, up to 10 MB each. You can choose several at once.</span>
       </div>
       {error && <div className="mt-3"><Alert>{error}</Alert></div>}
       {done > 0 && <div className="mt-3"><Alert tone="green">Thank you – {done} document{done === 1 ? "" : "s"} received. Our office will check {done === 1 ? "it" : "them"} and let you know.</Alert></div>}
