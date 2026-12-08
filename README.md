@@ -468,3 +468,7 @@ Staff:
 - Everything is recorded in **History** under "Online classes & absence reasons".
 
 Setup: run `supabase/migrations/20261208000056_student_portal.sql` in the SQL editor, then redeploy the **Application-email** function (new "online-class" email).
+
+### Portal login links – enrolled learners only
+
+Only learners with status **Active** (enrolled) can get a portal login link. On a learner file, the "Learner portal access" box has **Send login details** (Management: **Create login and email it** when there is no login yet). On **Student Management**, choose status *Active* (or the new *Portal* filter) and click **Email portal login link to all …**: learners with a login get a new link; Management (with the security code) also creates logins for those who have none. The email function refuses learners who are not Active (redeploy Application-email).

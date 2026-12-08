@@ -205,7 +205,11 @@ function PortalAccess({ student }: { student: Student }) {
           <option value="">No portal login linked</option>
           {learners.data?.map((p) => <option key={p.id} value={p.id}>{p.full_name || p.email} ({p.email})</option>)}
         </Select>
-        {student.user_id ? (
+        {student.status !== "active" ? (
+          <p className="rounded-lg bg-gold-50 px-3 py-2 text-xs text-brand-900">
+            The portal login link is only sent to <strong>enrolled</strong> learners. Set this learner's status to <strong>Active</strong> (Edit) to send it.
+          </p>
+        ) : student.user_id ? (
           <Button variant="outline" loading={busy} onClick={sendDetails} className="w-full" title="Also for a forgotten password">
             <Mail className="h-4 w-4" /> Send login details
           </Button>

@@ -1,23 +1,29 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, BellOff, FileSpreadsheet, IdCard, Plus, Search, Users } from "lucide-react";
+import { Bell, BellOff, FileSpreadsheet, IdCard, KeyRound, Plus, Search, Users } from "lucide-react";
+import { ApprovalDialog, approvalProblem } from "@/components/ApprovalDialog";
 import { Button, Card, EmptyState, Input, PageHeader, Select, Spinner, Alert } from "@/components/ui";
 import { StudentStatusBadge } from "@/components/StatusBadges";
 import { useAuth } from "@/hooks/useAuth";
 import { lookup, useGroups, useQualifications } from "@/hooks/useReferenceData";
-import { supabase } from "@/lib/supabase";
+import { sendLoginEmail, supabase } from "@/lib/supabase";
 import type { Student, StudentStatus } from "@/lib/types";
 import { formatDate, fullName, friendlyError, MODE_LABELS, STATUS_LABELS } from "@/lib/utils";
 
 export default function StudentsList() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, hasRole } = useAuth();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<StudentStatus | "">("");
   const [qualificationId, setQualificationId] = useState("");
   const [messages, setMessages] = useState<"" | "paused" | "on">("");
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState("");
+  const [portal, setPortal] = useState<"" | "none" | "has">("");
+  const [sending, setSending] = useState<{ done: number; total: number } | null>(null);
+  const [sendResult, setSendResult] = useState<{ tone: "green" | "red" | "gold"; text: string } | null>(null);
+  const [askCode, setAskCode] = useState(false);
+  const isManagement = hasRole("super_admin");
   const queryClient = useQueryClient();
 
   const students = useQuery({
@@ -40,14 +46,52 @@ export default function StudentsList() {
       if (qualificationId && s.qualification_id !== qualificationId) return false;
       if (messages === "paused" && !s.messages_paused) return false;
       if (messages === "on" && s.messages_paused) return false;
+      if (portal === "none" && s.user_id) return false;
+      if (portal === "has" && !s.user_id) return false;
       if (!term) return true;
       return [s.student_number, s.first_names, s.surname, s.id_number, s.email, s.phone]
         .some((v) => v?.toLowerCase().includes(term));
     });
-  }, [students.data, search, status, qualificationId, messages]);
+  }, [students.data, search, status, qualificationId, messages, portal]);
   // Update 055 run? (the column is there)
   const canPause = isAdmin && (students.data ?? []).some((s) => s.messages_paused !== undefined);
   const pausedShown = filtered.filter((s) => s.messages_paused);
+
+  // Portal login links: only enrolled (Active) learners with an email address.
+  const enrolledShown = filtered.filter((s) => s.status === "active" && s.email);
+  const withLogin = enrolledShown.filter((s) => s.user_id);
+  const withoutLogin = enrolledShown.filter((s) => !s.user_id);
+  const canSendAll = withLogin.length + (isManagement ? withoutLogin.length : 0);
+
+  async function sendLinks(code?: string): Promise<string | null> {
+    const list = [...withLogin, ...(code ? withoutLogin : [])];
+    setSending({ done: 0, total: list.length });
+    setSendResult(null);
+    let sent = 0, created = 0;
+    const failed: string[] = [];
+    for (const [i, s] of list.entries()) {
+      const r = await sendLoginEmail({ run: "login-details", student_id: s.id, ...(s.user_id ? {} : { key: code }) });
+      if (r.status) { setSending(null); return approvalProblem(r.status) ?? "That security code is not correct."; }
+      if (r.ok) { sent++; if (!s.user_id) created++; } else failed.push(`${fullName(s)}: ${r.message}`);
+      setSending({ done: i + 1, total: list.length });
+    }
+    setSending(null);
+    queryClient.invalidateQueries({ queryKey: ["students"] });
+    setSendResult({
+      tone: failed.length ? (sent ? "gold" : "red") : "green",
+      text: `Login links emailed to ${sent} learner${sent === 1 ? "" : "s"}${created ? ` (${created} new login${created === 1 ? "" : "s"} created)` : ""}.`
+        + (failed.length ? ` Not sent: ${failed.slice(0, 5).join("; ")}${failed.length > 5 ? ` and ${failed.length - 5} more` : ""}.` : "")
+        + (!code && withoutLogin.length ? ` ${withoutLogin.length} learner${withoutLogin.length === 1 ? " has" : "s have"} no login yet – only Management can create those.` : ""),
+    });
+    return null;
+  }
+
+  function startSending() {
+    if (!canSendAll) return;
+    if (isManagement && withoutLogin.length) { setAskCode(true); return; }
+    if (!confirm(`Email the portal login link to ${withLogin.length} enrolled learner${withLogin.length === 1 ? "" : "s"}? Each gets a link to choose a new password and sign in.`)) return;
+    void sendLinks();
+  }
 
   async function switchOn() {
     if (!confirm(`Switch automatic messages on for ${pausedShown.length} learner${pausedShown.length === 1 ? "" : "s"}? From now on they get payment reminders, birthday wishes and other messages like everyone else.`)) return;
@@ -74,7 +118,7 @@ export default function StudentsList() {
       />
 
       <Card>
-        <div className={`grid gap-3 border-b border-slate-100 p-4 ${canPause ? "md:grid-cols-[1fr_180px_240px_190px]" : "md:grid-cols-[1fr_180px_240px]"}`}>
+        <div className={`grid gap-3 border-b border-slate-100 p-4 ${canPause ? "md:grid-cols-[1fr_160px_220px_170px_170px]" : "md:grid-cols-[1fr_160px_220px_170px]"}`}>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <Input className="pl-9" placeholder="Search by name, student number, ID number, email or phone" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -87,6 +131,13 @@ export default function StudentsList() {
             <option value="">All qualifications</option>
             {quals.data?.map((q) => <option key={q.id} value={q.id}>{q.title}</option>)}
           </Select>
+          {isAdmin && (
+            <Select value={portal} onChange={(e) => setPortal(e.target.value as typeof portal)}>
+              <option value="">Portal: all</option>
+              <option value="has">Has portal login</option>
+              <option value="none">No portal login yet</option>
+            </Select>
+          )}
           {canPause && (
             <Select value={messages} onChange={(e) => setMessages(e.target.value as typeof messages)}>
               <option value="">All messages</option>
@@ -104,6 +155,30 @@ export default function StudentsList() {
           </div>
         )}
 
+        {isAdmin && (portal || status === "active") && (
+          <div className="flex flex-wrap items-center gap-3 border-b border-brand-100 bg-brand-50/60 px-4 py-3 text-sm text-brand-900">
+            <KeyRound className="h-4 w-4 text-brand-700" />
+            <span className="flex-1">
+              {enrolledShown.length
+                ? <>{enrolledShown.length} enrolled (Active) learner{enrolledShown.length === 1 ? "" : "s"} with an email shown{withoutLogin.length ? <> · {withoutLogin.length} without a login yet{isManagement ? " (a login is created for them)" : " (only Management can create those)"}</> : null}.</>
+                : "No enrolled (Active) learners with an email address in this list. Portal login links are only sent to enrolled learners."}
+              {sending && <> Sending {sending.done} of {sending.total}…</>}
+            </span>
+            {canSendAll > 0 && (
+              <Button size="sm" onClick={startSending} loading={Boolean(sending)}><KeyRound className="h-4 w-4" /> Email portal login link to {canSendAll === 1 ? "this learner" : `all ${canSendAll}`}</Button>
+            )}
+          </div>
+        )}
+        {sendResult && <div className="border-b border-slate-100 p-4"><Alert tone={sendResult.tone}>{sendResult.text}</Alert></div>}
+        <ApprovalDialog
+          open={askCode}
+          title="Email portal login links"
+          description={<>Send the login link to <strong>{withLogin.length + withoutLogin.length}</strong> enrolled learner{withLogin.length + withoutLogin.length === 1 ? "" : "s"}. A login is created for the <strong>{withoutLogin.length}</strong> who don't have one yet; each chooses their own password from the email.</>}
+          code="required"
+          confirmLabel="Send now"
+          onClose={() => setAskCode(false)}
+          onSubmit={async ({ code }) => sendLinks(code)}
+        />
         {students.isLoading ? (
           <Spinner label="Loading learners…" />
         ) : students.error ? (
@@ -137,6 +212,7 @@ export default function StudentsList() {
                     </td>
                     <td className="px-4 py-3">
                       <Link to={`/students/${s.id}`} className="font-medium text-slate-800 hover:text-brand-700">{fullName(s)}</Link>
+                      {isAdmin && s.status === "active" && !s.user_id && <span title="No portal login yet" className="ml-1.5 inline-flex items-center rounded-full bg-slate-100 px-1.5 py-0.5 align-middle text-[11px] font-medium text-slate-600">no portal</span>}
                       {isAdmin && s.messages_paused && <span title="Automatic messages paused" className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-gold-100 px-1.5 py-0.5 align-middle text-[11px] font-medium text-gold-800"><BellOff className="h-3 w-3" /> paused</span>}
                       <div className="text-xs text-slate-500">{s.phone || s.email || "—"}</div>
                     </td>

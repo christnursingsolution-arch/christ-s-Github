@@ -1271,8 +1271,9 @@ Deno.serve(async (req) => {
         staff = data;
         targetUser = data.user_id ?? null;
       } else if (isUuid(studentId)) {
-        const { data } = await db.from("students").select("id, user_id, first_names, surname, email").eq("id", studentId).maybeSingle();
+        const { data } = await db.from("students").select("id, user_id, first_names, surname, email, status").eq("id", studentId).maybeSingle();
         if (!data) return json({ error: "Learner file not found" }, 404);
+        if (data.status !== "active") return json({ error: "Portal login details are only sent to enrolled learners. Set this learner's status to Active first." }, 400);
         staff = data;
         isLearner = true;
         targetUser = data.user_id ?? null;
@@ -1281,6 +1282,15 @@ Deno.serve(async (req) => {
       if (targetUser) {
         const { data: prof } = await db.from("profiles").select("id, full_name, email, access_status").eq("id", targetUser).maybeSingle();
         if (!prof?.email) return json({ skipped: "This login has no email address." });
+        if (!staff) {
+          // A learner's login (sent from Settings → Users & roles): only for enrolled learners.
+          const [{ data: lr }, { data: rl }] = await Promise.all([
+            db.from("students").select("status").eq("user_id", targetUser).maybeSingle(),
+            db.from("user_roles").select("role").eq("user_id", targetUser),
+          ]);
+          const onlyLearner = (rl ?? []).every((x: { role: string }) => x.role === "student");
+          if (lr && lr.status !== "active" && onlyLearner) return json({ error: "Portal login details are only sent to enrolled learners. Set this learner's status to Active first." }, 400);
+        }
         if (prof.access_status === "rejected") return json({ error: "This registration was rejected. Management must approve it first." }, 400);
         const { data: roles } = await db.from("user_roles").select("role").eq("user_id", prof.id);
         const { link } = await passwordLink(prof.email, "recovery");
