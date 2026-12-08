@@ -494,3 +494,6 @@ Anything that records *when something happened* (messages, notifications, upload
 
 ### Email links always open
 Password, portal and application links in emails no longer depend on SITE_URL being right. They use the CNS-IMS page the staff member pressed the button on, otherwise SITE_URL, otherwise the live address `christ-s-github.vercel.app`. Other addresses are ignored for safety. If you add your own domain later, set SITE_URL to it (or list extra ones in EXTRA_SITES, comma separated). Redeploy **Application-email** to switch this on. Links sent before the redeploy still carry the old address – send new ones.
+
+### Proof of payment is optional on the application form
+Applicants can submit without proof of payment of the registration fee. The upload is still offered (marked optional), the banking details still show, and after submitting they see "Next step: pay the registration fee". The office follows up with the "Emails to applicant" / request-documents email on the application page. Frontend only – no SQL.

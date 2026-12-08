@@ -123,7 +123,7 @@ export default function Qualifications() {
                 <option value="cpd">CPD-accredited skills programme</option>
               </Select>
             </Field>
-            <Field label="Registration fee (R)" hint="Paid WITH the application (non-refundable). Applicants must upload proof of payment. 0 = no fee.">
+            <Field label="Registration fee (R)" hint="Registration fee (non-refundable). Applicants may upload proof of payment, or send it later. 0 = no fee.">
               <Input type="number" min={0} step="0.01" value={values.registration_fee} onChange={set("registration_fee")} />
             </Field>
             <Field label="Full tuition fee (R)" hint="The full price of the course if paid in full.">

@@ -84,7 +84,7 @@ function PaymentDetails({ fee, settings, reference }: { fee: number; settings: I
         </p>
       )}
       <p className="text-xs text-slate-500">
-        {settings?.payfast_enabled ? "If you pay by EFT, pay before submitting this form and" : "Pay before submitting this form, then"} upload your proof of payment in the Documents section below. Questions? Contact our office
+        If you have already paid, upload your proof of payment in the Documents section below. Not paid yet? You can still submit your application – we will email you a reminder of what is still needed. Questions? Contact our office
         {settings?.contact_phone ? ` on ${settings.contact_phone}` : ""}{settings?.contact_email ? ` or ${settings.contact_email}` : ""}.
       </p>
     </div>
@@ -128,11 +128,10 @@ export default function Apply() {
     if (!modeChoice) setValues((v) => (v.learning_mode === "face_to_face" ? v : { ...v, learning_mode: "face_to_face" }));
   }, [modeChoice]);
   const fee = Number(selected?.registration_fee ?? 0);
-  // Proof of payment is only needed when the programme has a registration fee.
-  // With online payments switched on, it can also be paid by card after submitting.
-  // A sponsor who pays the registration fee: no proof of payment is needed now.
+  // Proof of payment is never required to submit: the upload is offered when there is a registration fee,
+  // and the office reminds the applicant by email if it is still missing.
   const sponsorPaysFee = funding === "bursary" && covers.includes("registration_fee");
-  const requiredUploads = UPLOADS.filter((u) => u.key !== "proof-of-payment" || (fee > 0 && !settings?.payfast_enabled && !sponsorPaysFee));
+  const requiredUploads = UPLOADS.filter((u) => u.key !== "proof-of-payment");
   const uploadList = UPLOADS.filter((u) => u.key !== "proof-of-payment" || fee > 0);
 
   const set = (k: keyof Values) => (e: { target: { value: string } }) => setValues((v) => ({ ...v, [k]: e.target.value }));
@@ -254,7 +253,7 @@ export default function Apply() {
             <div>
               <h1 className="text-2xl font-bold text-brand-900">Apply to study with us</h1>
               <p className="mt-1 text-sm text-slate-600">
-                Complete the form below. Fields marked <span className="text-red-600">*</span> are required. It takes about 10 minutes. Have your documents ready: a certified ID copy, school certificate, proof of residence and proof of payment of the registration fee.
+                Complete the form below. Fields marked <span className="text-red-600">*</span> are required. It takes about 10 minutes. Have your documents ready: a certified ID copy, school certificate, proof of residence and, if you have paid already, proof of payment of the registration fee.
               </p>
             </div>
 
@@ -274,7 +273,7 @@ export default function Apply() {
                     <div className="mb-2 border-b border-gold-300 pb-2">Entry requirement: <strong className="text-brand-900">{selected.entry_requirement}</strong></div>
                   )}
                   {fee > 0 ? (
-                    <>Registration fee for this programme: <strong className="text-brand-900">{formatRand(fee)}</strong> <span className="text-gold-700">(non-refundable)</span>. It must be paid before you submit — payment details are in section 6.</>
+                    <>Registration fee for this programme: <strong className="text-brand-900">{formatRand(fee)}</strong> <span className="text-gold-700">(non-refundable)</span>. Payment details are in section 6. You can submit your application before paying.</>
                   ) : (
                     <>There is no registration fee for this programme.</>
                   )}
@@ -430,17 +429,17 @@ export default function Apply() {
 
             <Section n={7} title="Documents">
               <p className="text-sm text-slate-600 sm:col-span-2">
-                Upload a PDF or a clear photo of each document (max {MAX_MB} MB each). Your application can only be submitted once all documents are attached.
+                Upload a PDF or a clear photo of each document (max {MAX_MB} MB each). Documents marked <span className="text-red-600">*</span> are needed to submit. Proof of payment is optional – you can send it later.
               </p>
               {uploadList.map((u) => {
-                const required = requiredUploads.includes(u);
+                const required = u.key !== "proof-of-payment";
                 const missing = required && showMissing && !files[u.key];
                 return (
                   <label key={u.key} className={cn("flex cursor-pointer items-center gap-3 rounded-xl border border-dashed p-4 sm:col-span-2",
                     files[u.key] ? "border-brand-500 bg-brand-50" : missing ? "border-red-400 bg-red-50" : "border-brand-300 bg-brand-50/60 hover:bg-brand-50")}>
                     {files[u.key] ? <CheckCircle2 className="h-5 w-5 shrink-0 text-brand-600" /> : <FileUp className={cn("h-5 w-5 shrink-0", missing ? "text-red-500" : "text-brand-600")} />}
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-medium text-slate-800">{u.label} {required ? <span className="text-red-600">*</span> : <span className="font-normal text-slate-500">{sponsorPaysFee ? "(not needed – your sponsor pays)" : "(optional – or pay online after submitting)"}</span>}</span>
+                      <span className="block text-sm font-medium text-slate-800">{u.label} {required ? <span className="text-red-600">*</span> : <span className="font-normal text-slate-500">{sponsorPaysFee ? "(not needed – your sponsor pays)" : "(optional – you can also send it later)"}</span>}</span>
                       <span className={cn("block truncate text-xs", missing ? "font-medium text-red-600" : "text-slate-500")}>
                         {files[u.key]?.name ?? (missing ? "Required – tap to choose a file" : "Tap to choose a file")}
                       </span>
