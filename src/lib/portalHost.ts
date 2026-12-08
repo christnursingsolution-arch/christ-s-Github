@@ -3,21 +3,23 @@ import type { AppRole } from "@/lib/types";
 /**
  * CNS-IMS can be opened on three addresses of your own domain:
  *   student.<domain>     learners (students.<domain> also works)
- *   admin.<domain>       administrators, facilitators and staff
+ *   admin.<domain>       administrators and staff (and Management)
+ *   facilitator.<domain> facilitators
  *   management.<domain>  Management
  * It is one system: the address only decides who may sign in there and what the sign-in page says.
  * Any other address (e.g. christ-s-github.vercel.app) works for everyone, as before.
  */
-export type Portal = "students" | "admin" | "management";
+export type Portal = "students" | "admin" | "facilitator" | "management";
 
 /** The first part of each portal's address. */
-export const PORTAL_HOST: Record<Portal, string> = { students: "student", admin: "admin", management: "management" };
-const FROM_HOST: Record<string, Portal> = { student: "students", students: "students", admin: "admin", management: "management" };
+export const PORTAL_HOST: Record<Portal, string> = { students: "student", admin: "admin", facilitator: "facilitator", management: "management" };
+const FROM_HOST: Record<string, Portal> = { student: "students", students: "students", admin: "admin", facilitator: "facilitator", management: "management" };
 
 export const PORTALS: Record<Portal, { title: string; who: string; roles: AppRole[] }> = {
   students: { title: "Student Portal", who: "learners", roles: ["student"] },
   // Management may also use the Admin Portal.
-  admin: { title: "Admin Portal", who: "administrators, facilitators, staff and Management", roles: ["admin", "facilitator", "staff", "super_admin"] },
+  admin: { title: "Admin Portal", who: "administrators, staff and Management", roles: ["admin", "staff", "super_admin"] },
+  facilitator: { title: "Facilitator Portal", who: "facilitators", roles: ["facilitator"] },
   management: { title: "Management Portal", who: "Management", roles: ["super_admin"] },
 };
 
@@ -34,6 +36,7 @@ export function currentPortal(): Portal | null {
 export function portalForRoles(roles: AppRole[]): Portal {
   if (roles.length > 0 && roles.every((r) => r === "student")) return "students";
   if (roles.includes("super_admin")) return "management";
+  if (roles.includes("facilitator") && !roles.some((r) => r === "admin" || r === "staff")) return "facilitator";
   return "admin";
 }
 

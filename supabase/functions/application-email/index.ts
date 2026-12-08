@@ -822,21 +822,24 @@ Deno.serve(async (req) => {
     // cns-ims.vercel.app was an early guess that never existed, so it is skipped if it is still saved.
     const configured = ((h) => (h === "cns-ims.vercel.app" ? "" : h))(hostOf(Deno.env.get("SITE_URL")));
     const ourSites = new Set([LIVE_SITE, configured, ...(Deno.env.get("EXTRA_SITES") ?? "").split(",").map(hostOf)].filter(Boolean));
-    // Separate portals on your own domain: student.<domain>, admin.<domain>, management.<domain>.
+    // Separate portals on your own domain: student., admin., facilitator. and management.<domain>.
     // PORTAL_DOMAIN (e.g. christnursingsolution.co.za) switches them on for every email;
     // until then they are used only when the button was pressed on one of those portals.
     const portalDomain = hostOf(Deno.env.get("PORTAL_DOMAIN"));
     const portalHost = (h: string) =>
-      [portalDomain, OWN_DOMAIN].filter(Boolean).map((b) => h.match(new RegExp(`^(?:student|students|admin|management)\\.(${b.replace(/\./g, "\\.")})$`))?.[1]).find(Boolean) ?? "";
+      [portalDomain, OWN_DOMAIN].filter(Boolean).map((b) => h.match(new RegExp(`^(?:student|students|admin|facilitator|management)\\.(${b.replace(/\./g, "\\.")})$`))?.[1]).find(Boolean) ?? "";
     const fromPage = hostOf(req.headers.get("origin"));
     const siteUrl = `https://${ourSites.has(fromPage) || portalHost(fromPage) ? fromPage : configured || LIVE_SITE}`;
     const portalBase = portalDomain || portalHost(fromPage);
-    type Portal = "students" | "admin" | "management";
-    /** The address of one portal: learners, staff (admin, facilitators, staff portal) or Management. */
-    const PORTAL_HOST: Record<Portal, string> = { students: "student", admin: "admin", management: "management" };
+    type Portal = "students" | "admin" | "facilitator" | "management";
+    /** The address of one portal: learners, facilitators, staff (admin, staff portal) or Management. */
+    const PORTAL_HOST: Record<Portal, string> = { students: "student", admin: "admin", facilitator: "facilitator", management: "management" };
     const portalSite = (p: Portal) => (portalBase ? `https://${PORTAL_HOST[p]}.${portalBase}` : siteUrl);
     const portalForRoles = (roles: string[]): Portal =>
-      roles.length > 0 && roles.every((x) => x === "student") ? "students" : roles.includes("super_admin") ? "management" : "admin";
+      roles.length > 0 && roles.every((x) => x === "student") ? "students"
+        : roles.includes("super_admin") ? "management"
+        : roles.includes("facilitator") && !roles.some((x) => x === "admin" || x === "staff") ? "facilitator"
+        : "admin";
     const logoUrl = siteUrl ? `${siteUrl}/logo.png` : null;
 
     // ------------------------------------------------------------------
@@ -1098,7 +1101,7 @@ Deno.serve(async (req) => {
           ${message ? box(esc(message).replace(/\n/g, "<br>")) : ""}
           ${table}
           <p>If anything changes we will let you know. Please contact the office if you have any questions.</p>
-          ${button(r.student_id ? `${portalSite("students")}/my-file` : `${portalSite("admin")}/timetables`, "Open CNS-IMS")}`,
+          ${button(r.student_id ? `${portalSite("students")}/my-file` : `${portalSite("facilitator")}/timetables`, "Open CNS-IMS")}`,
           `${esc(institution)} · timetable`);
         const res = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution }, { email: r.email, name: r.name }, settings?.contact_email ?? null, subject, html);
         await db.from("email_log").insert({ application_id: null, student_id: r.student_id, email_type: "timetable", to_email: r.email, subject, success: res.ok, error: res.error });
