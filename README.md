@@ -528,3 +528,19 @@ When an applicant chooses "I have a bursary or sponsor", the form states that co
 - Fix (**064**): payments, online payments, payment requests and item loans of a deleted learner/application are kept, labelled "Deleted learner: Name (SN…)" (shown on Finance). Run SQL **064** before deleting.
 - **Delete several at once:** Management sees tick boxes on Students and Admissions. Tick the rows (or the header box for everything shown), then "Delete all N" – one reason and one security code for the whole batch. A wrong code stops before anything is deleted; anything that can't be deleted is listed.
 - **065:** when deleting applications, Management can tick "Also delete the learner" for applicants who were already enrolled (one or many). Without the tick those are skipped with a message. Run SQL **065**.
+
+## Automatic WhatsApp for applicants (update 066)
+
+Applicants get the same messages on WhatsApp as by email: application received, being reviewed,
+provisionally accepted, approved, not successful, enrolled, and the signed-documents reminders.
+
+1. Run `supabase/migrations/20261208000066_whatsapp.sql` in the Supabase SQL Editor.
+2. Redeploy the `application-email` function.
+3. In Meta (WhatsApp Manager) create the 7 templates shown under **Communication → WhatsApp**
+   (category Utility, language English) and wait until they are approved.
+4. Add the secrets `WHATSAPP_TOKEN` (permanent system-user token) and `WHATSAPP_PHONE_ID`
+   under Supabase → Edge Functions → Secrets. Never put them in `.env`, Vercel or a chat.
+5. Under **Communication → WhatsApp** tick the switches and Save (both are off by default).
+
+Optional secrets: `WHATSAPP_LANGUAGE` (default `en`), `WHATSAPP_API_VERSION` (default `v23.0`).
+Each WhatsApp is logged in `email_log` as `whatsapp:<type>`; a WhatsApp failure never stops the email.

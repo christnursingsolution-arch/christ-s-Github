@@ -186,6 +186,75 @@ async function sendSms(db: Db, apiKey: string, app: Record<string, any>, type: s
   });
 }
 
+// ---------------------------------------------------------------------
+// Optional automatic WhatsApp (update 066): the same applicant messages as the
+// emails, sent through the WhatsApp Business (Meta Cloud) API. Nothing is sent
+// until the secrets WHATSAPP_TOKEN and WHATSAPP_PHONE_ID are set in Supabase and
+// the message templates below are approved by Meta. A WhatsApp problem never
+// stops the email.
+// ---------------------------------------------------------------------
+const WHATSAPP_TEMPLATES: Record<string, string> = {
+  submitted: "cns_application_received",
+  under_review: "cns_application_review",
+  provisionally_accepted: "cns_application_provisional",
+  approved: "cns_application_approved",
+  rejected: "cns_application_unsuccessful",
+  enrolled: "cns_application_enrolled",
+  reminder: "cns_documents_reminder",
+};
+
+/** WhatsApp does not allow new lines, tabs or empty values in template fields. */
+const waField = (v: unknown, fallback = "-") =>
+  (String(v ?? "").replace(/[\r\n\t]+/g, " ").replace(/ {4,}/g, "   ").trim() || fallback).slice(0, 900);
+
+function whatsappError(status: number, body: string) {
+  let m = body;
+  try { m = (JSON.parse(body) as { error?: { message?: string } }).error?.message ?? body; } catch { /* keep text */ }
+  if (status === 401 || /access token/i.test(m)) return "WhatsApp did not accept the token (WHATSAPP_TOKEN) – it may have expired.";
+  if (/template/i.test(m)) return `WhatsApp template problem – check the template is approved in Meta: ${m}`.slice(0, 500);
+  return `${status} ${m}`.slice(0, 500);
+}
+
+async function sendWhatsApp(db: Db, app: Record<string, any>, type: string, fields: unknown[]) {
+  const token = Deno.env.get("WHATSAPP_TOKEN");
+  const phoneId = Deno.env.get("WHATSAPP_PHONE_ID");
+  const template = WHATSAPP_TEMPLATES[type];
+  const to = smsNumber(app.phone) ?? smsNumber(app.alternative_phone);
+  if (!token || !phoneId || !template || !to) return;
+  try {
+    const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
+    const flag = type === "reminder" ? "whatsapp_document_reminders" : "whatsapp_application_updates";
+    // Off until update 066 is run and the switch is on.
+    if ((settings as Record<string, unknown> | null)?.[flag] !== true) return;
+    if (app.student_id) {
+      const { data: st } = await db.from("students").select("messages_paused").eq("id", app.student_id).maybeSingle();
+      if ((st as { messages_paused?: boolean } | null)?.messages_paused) return;
+    }
+    const version = Deno.env.get("WHATSAPP_API_VERSION") || "v23.0";
+    const res = await fetch(`https://graph.facebook.com/${version}/${encodeURIComponent(phoneId)}/messages`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messaging_product: "whatsapp", to, type: "template",
+        template: {
+          name: template, language: { code: Deno.env.get("WHATSAPP_LANGUAGE") || "en" },
+          components: [{ type: "body", parameters: fields.map((f) => ({ type: "text", text: waField(f) })) }],
+        },
+      }),
+    });
+    const err = res.ok ? null : whatsappError(res.status, await res.text());
+    await db.from("email_log").insert({
+      application_id: app.id, student_id: app.student_id, email_type: `whatsapp:${type}`, to_email: to,
+      subject: `WhatsApp: ${template}`, success: res.ok, error: err,
+    });
+  } catch (e) {
+    await db.from("email_log").insert({
+      application_id: app.id, student_id: app.student_id, email_type: `whatsapp:${type}`, to_email: to,
+      subject: `WhatsApp: ${template}`, success: false, error: (e as Error).message.slice(0, 300),
+    }).then(() => {}, () => {});
+  }
+}
+
 async function loadContext(db: Db, app: Record<string, any>) {
   const [{ data: settings }, { data: qual }, { data: student }, { data: paid }, { data: files }, { data: docs }] = await Promise.all([
     db.from("institution_settings").select("*").maybeSingle(),
@@ -785,7 +854,7 @@ Deno.serve(async (req) => {
 
     const apiKey = Deno.env.get("BREVO_API_KEY");
     const fromEmail = Deno.env.get("EMAIL_FROM") ?? "";
-    const smsRun = run === "sms-status" || run === "sms-send";
+    const smsRun = run === "sms-status" || run === "sms-send" || run === "whatsapp-status";
     if (!apiKey && run === "sms-status") return json({ configured: false, missing: "BREVO_API_KEY" });
     if (!apiKey || (!fromEmail && !smsRun)) return json({ skipped: "Email is not configured yet (BREVO_API_KEY / EMAIL_FROM)." });
 
@@ -847,6 +916,12 @@ Deno.serve(async (req) => {
     // ------------------------------------------------------------------
     // SMS: is it switched on, and how many credits are left (administrators)
     // ------------------------------------------------------------------
+    if (run === "whatsapp-status") {
+      if (!(await callerIsManagement())) return json({ error: "Only Management can see WhatsApp settings." }, 403);
+      const missing = ["WHATSAPP_TOKEN", "WHATSAPP_PHONE_ID"].filter((k) => !Deno.env.get(k));
+      return json({ configured: missing.length === 0, missing: missing.join(", ") || null, templates: WHATSAPP_TEMPLATES });
+    }
+
     if (run === "sms-status") {
       if (!(await callerIsManagement())) return json({ error: "Only Management can see SMS settings." }, 403);
       const sender = (Deno.env.get("SMS_SENDER") ?? "").trim().slice(0, 11);
@@ -1521,6 +1596,9 @@ Deno.serve(async (req) => {
         }
         await sendSms(db, apiKey, app, "reminder",
           `${institution}: Hi ${app.first_names}, please submit your signed ${missing.map((d: any) => d.title).join(", ")} by ${fmtDate(ctx.deadline)}.${trackUrl ? ` Upload here: ${trackUrl}` : ""}`);
+        await sendWhatsApp(db, app, "reminder", [app.first_names, missing.map((d: any) => d.title).join(", "),
+          daysLeft < 0 ? `on ${fmtDate(ctx.deadline)} (now overdue)` : `${when} (${fmtDate(ctx.deadline)})`,
+          trackUrl ?? "please bring them to our office"]);
         if (ok) result.sent++; else result.failed++;
         result.details.push(`${app.reference_number}: ${ok ? "sent" : err}`);
       }
@@ -1702,6 +1780,26 @@ Deno.serve(async (req) => {
       enrolled: `${institution}: Congratulations ${app.first_names}! You are accepted and enrolled.${student?.student_number ? ` Student number: ${student.student_number}.` : ""} Your confirmation letter is in your email.`,
     };
     if (smsText[status]) await sendSms(db, apiKey, app, status, smsText[status]);
+
+    // The same message on WhatsApp (only when switched on – see sendWhatsApp).
+    // Never twice for the same step, unless an administrator presses "Send again".
+    const { data: waSent } = resend ? { data: [] } : await db.from("email_log").select("id").eq("application_id", app.id)
+      .eq("email_type", `whatsapp:${status}`).eq("success", true).limit(1);
+    if (!waSent?.length) {
+      const track = trackUrl ?? "please contact our office";
+      const course = qual?.title ?? "your chosen programme";
+      const needs = String(app.provisional_requirements ?? "").split(/\r?\n/).map((l: string) => l.replace(/^[-*•\s]+/, "").trim()).filter(Boolean);
+      const waFields: Record<string, unknown[]> = {
+        submitted: [app.first_names, course, app.reference_number, track],
+        under_review: [app.first_names, app.reference_number],
+        provisionally_accepted: [app.first_names, app.reference_number,
+          [needs.join("; ") || "see your email", app.provisional_due ? `(by ${fmtDate(app.provisional_due)})` : "", owing > 0 ? `and the registration fee of ${rand(owing)}` : ""].filter(Boolean).join(" "), track],
+        approved: [app.first_names, app.reference_number, track],
+        rejected: [app.first_names, app.reference_number, app.decision_reason || "not given"],
+        enrolled: [app.first_names, course, student?.student_number ?? "sent by email"],
+      };
+      if (waFields[status]) await sendWhatsApp(db, app, status, waFields[status]);
+    }
 
     return json(ok ? { sent: status } : { error: "Email provider rejected the message", detail: errText }, ok ? 200 : 502);
   } catch (err) {

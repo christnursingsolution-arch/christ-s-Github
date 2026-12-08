@@ -10,12 +10,13 @@ import { fetchClassLearners } from "@/lib/classLearners";
 import type { InstitutionSettings } from "@/lib/types";
 import { cn, formatDate } from "@/lib/utils";
 
-type Tab = "send" | "sent" | "auto";
-const TABS: [Tab, string][] = [["send", "Send an SMS"], ["sent", "Sent SMS"], ["auto", "Automatic SMS"]];
+type Tab = "send" | "sent" | "auto" | "whatsapp";
+const TABS: [Tab, string][] = [["send", "Send an SMS"], ["sent", "Sent SMS"], ["auto", "Automatic SMS"], ["whatsapp", "WhatsApp"]];
 
 type SmsStatus = { configured: boolean; sender: string | null; credits: number | null; missing: string | null };
 type SmsSettings = InstitutionSettings & {
   sms_application_updates?: boolean; sms_document_reminders?: boolean; sms_payment_reminders?: boolean; sms_signature?: string | null;
+  whatsapp_application_updates?: boolean; whatsapp_document_reminders?: boolean;
 };
 type Kind = "student_ids" | "application_ids" | "staff_ids";
 type Person = { id: string; kind: Kind; name: string; first: string; phone: string | null; ok: boolean; extra?: string };
@@ -68,14 +69,14 @@ export default function Communication() {
   const [params, setParams] = useSearchParams();
   // Automatic SMS settings are System Settings: Management only.
   const isManagement = useAuth().hasRole("super_admin");
-  const tabs = TABS.filter(([t]) => t !== "auto" || isManagement);
+  const tabs = TABS.filter(([t]) => (t !== "auto" && t !== "whatsapp") || isManagement);
   const tab = (tabs.find(([t]) => t === params.get("tab"))?.[0] ?? "send") as Tab;
   const status = useSmsStatus();
 
   return (
     <div className="space-y-6">
       <PageHeader title="Communication" description="Send SMS to learners, applicants and staff, and choose which automatic SMS go out." />
-      <SmsStatusBanner q={status} />
+      {tab !== "whatsapp" && <SmsStatusBanner q={status} />}
       <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 sm:w-fit">
         {tabs.map(([t, label]) => (
           <button key={t} onClick={() => setParams({ tab: t })} className={cn("rounded-lg px-4 py-1.5 text-sm font-medium", tab === t ? "bg-brand-800 text-white" : "text-slate-600 hover:bg-brand-50")}>{label}</button>
@@ -83,6 +84,7 @@ export default function Communication() {
       </div>
       {tab === "send" ? <SendSms ready={!!status.data?.configured} />
         : tab === "sent" ? <SentSms />
+        : tab === "whatsapp" ? <WhatsAppSettings />
         : <AutomaticSms />}
     </div>
   );
@@ -505,6 +507,139 @@ function AutomaticSms() {
           South African networks sometimes show a number instead of your sender name – that is why your institution name is put at the start of every SMS.
           People cannot reply to these SMS, so add your WhatsApp number at the end if you want replies.
         </p>
+      </Card>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Automatic WhatsApp (update 066): applicants get the same messages as by email
+// ---------------------------------------------------------------------
+type WhatsAppStatus = { configured: boolean; missing: string | null; templates: Record<string, string> };
+
+/** The templates to create in Meta (WhatsApp Manager -> Message templates), category "Utility", language "English". */
+export const WHATSAPP_TEMPLATE_TEXTS: { name: string; when: string; text: string }[] = [
+  { name: "cns_application_received", when: "Application received", text: "Hi {{1}}, thank you for applying to Christ Nursing Solution Academy for {{2}}. Your application reference number is {{3}}. Your application is now in process. You can track it here: {{4}} Please keep your reference number." },
+  { name: "cns_application_review", when: "Being reviewed", text: "Hi {{1}}, your application {{2}} at Christ Nursing Solution Academy is now being reviewed by our admissions team. We will let you know as soon as a decision has been made." },
+  { name: "cns_application_provisional", when: "Provisionally accepted", text: "Hi {{1}}, good news! Your application {{2}} at Christ Nursing Solution Academy has been provisionally accepted. To be fully accepted we still need: {{3}}. Full details are in your email. Upload here: {{4}} Thank you." },
+  { name: "cns_application_approved", when: "Approved", text: "Hi {{1}}, your application {{2}} at Christ Nursing Solution Academy has been approved. Your class details, the documents to sign and the next steps are in your email and here: {{3}} We look forward to welcoming you." },
+  { name: "cns_application_unsuccessful", when: "Not successful", text: "Hi {{1}}, thank you for applying to Christ Nursing Solution Academy (application {{2}}). Unfortunately your application was not successful this time. Reason: {{3}}. You are welcome to contact our office or apply again for a future intake." },
+  { name: "cns_application_enrolled", when: "Enrolled", text: "Congratulations {{1}}! You have been accepted and enrolled at Christ Nursing Solution Academy for {{2}}. Your student number is {{3}}. Your confirmation of enrolment letter has been sent to your email." },
+  { name: "cns_documents_reminder", when: "Signed documents reminder", text: "Hi {{1}}, this is a reminder from Christ Nursing Solution Academy: we still need your signed {{2}}. They are due {{3}}. Upload them here: {{4}} Thank you." },
+];
+
+function WhatsAppSettings() {
+  const queryClient = useQueryClient();
+  const settings = useInstitutionSettings();
+  const s = settings.data as SmsSettings | null | undefined;
+  const status = useQuery({
+    queryKey: ["whatsapp_status"],
+    queryFn: () => callSms<WhatsAppStatus>({ run: "whatsapp-status" }),
+    retry: false,
+    staleTime: 60_000,
+  });
+  const log = useQuery({
+    queryKey: ["whatsapp_log"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("email_log").select("id, email_type, to_email, subject, success, error, created_at").like("email_type", "whatsapp:%").order("created_at", { ascending: false }).limit(100);
+      if (error) throw error;
+      return data as AutoSms[];
+    },
+  });
+  const [v, setV] = useState({ whatsapp_application_updates: false, whatsapp_document_reminders: false });
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ tone: "green" | "red"; text: string } | null>(null);
+  useEffect(() => {
+    if (s) setV({ whatsapp_application_updates: s.whatsapp_application_updates === true, whatsapp_document_reminders: s.whatsapp_document_reminders === true });
+  }, [s]);
+  const missing = !!s && s.whatsapp_application_updates === undefined;
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setMsg(null);
+    const { error } = await supabase.from("institution_settings").update(v as never).eq("id", true);
+    setBusy(false);
+    if (error) return setMsg({ tone: "red", text: /whatsapp_/.test(error.message) ? "Run update 066 in Supabase first (see the README)." : error.message });
+    queryClient.invalidateQueries({ queryKey: ["institution_settings"] });
+    setMsg({ tone: "green", text: "Saved." });
+  }
+
+  const Switch = ({ k, title, children }: { k: keyof typeof v; title: string; children: ReactNode }) => (
+    <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-4 hover:bg-brand-50">
+      <input type="checkbox" className="mt-1" checked={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.checked })} />
+      <span><span className="block font-medium text-slate-800">{title}</span><span className="text-sm text-slate-500">{children}</span></span>
+    </label>
+  );
+
+  return (
+    <div className="space-y-6">
+      {status.isLoading ? <Spinner label="Checking WhatsApp…" />
+        : status.error ? <Alert tone="gold">Could not check WhatsApp: {(status.error as Error).message}. Deploy the latest <strong>{EMAIL_FUNCTION}</strong> function in Supabase.</Alert>
+        : status.data?.configured ? <Alert tone="green">WhatsApp is <strong>connected</strong>. Messages go out when the switches below are on and Meta has approved the templates.</Alert>
+        : <Alert tone="gold"><strong>WhatsApp is not connected yet</strong> (missing secret{status.data?.missing?.includes(",") ? "s" : ""}: {status.data?.missing}). Emails keep working as normal. See “How to connect WhatsApp” below.</Alert>}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <form onSubmit={save}>
+          <Card>
+            <CardHeader title="Automatic WhatsApp" description="Applicants get the same messages on WhatsApp as by email, on the cellphone number in their application." />
+            <div className="space-y-3 p-5">
+              {missing && <Alert tone="gold">Run update 066 in Supabase first (see the README), then these switches work.</Alert>}
+              <Switch k="whatsapp_application_updates" title="Application updates">Application received, being reviewed, provisionally accepted, approved, not successful and enrolled.</Switch>
+              <Switch k="whatsapp_document_reminders" title="Document reminders">Approved applicants who have not returned their signed documents.</Switch>
+              <p className="text-xs text-slate-500">Learners whose automatic messages are paused get no WhatsApp either. If WhatsApp fails, the email still goes.</p>
+              {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
+              <Button type="submit" disabled={busy || missing}>{busy ? "Saving…" : "Save"}</Button>
+            </div>
+          </Card>
+        </form>
+        <Card>
+          <CardHeader title="How to connect WhatsApp" description="One time only. Uses the official WhatsApp Business Platform from Meta." />
+          <ol className="list-decimal space-y-3 p-5 pl-10 text-sm text-slate-700">
+            <li>Use a phone number that is <strong>not</strong> on the WhatsApp app (or the WhatsApp Business app) – a second number for automatic messages is easiest.</li>
+            <li>Go to <a className="font-medium text-brand-700 underline" href="https://business.facebook.com" target="_blank" rel="noopener noreferrer">Meta Business</a>, verify your business, then add WhatsApp and your number in <strong>WhatsApp Manager</strong>.</li>
+            <li>In WhatsApp Manager → <strong>Message templates</strong>, create the 7 templates below exactly as written (category <strong>Utility</strong>, language <strong>English</strong>) and wait for “Approved”.</li>
+            <li>Create a <strong>permanent access token</strong> (Business settings → System users) and copy your <strong>Phone number ID</strong>.</li>
+            <li>In Supabase → <strong>Edge Functions → Secrets</strong> add <code className="rounded bg-slate-100 px-1">WHATSAPP_TOKEN</code> and <code className="rounded bg-slate-100 px-1">WHATSAPP_PHONE_ID</code>. Never send these in a chat or email.</li>
+            <li>Come back here, tick the switches and press Save.</li>
+          </ol>
+          <p className="px-5 pb-5 text-xs text-slate-500">Meta charges a small fee per message (Utility). Check the current price for South Africa in WhatsApp Manager.</p>
+        </Card>
+      </div>
+      <Card>
+        <CardHeader title="Templates to create in Meta" description="Name and text must match exactly. {{1}}, {{2}}… are filled in by the system." />
+        <div className="divide-y divide-slate-100">
+          {WHATSAPP_TEMPLATE_TEXTS.map((t) => (
+            <div key={t.name} className="p-4 text-sm">
+              <div className="flex flex-wrap items-center gap-2"><code className="rounded bg-slate-100 px-1.5 font-semibold">{t.name}</code><span className="text-slate-500">{t.when}</span></div>
+              <p className="mt-1 text-slate-700">{t.text}</p>
+            </div>
+          ))}
+        </div>
+      </Card>
+      <Card>
+        <CardHeader title="WhatsApp sent" description="The last 100." />
+        {log.isLoading ? <div className="p-5"><Spinner /></div>
+          : log.error ? <div className="p-5"><Alert>{(log.error as Error).message}</Alert></div>
+          : !log.data?.length ? <p className="p-5 text-sm text-slate-500">No WhatsApp messages yet.</p>
+          : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+                  <tr><th className="px-4 py-2">When</th><th className="px-4 py-2">Message</th><th className="px-4 py-2">To</th><th className="px-4 py-2">Result</th></tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {log.data.map((a) => (
+                    <tr key={a.id}>
+                      <td className="whitespace-nowrap px-4 py-2 text-slate-500">{formatDate(a.created_at)}</td>
+                      <td className="whitespace-nowrap px-4 py-2">{WHATSAPP_TEMPLATE_TEXTS.find((t) => `whatsapp:${t.name}` === a.email_type || a.subject?.endsWith(t.name))?.when ?? a.email_type.replace("whatsapp:", "")}</td>
+                      <td className="whitespace-nowrap px-4 py-2">{a.to_email}</td>
+                      <td className="px-4 py-2">{a.success ? <Badge tone="green">Sent</Badge> : <span title={a.error ?? ""}><Badge tone="red">Not sent</Badge><span className="mt-1 block max-w-xs text-xs text-red-700">{a.error}</span></span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
       </Card>
     </div>
   );
