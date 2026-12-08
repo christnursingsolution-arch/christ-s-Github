@@ -438,3 +438,13 @@ Run `supabase/migrations/20261208000054_bursaries.sql` once in the Supabase SQL 
 
 - **Online application:** a new section *How will your studies be paid?* The applicant chooses "I have a bursary or sponsor", gives the sponsor's name, contact person, phone, email, reference number, what the bursary pays for and the amount, and uploads up to 6 bursary documents (PDF or photo). If the sponsor pays the registration fee, the proof of payment is not required.
 - **Staff:** a *Bursary / sponsor* box on the application and on the learner's file shows the details and documents. Administrators can mark it *Confirmed with sponsor* or *Declined*, edit it, add more documents, or add a bursary for a learner who did not apply online.
+
+### Pause automatic messages for existing learners (update 055)
+
+Run `supabase/migrations/20261208000055_messages_paused.sql` once in the Supabase SQL Editor, and redeploy the **Application-email** Edge Function.
+
+- **Register learner:** tick *Existing learner – pause automatic messages* for someone who was with us before the system.
+- **Import from spreadsheet:** *Pause automatic messages for these learners* is ticked by default.
+- **Learner file:** a yellow bar shows when messages are paused, with **Switch messages on**. A small *Pause automatic messages* link pauses any learner.
+- **Student Management:** filter *Messages paused* to see them all, and **Switch messages on for all** when you are ready.
+- While paused, the learner gets no payment reminders, birthday wishes, timetable or uniform emails and no bulk SMS. Everything else (class, attendance, results, finance, reports) works as normal. Each pause and switch-on is recorded in History.

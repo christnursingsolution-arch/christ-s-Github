@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { FileSpreadsheet, IdCard, Plus, Search, Users } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bell, BellOff, FileSpreadsheet, IdCard, Plus, Search, Users } from "lucide-react";
 import { Button, Card, EmptyState, Input, PageHeader, Select, Spinner, Alert } from "@/components/ui";
 import { StudentStatusBadge } from "@/components/StatusBadges";
 import { useAuth } from "@/hooks/useAuth";
@@ -15,6 +15,10 @@ export default function StudentsList() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<StudentStatus | "">("");
   const [qualificationId, setQualificationId] = useState("");
+  const [messages, setMessages] = useState<"" | "paused" | "on">("");
+  const [switching, setSwitching] = useState(false);
+  const [switchError, setSwitchError] = useState("");
+  const queryClient = useQueryClient();
 
   const students = useQuery({
     queryKey: ["students"],
@@ -34,11 +38,28 @@ export default function StudentsList() {
     return (students.data ?? []).filter((s) => {
       if (status && s.status !== status) return false;
       if (qualificationId && s.qualification_id !== qualificationId) return false;
+      if (messages === "paused" && !s.messages_paused) return false;
+      if (messages === "on" && s.messages_paused) return false;
       if (!term) return true;
       return [s.student_number, s.first_names, s.surname, s.id_number, s.email, s.phone]
         .some((v) => v?.toLowerCase().includes(term));
     });
-  }, [students.data, search, status, qualificationId]);
+  }, [students.data, search, status, qualificationId, messages]);
+  // Update 055 run? (the column is there)
+  const canPause = isAdmin && (students.data ?? []).some((s) => s.messages_paused !== undefined);
+  const pausedShown = filtered.filter((s) => s.messages_paused);
+
+  async function switchOn() {
+    if (!confirm(`Switch automatic messages on for ${pausedShown.length} learner${pausedShown.length === 1 ? "" : "s"}? From now on they get payment reminders, birthday wishes and other messages like everyone else.`)) return;
+    setSwitching(true); setSwitchError("");
+    const ids = pausedShown.map((s) => s.id);
+    for (let i = 0; i < ids.length; i += 200) {
+      const { error } = await supabase.from("students").update({ messages_paused: false } as never).in("id", ids.slice(i, i + 200));
+      if (error) { setSwitchError(friendlyError(error)); break; }
+    }
+    setSwitching(false);
+    queryClient.invalidateQueries({ queryKey: ["students"] });
+  }
 
   return (
     <div>
@@ -53,7 +74,7 @@ export default function StudentsList() {
       />
 
       <Card>
-        <div className="grid gap-3 border-b border-slate-100 p-4 md:grid-cols-[1fr_180px_240px]">
+        <div className={`grid gap-3 border-b border-slate-100 p-4 ${canPause ? "md:grid-cols-[1fr_180px_240px_190px]" : "md:grid-cols-[1fr_180px_240px]"}`}>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <Input className="pl-9" placeholder="Search by name, student number, ID number, email or phone" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -66,7 +87,22 @@ export default function StudentsList() {
             <option value="">All qualifications</option>
             {quals.data?.map((q) => <option key={q.id} value={q.id}>{q.title}</option>)}
           </Select>
+          {canPause && (
+            <Select value={messages} onChange={(e) => setMessages(e.target.value as typeof messages)}>
+              <option value="">All messages</option>
+              <option value="paused">Messages paused</option>
+              <option value="on">Messages on</option>
+            </Select>
+          )}
         </div>
+        {canPause && messages === "paused" && pausedShown.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3 border-b border-gold-200 bg-gold-50 px-4 py-3 text-sm text-brand-900">
+            <BellOff className="h-4 w-4 text-gold-700" />
+            <span className="flex-1">{pausedShown.length} learner{pausedShown.length === 1 ? "" : "s"} shown with automatic messages paused.</span>
+            {switchError && <span className="text-red-700">{switchError}</span>}
+            <Button size="sm" onClick={switchOn} loading={switching}><Bell className="h-4 w-4" /> Switch messages on for {pausedShown.length === 1 ? "this learner" : `all ${pausedShown.length}`}</Button>
+          </div>
+        )}
 
         {students.isLoading ? (
           <Spinner label="Loading learners…" />
@@ -101,6 +137,7 @@ export default function StudentsList() {
                     </td>
                     <td className="px-4 py-3">
                       <Link to={`/students/${s.id}`} className="font-medium text-slate-800 hover:text-brand-700">{fullName(s)}</Link>
+                      {isAdmin && s.messages_paused && <span title="Automatic messages paused" className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-gold-100 px-1.5 py-0.5 align-middle text-[11px] font-medium text-gold-800"><BellOff className="h-3 w-3" /> paused</span>}
                       <div className="text-xs text-slate-500">{s.phone || s.email || "—"}</div>
                     </td>
                     <td className="hidden px-4 py-3 text-slate-600 md:table-cell">{qualMap.get(s.qualification_id ?? "")?.title ?? "—"}</td>

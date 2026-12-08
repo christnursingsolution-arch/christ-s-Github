@@ -256,6 +256,12 @@ function dobFromId(id: string | null | undefined): string | null {
   return `${year}-${mm}-${dd}`;
 }
 
+/** Learners whose automatic messages are paused (update 055). Empty if that update has not been run. */
+async function pausedLearners(db: Db): Promise<Set<string>> {
+  const { data, error } = await db.from("students").select("id").eq("messages_paused", true);
+  return new Set(error ? [] : ((data ?? []) as { id: string }[]).map((r) => r.id));
+}
+
 async function sendBirthdayWishes(db: Db, apiKey: string, fromEmail: string, logoUrl: string | null, today: string) {
   const out = { sent: 0, failed: 0, people: [] as string[] };
   const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
@@ -271,7 +277,9 @@ async function sendBirthdayWishes(db: Db, apiKey: string, fromEmail: string, log
   const { data: students } = await db.from("students")
     .select("id, first_names, surname, email, phone, alternative_phone, date_of_birth, id_number, status, student_number")
     .in("status", ["pending", "active"]);
+  const paused = await pausedLearners(db);
   for (const st of students ?? []) {
+    if (paused.has(st.id)) continue;
     if (isToday(st.date_of_birth ?? dobFromId(st.id_number))) people.push({ kind: "learner", id: st.id, first_names: st.first_names, surname: st.surname, email: st.email, phone: st.phone, alternative_phone: st.alternative_phone, detail: st.student_number });
   }
   if (settings.birthday_wishes_staff !== false) {
@@ -417,9 +425,11 @@ async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, s
 
   const { data: plans } = await db.from("student_fee_plans")
     .select("*, students(id, first_names, surname, email, phone, student_number, status)");
+  const paused = await pausedLearners(db);
   for (const plan of plans ?? []) {
     const st = plan.students;
     if (!st || !["pending", "active"].includes(st.status)) continue;
+    if (paused.has(st.id)) continue;
     const { data: rows, error } = await db.rpc("student_fee_schedule", { _student_id: st.id });
     if (error) { out.failed++; out.details.push(`${st.student_number}: ${error.message}`); continue; }
     const schedule = (rows ?? []) as any[];
@@ -848,11 +858,12 @@ Deno.serve(async (req) => {
         applicationIds.length ? db.from("applications").select("id, first_names, surname, phone, alternative_phone").in("id", applicationIds) : Promise.resolve({ data: [] }),
         staffIds.length ? db.from("staff_members").select("id, first_names, surname, phone").in("id", staffIds) : Promise.resolve({ data: [] }),
       ]);
+      const pausedSet = studentIds.length ? await pausedLearners(db) : new Set<string>();
       const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
       const signature = String((settings as Record<string, unknown> | null)?.sms_signature ?? "").trim();
       type Person = { kind: "student_id" | "application_id" | "staff_id"; id: string; first_names: string; surname: string; phone?: string | null; alternative_phone?: string | null };
       const people: Person[] = [
-        ...((sts ?? []) as any[]).map((p) => ({ ...p, kind: "student_id" as const })),
+        ...((sts ?? []) as any[]).filter((p) => !pausedSet.has(p.id)).map((p) => ({ ...p, kind: "student_id" as const })),
         ...((apps ?? []) as any[]).map((p) => ({ ...p, kind: "application_id" as const })),
         ...((staff ?? []) as any[]).map((p) => ({ ...p, kind: "staff_id" as const })),
       ];
@@ -915,6 +926,7 @@ Deno.serve(async (req) => {
         o.item_id ? db.from("uniform_items").select("order_note").eq("id", o.item_id).maybeSingle() : Promise.resolve({ data: null }),
       ]);
       if (!s?.email) return json({ skipped: "The learner has no email address on their file." });
+      if ((await pausedLearners(db)).has(o.student_id)) return json({ skipped: "Automatic messages are paused for this learner – no email sent." });
       const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
       const what = [o.item_name, o.colour, o.size ? `size ${o.size}` : null, o.quantity > 1 ? `× ${o.quantity}` : null].filter(Boolean).join(" · ");
       const msg: Record<string, [string, string]> = {
@@ -1046,7 +1058,8 @@ Deno.serve(async (req) => {
       const recipients: { email: string; name: string; student_id: string | null }[] = [];
       if (t.to_learners) {
         const { data: sts } = await db.from("students").select("id, first_names, surname, email, status").eq("group_id", groupId).in("status", ["active", "pending"]);
-        for (const s of (sts ?? []) as any[]) if (s.email) recipients.push({ email: s.email, name: `${s.first_names ?? ""} ${s.surname ?? ""}`.trim(), student_id: s.id });
+        const paused = await pausedLearners(db);
+        for (const s of (sts ?? []) as any[]) if (s.email && !paused.has(s.id)) recipients.push({ email: s.email, name: `${s.first_names ?? ""} ${s.surname ?? ""}`.trim(), student_id: s.id });
       }
       if (t.to_facilitators) for (const id of facIds) { const p = profMap.get(id); if (p?.email) recipients.push({ email: p.email, name: p.full_name ?? "", student_id: null }); }
       const seen = new Set<string>();

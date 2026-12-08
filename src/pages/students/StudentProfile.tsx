@@ -2,7 +2,7 @@ import { fileNameOf, logActivity } from "@/lib/activity";
 import { useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Camera, Download, FileText, IdCard, Mail, Pencil, Trash2, Upload, UserPlus, UserRound } from "lucide-react";
+import { ArrowLeft, Bell, BellOff, Camera, Download, FileText, IdCard, Mail, Pencil, Trash2, Upload, UserPlus, UserRound } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, PageHeader, Select, Spinner } from "@/components/ui";
 import { DocumentStatusBadge, StudentStatusBadge } from "@/components/StatusBadges";
 import { PaymentsPanel } from "@/components/PaymentsPanel";
@@ -283,6 +283,14 @@ export default function StudentProfile() {
     queryClient.invalidateQueries({ queryKey: ["student", s.id] });
   }
 
+  async function setPaused(on: boolean) {
+    setError("");
+    const { error } = await supabase.from("students").update({ messages_paused: on } as never).eq("id", s.id);
+    if (error) return setError(friendlyError(error));
+    queryClient.invalidateQueries({ queryKey: ["student", s.id] });
+    queryClient.invalidateQueries({ queryKey: ["students"] });
+  }
+
   function deleted(status: "done" | "pending") {
     queryClient.invalidateQueries({ queryKey: ["students"] });
     queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
@@ -315,6 +323,17 @@ export default function StudentProfile() {
       />
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
       {notice && <div className="mb-4"><Alert tone="gold">{notice}</Alert></div>}
+      {isAdmin && s.messages_paused !== undefined && (s.messages_paused ? (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-gold-300 bg-gold-50 px-4 py-3 text-sm text-brand-900">
+          <BellOff className="h-5 w-5 shrink-0 text-gold-700" />
+          <span className="min-w-0 flex-1"><strong>Automatic messages are paused</strong>{s.messages_paused_at ? ` since ${formatDate(s.messages_paused_at)}` : ""}. This learner gets no payment reminders, birthday wishes, timetable or uniform emails and no bulk SMS.</span>
+          <Button size="sm" onClick={() => setPaused(false)}><Bell className="h-4 w-4" /> Switch messages on</Button>
+        </div>
+      ) : (
+        <div className="-mt-3 mb-3 text-right">
+          <button onClick={() => { if (confirm("Pause all automatic messages to this learner?")) setPaused(true); }} className="text-xs font-medium text-slate-500 hover:text-brand-700 hover:underline">Pause automatic messages</button>
+        </div>
+      ))}
       <ApprovalDialog
         open={deleting}
         title="Delete learner file"

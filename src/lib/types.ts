@@ -60,6 +60,9 @@ export interface LearnerGroup {
 
 export interface Student extends LearnerDemographics {
   id: string;
+  /** Update 055: no automatic messages while true */
+  messages_paused?: boolean;
+  messages_paused_at?: string | null;
   application_id: string | null;
   student_number: string;
   user_id: string | null;

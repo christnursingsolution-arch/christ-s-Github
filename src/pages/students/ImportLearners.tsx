@@ -108,6 +108,8 @@ function Importer({ kind, cols }: { kind: "learners" | "payments"; cols: Col[] }
   const [busy, setBusy] = useState(false);
   const [askCode, setAskCode] = useState(false);
   const [results, setResults] = useState<Result[] | null>(null);
+  const [pause, setPause] = useState(true);
+  const [pauseNote, setPauseNote] = useState("");
   const learners = kind === "learners";
 
   const mapped = useMemo(() => (sheet ? mapHeaders(sheet.headers, cols) : new Map<number, Col>()), [sheet, cols]);
@@ -170,7 +172,22 @@ function Importer({ kind, cols }: { kind: "learners" | "payments"; cols: Col[] }
     try {
       const { data, error: err } = await supabase.rpc("import_learners", { _rows: good.map((r) => r.data) });
       if (err) throw err;
-      finish(data as Result[]);
+      const res = data as Result[];
+      setPauseNote("");
+      // Existing learners: no automatic messages until someone switches them on
+      const added = res.filter((r) => r.result === "added" && r.student_id).map((r) => r.student_id!);
+      if (pause && added.length) {
+        for (let i = 0; i < added.length; i += 200) {
+          const { error: pErr } = await supabase.from("students").update({ messages_paused: true } as never).in("id", added.slice(i, i + 200));
+          if (pErr) {
+            setPauseNote(/messages_paused/.test(pErr.message)
+              ? "The learners were added, but their messages could NOT be paused: run database update 055 in Supabase first. Until then they get automatic messages like everyone else."
+              : `The learners were added, but pausing their messages failed: ${friendlyError(pErr)}`);
+            break;
+          }
+        }
+      }
+      finish(res);
     } catch (e) {
       setError(/import_learners/.test(String((e as Error).message)) ? "Run database update 053 in Supabase first (see the README)." : friendlyError(e));
     } finally { setBusy(false); }
@@ -249,6 +266,15 @@ function Importer({ kind, cols }: { kind: "learners" | "payments"; cols: Col[] }
             </table>
           </div>
           {prepared.length > 300 && <p className="mt-2 text-xs text-slate-500">Showing the first 300 rows. All {prepared.length} are imported.</p>}
+          {learners && (
+            <label className={cn("mt-3 flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 text-sm", pause ? "border-gold-400 bg-gold-50" : "border-slate-200")}>
+              <input type="checkbox" checked={pause} onChange={(e) => setPause(e.target.checked)} className="mt-0.5 h-5 w-5 rounded accent-brand-700" />
+              <span>
+                <span className="block font-semibold text-brand-900">Pause automatic messages for these learners</span>
+                <span className="text-slate-600">No payment reminders, birthday wishes, timetable or uniform emails and no bulk SMS until you switch them on – in Student Management choose “Messages paused” and click “Switch messages on”.</span>
+              </span>
+            </label>
+          )}
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <Button disabled={!good.length || busy} onClick={() => (learners ? runLearners() : setAskCode(true))}>
               {busy ? "Importing…" : `Import ${good.length} ${learners ? `learner${good.length === 1 ? "" : "s"}` : `payment${good.length === 1 ? "" : "s"}`}`}
@@ -294,6 +320,8 @@ function Importer({ kind, cols }: { kind: "learners" | "payments"; cols: Col[] }
               </tbody>
             </table>
           </div>
+          {pauseNote && <div className="mt-3"><Alert tone="gold">{pauseNote}</Alert></div>}
+          {learners && counts.added > 0 && pause && !pauseNote && <p className="mt-3 text-sm text-brand-800">Automatic messages are paused for the {counts.added} new learner{counts.added === 1 ? "" : "s"}.</p>}
           {learners && counts.added > 0 && <p className="mt-3 text-sm text-slate-600">Next: if they already paid fees, Management adds those payments in step 2. Each learner can be given portal access later from their file.</p>}
         </Card>
       )}

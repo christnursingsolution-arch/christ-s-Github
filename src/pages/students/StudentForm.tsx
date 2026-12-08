@@ -30,6 +30,8 @@ export default function StudentForm() {
   const facilitators = useFacilitators();
   const [values, setValues] = useState<FormValues>({ ...EMPTY, learning_mode: "face_to_face", status: "pending", registration_date: today() });
   const [saving, setSaving] = useState(false);
+  // Existing (old) learner: no automatic messages until someone switches them on
+  const [paused, setPaused] = useState(false);
   const [error, setError] = useState("");
 
   const existing = useQuery({
@@ -72,7 +74,8 @@ export default function StudentForm() {
     setSaving(true);
     setError("");
     // Empty strings become NULL so optional fields stay blank in the database.
-    const payload = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim() === "" ? null : v.trim()]));
+    const payload: Record<string, unknown> = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim() === "" ? null : v.trim()]));
+    if (!isEdit && paused) payload.messages_paused = true;
     try {
       const query = isEdit
         ? supabase.from("students").update(payload as never).eq("id", id!).select("id").single()
@@ -84,7 +87,7 @@ export default function StudentForm() {
       await queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
       navigate(`/students/${data.id}`);
     } catch (err) {
-      setError(friendlyError(err));
+      setError(/messages_paused/.test(String((err as Error)?.message)) ? "Run database update 055 in Supabase first (see the README), or untick “Existing learner”." : friendlyError(err));
       window.scrollTo({ top: 0, behavior: "smooth" });
     } finally {
       setSaving(false);
@@ -219,6 +222,15 @@ export default function StudentForm() {
               </Select>
             </Field>
             <Field label="Notes" className="sm:col-span-2 lg:col-span-3"><Textarea value={values.notes} onChange={set("notes")} /></Field>
+            {!isEdit && (
+              <label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 text-sm sm:col-span-2 lg:col-span-3 ${paused ? "border-gold-400 bg-gold-50" : "border-slate-200"}`}>
+                <input type="checkbox" checked={paused} onChange={(e) => setPaused(e.target.checked)} className="mt-0.5 h-5 w-5 rounded accent-brand-700" />
+                <span>
+                  <span className="block font-semibold text-brand-900">Existing learner – pause automatic messages</span>
+                  <span className="text-slate-600">For a learner who was already with us before the system. They get no payment reminders, birthday wishes, timetable or uniform emails and no bulk SMS until you switch messages on (on their file, or for many learners at once in Student Management).</span>
+                </span>
+              </label>
+            )}
           </div>
         </Card>
       </div>
