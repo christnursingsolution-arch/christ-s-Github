@@ -388,3 +388,15 @@ Run `supabase/migrations/20261207000051_my_links.sql`.
 - Dashboard → **My links** → **Add link**: give it a name and paste the web address (or a CNS-IMS page address).
 - Each person's links are private to them and are saved in the database, so they show on any computer or phone.
 - Use the pencil to change a link and the bin to remove it.
+
+### Inventory and Stock desk (database update 052)
+Run `supabase/migrations/20261207000052_inventory.sql` after 051.
+- **Inventory** (Management only): learning materials, equipment, consumables and uniform stock, per store. Add items (**New item**), bring stock in (**More → Stock in**), move it between stores, do a stock-take, write off stock, approve charges for lost or damaged items, and see the full history and stock value.
+- **Stores**: the Main store is open. The Second store is set up but "not open yet". When it opens, go to Inventory → Stores → Edit and tick **Open**.
+- **Stock desk** (administrators): hand out items to learners or staff, take them back, report lost or damaged items, and record consumables used. Administrators do not see prices, stock value or settings.
+- **Learner file → Books & equipment**: what the learner received, what they still have to return, and any charges.
+- **Lost or damaged by a learner**: the administrator ticks "Charge the learner". Management approves the amount (with the security code) under Inventory → Charges. It is then added to the learner's next invoice. Payments for it are captured with the type **Other**.
+- **Equipment with asset numbers** (e.g. BP-001): each one is tracked; damaged ones go to "Being repaired" and come back with **Each one → Back from repair**.
+- **Low stock**: set "Warn me when stock is at or below" on an item. Management gets a bell notice when stock drops to that level.
+- **Uniform stock**: link a stock item to a uniform item (and size). When a uniform order is marked collected, it comes off the stock.
+- Stock-takes and write-offs need the management security code.

@@ -26,6 +26,7 @@ export function useNavBadges() {
           (await count(supabase.from("payment_requests").select("id", { count: "exact", head: true }).eq("status", "pending"))) +
           (await count(supabase.from("student_requests").select("id", { count: "exact", head: true }).eq("status", "pending"))) +
           (await count(supabase.from("action_requests").select("id", { count: "exact", head: true }).eq("status", "pending")));
+        if (hasRole("super_admin")) out["inventory"] = await count(supabase.from("inventory_charges").select("id", { count: "exact", head: true }).eq("status", "pending"));
         out["settings"] = await count(supabase.from("profiles").select("id", { count: "exact", head: true }).eq("access_status", "pending"));
       }
       if (isAdmin) {

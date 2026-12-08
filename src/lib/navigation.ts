@@ -1,5 +1,5 @@
 import {
-  Award, BarChart3, CheckCheck, Shirt, BookOpen, BriefcaseBusiness, Globe, MessageCircle, MessagesSquare, Boxes, CalendarCheck, CalendarDays, ClipboardCheck, FileText,
+  Award, BarChart3, CheckCheck, Shirt, BookOpen, BriefcaseBusiness, Globe, MessageCircle, MessagesSquare, Boxes, PackageOpen, CalendarCheck, CalendarDays, ClipboardCheck, FileText,
   GraduationCap, HeartPulse, History, LayoutDashboard, Megaphone, ScanLine, Settings, ShieldCheck, UserCheck, UserPlus, Users, Wallet,
   type LucideIcon,
 } from "lucide-react";
@@ -69,9 +69,10 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "graduation", label: "Graduation Management", path: "/graduation", icon: GraduationCap, roles: MGMT, phase: 6,
     summary: "Eligibility, fees and certificates.",
     planned: ["Graduation eligibility check", "Outstanding academic and financial requirements", "Graduation fees and attendance", "Certificate numbers, preparation and collection", "Replacement certificate requests"] },
-  { key: "inventory", label: "Inventory", path: "/inventory", icon: Boxes, roles: MGMT, phase: 6,
-    summary: "Textbooks, learning materials and equipment.",
-    planned: ["Textbooks and learning materials", "Practical equipment and allocation", "Stock levels"] },
+  { key: "inventory", label: "Inventory", path: "/inventory", icon: Boxes, roles: MGMT, phase: "live",
+    summary: "Learning materials, equipment, consumables and uniform stock.", planned: [] },
+  { key: "stock-desk", label: "Stock desk", path: "/stock-desk", icon: PackageOpen, roles: ["admin"], phase: "live",
+    summary: "Hand out books and equipment, take them back and record consumables used.", planned: [] },
   { key: "uniforms", label: "Uniforms", path: "/uniforms", icon: Shirt, roles: ADMIN, phase: "live",
     summary: "Learner uniform orders, sizes and collection.", planned: [] },
   { key: "reports", label: "Reports & Analytics", path: "/reports", icon: BarChart3, roles: ADMIN, phase: 6,
