@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { CheckCircle2, FileUp, Send } from "lucide-react";
+import { CheckCircle2, FileUp, Paperclip, Send, X } from "lucide-react";
 import { Alert, Button, Field, Input, Select, Textarea } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { PublicHeader } from "@/components/layout/PublicHeader";
@@ -30,6 +30,13 @@ const FIELDS = [
 ] as const;
 type Values = Record<(typeof FIELDS)[number], string>;
 const EMPTY = { ...Object.fromEntries(FIELDS.map((f) => [f, ""])), learning_mode: "face_to_face" } as Values;
+
+const COVERS = [
+  { key: "registration_fee", label: "Registration fee" }, { key: "tuition", label: "Tuition / course fees" },
+  { key: "uniform", label: "Uniform" }, { key: "books", label: "Books & equipment" }, { key: "other", label: "Other costs" },
+] as const;
+const MAX_BURSARY_FILES = 6;
+const EMPTY_BURSARY = { provider: "", contact_name: "", contact_phone: "", contact_email: "", reference: "", amount: "", notes: "" };
 
 function Section({ n, title, children }: { n: number; title: string; children: ReactNode }) {
   return (
@@ -90,6 +97,11 @@ export default function Apply() {
   const [files, setFiles] = useState<Record<string, File | undefined>>({});
   const [consent, setConsent] = useState(false);
   const [showMissing, setShowMissing] = useState(false);
+  // How the studies are paid: themselves, or a bursary / sponsor
+  const [funding, setFunding] = useState<"self" | "bursary">("self");
+  const [bursary, setBursary] = useState(EMPTY_BURSARY);
+  const [covers, setCovers] = useState<string[]>(["registration_fee", "tuition"]);
+  const [bursaryFiles, setBursaryFiles] = useState<File[]>([]);
   const navigate = useNavigate();
   const [qualifications, setQualifications] = useState<Qualification[]>([]);
   const [settings, setSettings] = useState<InstitutionSettings | null>(null);
@@ -118,7 +130,9 @@ export default function Apply() {
   const fee = Number(selected?.registration_fee ?? 0);
   // Proof of payment is only needed when the programme has a registration fee.
   // With online payments switched on, it can also be paid by card after submitting.
-  const requiredUploads = UPLOADS.filter((u) => u.key !== "proof-of-payment" || (fee > 0 && !settings?.payfast_enabled));
+  // A sponsor who pays the registration fee: no proof of payment is needed now.
+  const sponsorPaysFee = funding === "bursary" && covers.includes("registration_fee");
+  const requiredUploads = UPLOADS.filter((u) => u.key !== "proof-of-payment" || (fee > 0 && !settings?.payfast_enabled && !sponsorPaysFee));
   const uploadList = UPLOADS.filter((u) => u.key !== "proof-of-payment" || fee > 0);
 
   const set = (k: keyof Values) => (e: { target: { value: string } }) => setValues((v) => ({ ...v, [k]: e.target.value }));
@@ -137,9 +151,24 @@ export default function Apply() {
     setFiles((f) => ({ ...f, [key]: file }));
   }
 
+  function addBursaryFiles(list: FileList | null) {
+    setError("");
+    const picked = Array.from(list ?? []);
+    const tooBig = picked.find((f) => f.size > MAX_MB * 1024 * 1024);
+    if (tooBig) return setError(`"${tooBig.name}" is larger than ${MAX_MB} MB. Please choose a smaller file or a photo.`);
+    setBursaryFiles((f) => {
+      const next = [...f, ...picked].slice(0, MAX_BURSARY_FILES);
+      if (f.length + picked.length > MAX_BURSARY_FILES) setError(`You can attach up to ${MAX_BURSARY_FILES} bursary documents.`);
+      return next;
+    });
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError("");
+    if (funding === "bursary" && !bursary.provider.trim()) {
+      return setError("Please give the name of your bursary or sponsor (in “How will your studies be paid?”).");
+    }
     const missingDocs = requiredUploads.filter((u) => !files[u.key]);
     if (missingDocs.length) {
       setShowMissing(true);
@@ -148,7 +177,10 @@ export default function Apply() {
     if (!consent) return setError("Please tick the consent box at the bottom of the form.");
     setBusy(true);
     try {
-      const { data, error } = await supabase.rpc("submit_application", { application: { ...values, learning_mode: modeChoice ? values.learning_mode : "face_to_face", consent_given: true } });
+      const { data, error } = await supabase.rpc("submit_application", { application: {
+        ...values, learning_mode: modeChoice ? values.learning_mode : "face_to_face", consent_given: true,
+        ...(funding === "bursary" ? { bursary: { ...bursary, covers } } : {}),
+      } });
       if (error) throw error;
       const row = (Array.isArray(data) ? data[0] : data) as { id: string; reference_number: string };
 
@@ -160,8 +192,15 @@ export default function Apply() {
         const { error: upErr } = await supabase.storage.from("application-files").upload(`${row.id}/${u.key}.${ext}`, file);
         if (upErr) uploadProblems.push(u.label);
       }
+      if (funding === "bursary") {
+        for (const [i, file] of bursaryFiles.entries()) {
+          const safe = file.name.replace(/[^a-zA-Z0-9._-]+/g, "-").slice(-80);
+          const { error: upErr } = await supabase.storage.from("application-files").upload(`${row.id}/bursary/${i + 1}-${safe}`, file);
+          if (upErr) uploadProblems.push(`Bursary document “${file.name}”`);
+        }
+      }
       notifyApplicant(row.id);
-      setDone({ reference: row.reference_number, uploadProblems, fee, idNumber: values.id_number.trim(), paidProof: Boolean(files["proof-of-payment"]) && !uploadProblems.includes(UPLOADS[3].label) });
+      setDone({ reference: row.reference_number, uploadProblems, fee: sponsorPaysFee ? 0 : fee, idNumber: values.id_number.trim(), paidProof: Boolean(files["proof-of-payment"]) && !uploadProblems.includes(UPLOADS[3].label) });
       window.scrollTo({ top: 0 });
     } catch (err) {
       setError(friendlyError(err));
@@ -319,13 +358,68 @@ export default function Apply() {
               </Field>
             </Section>
 
-            {fee > 0 && (
-              <Section n={6} title="Pay the registration fee">
+            <Section n={6} title="How will your studies be paid?">
+              <div className="grid gap-2 sm:col-span-2 sm:grid-cols-2">
+                {([["self", "I (or my family) will pay"], ["bursary", "I have a bursary or sponsor"]] as const).map(([k, l]) => (
+                  <label key={k} className={cn("flex cursor-pointer items-center gap-3 rounded-xl border p-3.5 text-sm font-medium",
+                    funding === k ? "border-brand-600 bg-brand-50 text-brand-900" : "border-slate-200 text-slate-700 hover:bg-slate-50")}>
+                    <input type="radio" name="funding" checked={funding === k} onChange={() => setFunding(k)} className="h-4 w-4 accent-brand-700" />{l}
+                  </label>
+                ))}
+              </div>
+              {funding === "bursary" && <>
+                <Field label="Name of the bursary or sponsor" required className="sm:col-span-2">
+                  <Input value={bursary.provider} onChange={(e) => setBursary((b) => ({ ...b, provider: e.target.value }))} placeholder="e.g. HWSETA, employer or municipality" maxLength={200} />
+                </Field>
+                <Field label="Contact person at the sponsor"><Input value={bursary.contact_name} onChange={(e) => setBursary((b) => ({ ...b, contact_name: e.target.value }))} maxLength={200} /></Field>
+                <Field label="Their phone number"><Input type="tel" value={bursary.contact_phone} onChange={(e) => setBursary((b) => ({ ...b, contact_phone: e.target.value }))} maxLength={40} /></Field>
+                <Field label="Their email address"><Input type="email" value={bursary.contact_email} onChange={(e) => setBursary((b) => ({ ...b, contact_email: e.target.value }))} maxLength={200} /></Field>
+                <Field label="Bursary / reference number"><Input value={bursary.reference} onChange={(e) => setBursary((b) => ({ ...b, reference: e.target.value }))} maxLength={100} /></Field>
+                <div className="sm:col-span-2">
+                  <div className="mb-1.5 text-sm font-medium text-slate-700">What does the bursary pay for?</div>
+                  <div className="flex flex-wrap gap-2">
+                    {COVERS.map((c) => (
+                      <label key={c.key} className={cn("flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm",
+                        covers.includes(c.key) ? "border-brand-600 bg-brand-50 text-brand-900" : "border-slate-200 text-slate-600")}>
+                        <input type="checkbox" className="h-4 w-4 accent-brand-700" checked={covers.includes(c.key)}
+                          onChange={(e) => setCovers((v) => (e.target.checked ? [...v, c.key] : v.filter((x) => x !== c.key)))} />{c.label}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+                <Field label="Amount of the bursary (if you know it)"><Input inputMode="decimal" value={bursary.amount} onChange={(e) => setBursary((b) => ({ ...b, amount: e.target.value }))} placeholder="e.g. 15000" maxLength={20} /></Field>
+                <Field label="Anything else we should know" className="sm:col-span-2"><Textarea value={bursary.notes} onChange={(e) => setBursary((b) => ({ ...b, notes: e.target.value }))} maxLength={1000} rows={2} /></Field>
+                <div className="sm:col-span-2">
+                  <div className="mb-1.5 text-sm font-medium text-slate-700">Bursary documents <span className="font-normal text-slate-500">(award letter, contract, sponsor letter… PDF or photo, up to {MAX_BURSARY_FILES} files, max {MAX_MB} MB each)</span></div>
+                  {bursaryFiles.length > 0 && (
+                    <ul className="mb-2 space-y-1.5">
+                      {bursaryFiles.map((f, i) => (
+                        <li key={i} className="flex items-center gap-2 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-sm">
+                          <Paperclip className="h-4 w-4 shrink-0 text-brand-600" /><span className="min-w-0 flex-1 truncate">{f.name}</span>
+                          <button type="button" onClick={() => setBursaryFiles((v) => v.filter((_, j) => j !== i))} className="text-slate-400 hover:text-red-600" aria-label={`Remove ${f.name}`}><X className="h-4 w-4" /></button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {bursaryFiles.length < MAX_BURSARY_FILES && (
+                    <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-brand-300 bg-brand-50/60 p-4 hover:bg-brand-50">
+                      <FileUp className="h-5 w-5 shrink-0 text-brand-600" />
+                      <span className="text-sm font-medium text-slate-800">{bursaryFiles.length ? "Add another document" : "Tap to choose bursary documents"}</span>
+                      <input type="file" accept={ACCEPT} multiple className="hidden" onChange={(e) => { addBursaryFiles(e.target.files); e.target.value = ""; }} />
+                    </label>
+                  )}
+                </div>
+                {sponsorPaysFee && fee > 0 && <p className="rounded-xl bg-gold-50 p-3 text-sm text-brand-900 sm:col-span-2">Your sponsor pays the registration fee, so you don’t need to pay it now. We will confirm the bursary with your sponsor.</p>}
+              </>}
+            </Section>
+
+            {fee > 0 && !sponsorPaysFee && (
+              <Section n={7} title="Pay the registration fee">
                 <div className="sm:col-span-2"><PaymentDetails fee={fee} settings={settings} reference={values.id_number.trim() || "your ID number"} /></div>
               </Section>
             )}
 
-            <Section n={fee > 0 ? 7 : 6} title="Documents (all required)">
+            <Section n={fee > 0 && !sponsorPaysFee ? 8 : 7} title="Documents">
               <p className="text-sm text-slate-600 sm:col-span-2">
                 Upload a PDF or a clear photo of each document (max {MAX_MB} MB each). Your application can only be submitted once all documents are attached.
               </p>
@@ -337,7 +431,7 @@ export default function Apply() {
                     files[u.key] ? "border-brand-500 bg-brand-50" : missing ? "border-red-400 bg-red-50" : "border-brand-300 bg-brand-50/60 hover:bg-brand-50")}>
                     {files[u.key] ? <CheckCircle2 className="h-5 w-5 shrink-0 text-brand-600" /> : <FileUp className={cn("h-5 w-5 shrink-0", missing ? "text-red-500" : "text-brand-600")} />}
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-medium text-slate-800">{u.label} {required ? <span className="text-red-600">*</span> : <span className="font-normal text-slate-500">(optional – or pay online after submitting)</span>}</span>
+                      <span className="block text-sm font-medium text-slate-800">{u.label} {required ? <span className="text-red-600">*</span> : <span className="font-normal text-slate-500">{sponsorPaysFee ? "(not needed – your sponsor pays)" : "(optional – or pay online after submitting)"}</span>}</span>
                       <span className={cn("block truncate text-xs", missing ? "font-medium text-red-600" : "text-slate-500")}>
                         {files[u.key]?.name ?? (missing ? "Required – tap to choose a file" : "Tap to choose a file")}
                       </span>

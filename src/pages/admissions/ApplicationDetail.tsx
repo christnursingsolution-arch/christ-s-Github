@@ -11,6 +11,7 @@ import { ApplicationStatusBadge } from "@/components/StatusBadges";
 import { PaymentsPanel, usePayments } from "@/components/PaymentsPanel";
 import { useGroups, useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
 import { useOnboardingDocuments } from "@/pages/settings/OnboardingTab";
+import { BursaryPanel } from "@/components/BursaryPanel";
 import { notifyApplicant, sendApplicantEmail, supabase } from "@/lib/supabase";
 import type { ActionRequest, Application, ApplicationStatus } from "@/lib/types";
 import { formatDate, formatRand, friendlyError, fullName, MODE_LABELS } from "@/lib/utils";
@@ -105,7 +106,7 @@ export default function ApplicationDetail() {
     queryFn: async () => {
       const { data, error } = await supabase.storage.from(BUCKET).list(id!);
       if (error) throw error;
-      return (data ?? []).filter((f) => f.name && !f.name.startsWith("."));
+      return (data ?? []).filter((f) => f.id && f.name && !f.name.startsWith(".")); // folders (e.g. bursary/) have no id
     },
   });
 
@@ -360,6 +361,7 @@ export default function ApplicationDetail() {
               {a.motivation && <div className="sm:col-span-3"><Detail label="Motivation" value={a.motivation} /></div>}
             </dl>
           </Card>
+          <BursaryPanel applicationId={a.id} />
           <Card>
             <CardHeader title="Personal & contact details" />
             <dl className="grid gap-5 p-5 sm:grid-cols-2 lg:grid-cols-3">

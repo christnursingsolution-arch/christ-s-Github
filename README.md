@@ -431,3 +431,10 @@ Run `supabase/migrations/20261208000053_learner_import.sql` once in the Supabase
    - A learner already in the system (same ID number or student number, or the same name when neither is given) is skipped, so importing twice is safe. Old student numbers are kept.
    - After the import they are like every other learner: active and pending learners get the monthly payment reminders and birthday wishes, and appear in reports.
 2. **Payments they already made** (Management, with the security code). One row per payment: student number or ID number, payment date, amount, and optionally type, method and reference. Payments go straight onto the accounts. A payment already on the account is skipped. **Import the payments on the same day as the learners**, before the 08:00 reminder run, so nobody is reminded about months they already paid.
+
+### Bursaries / sponsors (update 054)
+
+Run `supabase/migrations/20261208000054_bursaries.sql` once in the Supabase SQL Editor.
+
+- **Online application:** a new section *How will your studies be paid?* The applicant chooses "I have a bursary or sponsor", gives the sponsor's name, contact person, phone, email, reference number, what the bursary pays for and the amount, and uploads up to 6 bursary documents (PDF or photo). If the sponsor pays the registration fee, the proof of payment is not required.
+- **Staff:** a *Bursary / sponsor* box on the application and on the learner's file shows the details and documents. Administrators can mark it *Confirmed with sponsor* or *Declined*, edit it, add more documents, or add a bursary for a learner who did not apply online.
