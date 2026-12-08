@@ -807,10 +807,19 @@ async function startPayfast(req: Request, input: Record<string, unknown>) {
   if (!settings?.payfast_enabled) return out({ error: "Online payments are switched off." }, 400);
 
   const fn = typeof input.fn === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(input.fn) ? input.fn : "application-email";
-  const site = (() => {
-    const raw = (Deno.env.get("SITE_URL") || (typeof input.origin === "string" ? input.origin : "") || LIVE_SITE).trim();
-    try { return new URL(raw.includes("://") ? raw : `https://${raw}`).origin; } catch { return ""; }
-  })();
+  const originOf = (raw: string | null | undefined) => {
+    const v = (raw ?? "").trim();
+    if (!v) return "";
+    try { return new URL(v.includes("://") ? v : `https://${v}`).origin; } catch { return ""; }
+  };
+  // Come back to the page the person paid from (one of our own addresses only),
+  // otherwise SITE_URL, otherwise the live address.
+  const fromPage = originOf(typeof input.origin === "string" ? input.origin : "");
+  const fromHost = fromPage ? new URL(fromPage).hostname.toLowerCase() : "";
+  const ownBases = [OWN_DOMAIN, (Deno.env.get("PORTAL_DOMAIN") ?? "").trim().toLowerCase(), LIVE_SITE, new URL(originOf(Deno.env.get("SITE_URL")) || `https://${LIVE_SITE}`).hostname]
+    .filter(Boolean);
+  const ours = fromHost && fromPage.startsWith("https://") && ownBases.some((b) => fromHost === b || fromHost.endsWith(`.${b}`));
+  const site = (ours ? fromPage : "") || originOf(Deno.env.get("SITE_URL")) || `https://${LIVE_SITE}`;
   if (!site) return out({ error: "SITE_URL is not set." }, 400);
   const institution: string = settings.institution_name || "Christ Nursing Solution Academy";
 
