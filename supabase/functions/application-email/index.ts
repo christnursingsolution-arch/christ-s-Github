@@ -20,7 +20,8 @@
 //   BREVO_API_KEY     API key from brevo.com (SMTP & API -> API keys)
 //   EMAIL_FROM        a sender address verified in Brevo, e.g. admissions@example.com
 //   EMAIL_FROM_NAME   optional, defaults to the institution name
-//   SITE_URL          optional, your CNS-IMS address, e.g. https://cns-ims.vercel.app (used for the logo)
+//   SITE_URL          optional, your CNS-IMS address, e.g. https://christ-s-github.vercel.app (built in already)
+//   EXTRA_SITES       optional, more addresses of your own, comma separated (e.g. a new domain)
 //   REMINDER_SECRET   optional, any long random text; the daily reminder job sends it
 //   SMS_SENDER        optional, turns on SMS via Brevo (needs SMS credits), e.g. CNSAcademy (max 11 letters)
 //
@@ -698,7 +699,7 @@ async function startPayfast(req: Request, input: Record<string, unknown>) {
 
   const fn = typeof input.fn === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(input.fn) ? input.fn : "application-email";
   const site = (() => {
-    const raw = (Deno.env.get("SITE_URL") || (typeof input.origin === "string" ? input.origin : "")).trim();
+    const raw = (Deno.env.get("SITE_URL") || (typeof input.origin === "string" ? input.origin : "") || LIVE_SITE).trim();
     try { return new URL(raw.includes("://") ? raw : `https://${raw}`).origin; } catch { return ""; }
   })();
   if (!site) return out({ error: "SITE_URL is not set." }, 400);
@@ -763,6 +764,9 @@ async function startPayfast(req: Request, input: Record<string, unknown>) {
   return out({ url: cfg.processUrl, fields, sandbox: !cfg.live });
 }
 
+/** The live CNS-IMS address. Used when SITE_URL is not set. */
+const LIVE_SITE = "christ-s-github.vercel.app";
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const json = (body: unknown, status = 200) =>
@@ -806,13 +810,18 @@ Deno.serve(async (req) => {
 
     // Only the main address is used, even if SITE_URL was saved with a page on the end
     // (e.g. https://example.vercel.app/admissions -> https://example.vercel.app).
-    const siteUrl = (() => {
-      const raw = (Deno.env.get("SITE_URL") || "").trim();
-      if (!raw) return "";
-      // Only the web address itself (e.g. cns-ims.vercel.app), whatever was typed around it.
-      const host = raw.replace(/^[a-z]*(:\/*|\/\/+)/i, "").match(/^([a-z0-9-]+\.)+[a-z]{2,}(:\d+)?/i)?.[0];
-      return host ? `https://${host.toLowerCase()}` : "";
-    })();
+    // The address used in every email button. It never depends on one setting being right:
+    //  1. the CNS-IMS page the person pressed the button on (only if it is one of our own addresses),
+    //  2. otherwise SITE_URL,
+    //  3. otherwise the live address below.
+    // Any other address is ignored, so nobody can make the emails point to a strange website.
+    const hostOf = (raw: string | null | undefined) =>
+      (raw ?? "").trim().replace(/^[a-z]*(:\/*|\/\/+)/i, "").match(/^([a-z0-9-]+\.)+[a-z]{2,}/i)?.[0]?.toLowerCase() ?? "";
+    // cns-ims.vercel.app was an early guess that never existed, so it is skipped if it is still saved.
+    const configured = ((h) => (h === "cns-ims.vercel.app" ? "" : h))(hostOf(Deno.env.get("SITE_URL")));
+    const ourSites = new Set([LIVE_SITE, configured, ...(Deno.env.get("EXTRA_SITES") ?? "").split(",").map(hostOf)].filter(Boolean));
+    const fromPage = hostOf(req.headers.get("origin"));
+    const siteUrl = `https://${ourSites.has(fromPage) ? fromPage : configured || LIVE_SITE}`;
     const logoUrl = siteUrl ? `${siteUrl}/logo.png` : null;
 
     // ------------------------------------------------------------------

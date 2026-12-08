@@ -491,3 +491,6 @@ When an applicant uploads documents on their application page (missing documents
 
 ### Dates show the time too
 Anything that records *when something happened* (messages, notifications, uploads, payments captured, approvals, emails sent, history) now shows the date **and** time, e.g. `08 Dec 2026, 14:05`. Plain calendar dates (birthdays, start dates, due dates) stay date only, because they have no time. Frontend only – no SQL needed.
+
+### Email links always open
+Password, portal and application links in emails no longer depend on SITE_URL being right. They use the CNS-IMS page the staff member pressed the button on, otherwise SITE_URL, otherwise the live address `christ-s-github.vercel.app`. Other addresses are ignored for safety. If you add your own domain later, set SITE_URL to it (or list extra ones in EXTRA_SITES, comma separated). Redeploy **Application-email** to switch this on. Links sent before the redeploy still carry the old address – send new ones.
