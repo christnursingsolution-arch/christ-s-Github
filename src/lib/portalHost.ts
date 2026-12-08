@@ -2,13 +2,17 @@ import type { AppRole } from "@/lib/types";
 
 /**
  * CNS-IMS can be opened on three addresses of your own domain:
- *   students.<domain>    learners
+ *   student.<domain>     learners (students.<domain> also works)
  *   admin.<domain>       administrators, facilitators and staff
  *   management.<domain>  Management
  * It is one system: the address only decides who may sign in there and what the sign-in page says.
  * Any other address (e.g. christ-s-github.vercel.app) works for everyone, as before.
  */
 export type Portal = "students" | "admin" | "management";
+
+/** The first part of each portal's address. */
+export const PORTAL_HOST: Record<Portal, string> = { students: "student", admin: "admin", management: "management" };
+const FROM_HOST: Record<string, Portal> = { student: "students", students: "students", admin: "admin", management: "management" };
 
 export const PORTALS: Record<Portal, { title: string; who: string; roles: AppRole[] }> = {
   students: { title: "Student Portal", who: "learners", roles: ["student"] },
@@ -22,7 +26,7 @@ const parts = () => window.location.hostname.toLowerCase().split(".");
 export function currentPortal(): Portal | null {
   const p = parts();
   if (p.length < 3) return null;
-  return p[0] in PORTALS ? (p[0] as Portal) : null;
+  return Object.hasOwn(FROM_HOST, p[0]) ? FROM_HOST[p[0]] : null;
 }
 
 /** Which portal a person belongs to. */
@@ -42,5 +46,5 @@ export function allowedHere(roles: AppRole[]): boolean {
 export function portalLoginUrl(p: Portal): string {
   const rest = parts().slice(1).join(".");
   const port = window.location.port ? `:${window.location.port}` : "";
-  return `${window.location.protocol}//${p}.${rest}${port}/login`;
+  return `${window.location.protocol}//${PORTAL_HOST[p]}.${rest}${port}/login`;
 }

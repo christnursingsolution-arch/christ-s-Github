@@ -500,10 +500,10 @@ Applicants can submit without proof of payment of the registration fee. The uplo
 
 ### Separate portal addresses (students / admin / management)
 CNS-IMS can run on three addresses of your own domain, all pointing at the same Vercel project:
-- `students.christnursingsolution.co.za` – learners only
+- `student.christnursingsolution.co.za` – learners only
 - `admin.christnursingsolution.co.za` – administrators, facilitators and staff
 - `management.christnursingsolution.co.za` – Management only
 
 Each shows its own sign-in page. Someone who signs in on the wrong one is told which portal is theirs, with a button to go there. `christ-s-github.vercel.app` keeps working for everyone.
 
-Setup: add the three addresses in Vercel → Settings → Domains, and a CNAME record for each (`students`, `admin`, `management`) at Webisage with the value Vercel shows. Once all three are green, add the Supabase secret `PORTAL_DOMAIN` = `christnursingsolution.co.za` and redeploy **Application-email**, so every email link (login, password, portal, application tracking) opens the right portal.
+Setup: add the three addresses in Vercel → Settings → Domains, and a CNAME record for each (`student`, `admin`, `management`) at Webisage with the value Vercel shows. Once all three are green, add the Supabase secret `PORTAL_DOMAIN` = `christnursingsolution.co.za` and redeploy **Application-email**, so every email link (login, password, portal, application tracking) opens the right portal.
