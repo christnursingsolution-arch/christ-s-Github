@@ -472,3 +472,7 @@ Setup: run `supabase/migrations/20261208000056_student_portal.sql` in the SQL ed
 ### Portal login links – enrolled learners only
 
 Only learners with status **Active** (enrolled) can get a portal login link. On a learner file, the "Learner portal access" box has **Send login details** (Management: **Create login and email it** when there is no login yet). On **Student Management**, choose status *Active* (or the new *Portal* filter) and click **Email portal login link to all …**: learners with a login get a new link; Management (with the security code) also creates logins for those who have none. The email function refuses learners who are not Active (redeploy Application-email).
+
+### Sign-in page and new accounts (update 057)
+
+The sign-in page no longer shows "Want to study with us?" / "Already applied?" (applicants use the application link directly). "Create an account" as a learner only works with the email address of an **enrolled (Active)** learner file that has no login yet; anyone else is refused. Every new account – learner or staff – still waits for Management's approval (Settings → Users & roles). Run `supabase/migrations/20261208000057_learner_signup_guard.sql`.

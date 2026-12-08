@@ -155,7 +155,7 @@ export default function StudentsList() {
           </div>
         )}
 
-        {isAdmin && (portal || status === "active") && (
+        {isAdmin && (enrolledShown.length > 0 || portal || status === "active") && (
           <div className="flex flex-wrap items-center gap-3 border-b border-brand-100 bg-brand-50/60 px-4 py-3 text-sm text-brand-900">
             <KeyRound className="h-4 w-4 text-brand-700" />
             <span className="flex-1">

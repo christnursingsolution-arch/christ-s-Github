@@ -5,7 +5,7 @@ import { Alert, Button, Field, Input, Select } from "@/components/ui";
 import { Logo, LogoMark } from "@/components/layout/Logo";
 import { useAuth } from "@/hooks/useAuth";
 import { requestPasswordReset, supabase } from "@/lib/supabase";
-import { APPLICATION_FORM_PATH, friendlyError } from "@/lib/utils";
+import { friendlyError } from "@/lib/utils";
 import { useWebsiteSettings } from "@/pages/website/websiteShared";
 import { NEXT_KEY } from "@/pages/CardCheck";
 
@@ -43,7 +43,14 @@ export default function Login() {
           password,
           options: { data: { full_name: fullName.trim(), phone: phone.trim(), requested_as: joiningAs }, emailRedirectTo: window.location.origin },
         });
-        if (error) throw error;
+        if (error) {
+          if (/CNS_NOT_ENROLLED|database error saving new user/i.test(error.message)) {
+            throw new Error(joiningAs === "learner"
+              ? "Only enrolled learners can create a learner account. Use the email address the academy has on your learner file, or ask the office to send you your login link."
+              : "The account could not be created. Please contact the office.");
+          }
+          throw error;
+        }
         if (!data.session) setMessage("Account created. Check your email to confirm it. Management will then approve your registration and you will get an email with your login details.");
       } else {
         await requestPasswordReset(email.trim());
@@ -95,7 +102,7 @@ export default function Login() {
             </h2>
             <p className="mt-1 text-sm text-slate-500">
               {mode === "signin" && "Welcome back. Sign in to continue."}
-              {mode === "signup" && "For staff and learners of the academy. Management approves every new registration before you can use the system."}
+              {mode === "signup" && "For staff and enrolled learners of the academy only. Learners must use the email address on their learner file. Management approves every new account before it can be used."}
               {mode === "reset" && "Enter your email and we'll send you a reset link."}
             </p>
             <form onSubmit={submit} className="mt-6 space-y-4">
@@ -148,12 +155,6 @@ export default function Login() {
               )}
             </div>
           </div>
-          <Link to={APPLICATION_FORM_PATH} className="mt-4 block rounded-xl border border-gold-300 bg-gold-100 px-4 py-3 text-center text-sm font-medium text-brand-900 hover:bg-gold-200">
-            Want to study with us? <span className="underline">Apply online</span>
-          </Link>
-          <Link to="/applicationstatus" className="mt-2 block text-center text-sm text-brand-700 hover:underline">
-            Already applied? Check your application status
-          </Link>
           {websitePublished && (
             <Link to="/home" className="mt-2 block text-center text-sm text-slate-500 hover:underline">← Back to our website</Link>
           )}
