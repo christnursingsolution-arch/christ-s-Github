@@ -1224,7 +1224,12 @@ Deno.serve(async (req) => {
         const html = layout(institution, logoUrl, body, `${esc(institution)} · CNS-IMS login`);
         const r = await sendEmail(apiKey!, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
           { email: opts.to, name: opts.name }, settings?.contact_email ?? null, subject, html);
-        await db.from("email_log").insert({ application_id: null, student_id: null, email_type: `login-${opts.kind}`, to_email: opts.to, subject, success: r.ok, error: r.error });
+        // Keep it on the learner's file (history of login links), with who sent it.
+        const likeSafe = opts.to.trim().replace(/[\\%_]/g, (c) => "\\" + c);
+        const { data: lf } = await db.from("students").select("id").ilike("email", likeSafe).limit(1);
+        const row = { application_id: null, student_id: lf?.[0]?.id ?? null, email_type: `login-${opts.kind}`, to_email: opts.to, subject, success: r.ok, error: r.error };
+        const { error: logErr } = await db.from("email_log").insert({ ...row, sent_by: who?.user?.id ?? null });
+        if (logErr) await db.from("email_log").insert(row); // before database update 058
         return r;
       }
 

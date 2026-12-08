@@ -2,7 +2,7 @@ import { fileNameOf, logActivity } from "@/lib/activity";
 import { useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Bell, BellOff, Camera, Download, FileText, IdCard, Mail, MessageCircle, Pencil, Trash2, Upload, UserPlus, UserRound } from "lucide-react";
+import { ArrowLeft, Bell, BellOff, Camera, Download, FileText, IdCard, KeyRound, Mail, MessageCircle, Pencil, Trash2, Upload, UserPlus, UserRound } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, PageHeader, Select, Spinner } from "@/components/ui";
 import { DocumentStatusBadge, StudentStatusBadge } from "@/components/StatusBadges";
 import { PaymentsPanel } from "@/components/PaymentsPanel";
@@ -163,6 +163,63 @@ export function DocumentChecklist({ studentId, documents, editable, ownerName }:
   );
 }
 
+const LOGIN_EMAIL_LABELS: Record<string, string> = {
+  "login-details": "Login link sent",
+  "login-invite": "Login created and emailed",
+  "login-forgot": "Learner asked: forgot password",
+  "login-approved": "Access approved email",
+};
+
+/** Every login email sent to this learner: when, what, by whom, and whether it went out. */
+function LoginLinkHistory({ studentId }: { studentId: string }) {
+  const history = useQuery({
+    queryKey: ["login-link-history", studentId],
+    queryFn: async () => {
+      let res = await supabase.from("email_log").select("id, email_type, to_email, success, error, created_at, sent_by")
+        .eq("student_id", studentId).like("email_type", "login-%").order("created_at", { ascending: false }).limit(50);
+      if (res.error && /sent_by/.test(res.error.message)) { // before database update 058
+        res = await supabase.from("email_log").select("id, email_type, to_email, success, error, created_at")
+          .eq("student_id", studentId).like("email_type", "login-%").order("created_at", { ascending: false }).limit(50) as typeof res;
+      }
+      if (res.error) throw res.error;
+      const rows = (res.data ?? []) as { id: string; email_type: string; to_email: string; success: boolean; error: string | null; created_at: string; sent_by?: string | null }[];
+      const ids = [...new Set(rows.map((r) => r.sent_by).filter(Boolean))] as string[];
+      const { data: people } = ids.length ? await supabase.from("profiles").select("id, full_name, email").in("id", ids) : { data: [] };
+      const names = new Map(((people ?? []) as Profile[]).map((p) => [p.id, p.full_name || p.email || "Staff"]));
+      return rows.map((r) => ({ ...r, by: r.sent_by ? names.get(r.sent_by) ?? "Staff" : null }));
+    },
+  });
+  const rows = history.data ?? [];
+  const sent = rows.filter((r) => r.success).length;
+  return (
+    <div className="border-t border-slate-100 pt-3">
+      <div className="mb-1 flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <span>Login link history</span>
+        <span className="normal-case tracking-normal">{history.isLoading ? "…" : `Sent ${sent} time${sent === 1 ? "" : "s"}`}</span>
+      </div>
+      {history.error ? <p className="text-xs text-red-600">{friendlyError(history.error)}</p> : !rows.length && !history.isLoading ? (
+        <p className="text-xs text-slate-500">No login link sent yet.</p>
+      ) : (
+        <ul className="max-h-56 space-y-1.5 overflow-y-auto text-xs">
+          {rows.map((r) => (
+            <li key={r.id} className="rounded-lg bg-slate-50 px-2.5 py-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium text-slate-800">{LOGIN_EMAIL_LABELS[r.email_type] ?? r.email_type}</span>
+                <span className={r.success ? "text-brand-700" : "font-semibold text-red-600"}>{r.success ? "Sent" : "Failed"}</span>
+              </div>
+              <div className="text-slate-500">
+                {new Date(r.created_at).toLocaleString("en-ZA", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+                {r.by ? ` · by ${r.by}` : r.email_type === "login-forgot" ? " · by the learner" : ""} · {r.to_email}
+              </div>
+              {!r.success && r.error && <div className="text-red-600">{r.error.slice(0, 160)}</div>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function PortalAccess({ student }: { student: Student }) {
   const queryClient = useQueryClient();
   const { hasRole } = useAuth();
@@ -195,10 +252,12 @@ function PortalAccess({ student }: { student: Student }) {
     setNotice("");
     const r = await sendLoginEmail({ run: "login-details", student_id: student.id });
     setBusy(false);
+    queryClient.invalidateQueries({ queryKey: ["login-link-history", student.id] });
     if (r.ok) setNotice(`Login details and a link to set a new password: ${r.message}`); else setError(r.message);
   }
   return (
-    <Card>
+    <Card className="scroll-mt-24" >
+      <div id="portal-access" />
       <CardHeader title="Learner portal access" description="The learner's own login to view their record, marks, timetable and fees." />
       <div className="space-y-3 p-5">
         <Select value={student.user_id ?? ""} disabled={save.isPending} onChange={(e) => { setError(""); setNotice(""); save.mutate(e.target.value || null); }}>
@@ -210,8 +269,8 @@ function PortalAccess({ student }: { student: Student }) {
             The portal login link is only sent to <strong>enrolled</strong> learners. Set this learner's status to <strong>Active</strong> (Edit) to send it.
           </p>
         ) : student.user_id ? (
-          <Button variant="outline" loading={busy} onClick={sendDetails} className="w-full" title="Also for a forgotten password">
-            <Mail className="h-4 w-4" /> Send login details
+          <Button variant="gold" loading={busy} onClick={() => { if (confirm(`Email ${fullName(student)} their portal login link?`)) void sendDetails(); }} className="w-full" title="Also for a forgotten password">
+            <Mail className="h-4 w-4" /> Send login link
           </Button>
         ) : isManagement ? (
           <>
@@ -223,11 +282,12 @@ function PortalAccess({ student }: { student: Student }) {
         ) : null}
         <p className="text-xs text-slate-500">
           {student.user_id
-            ? "“Send login details” emails the learner their login and a link to choose a new password (also when they forgot it)."
+            ? "“Send login link” emails the learner their login and a link to choose a new password (also when they forgot it). Every email is listed below."
             : "Management can create the learner's login here: they get an email with a button to choose their password. If the learner registered themselves, Management approves them under Settings → Users & roles."}
         </p>
         {error && <Alert>{error}</Alert>}
         {notice && <Alert tone="green">{notice}</Alert>}
+        <LoginLinkHistory studentId={student.id} />
       </div>
       <ApprovalDialog
         open={creating}
@@ -241,6 +301,7 @@ function PortalAccess({ student }: { student: Student }) {
           if (r.status) return approvalProblem(r.status) ?? "That security code is not correct.";
           if (!r.ok) return r.message;
           setNotice(r.message);
+          queryClient.invalidateQueries({ queryKey: ["login-link-history", student.id] });
           queryClient.invalidateQueries({ queryKey: ["student", student.id] });
           queryClient.invalidateQueries({ queryKey: ["student-logins"] });
           return null;
@@ -317,6 +378,7 @@ export default function StudentProfile() {
           <>
             <Link to="/students"><Button variant="outline"><ArrowLeft className="h-4 w-4" /> All learners</Button></Link>
             {s.user_id && s.user_id !== session?.user.id && <Link to={`/messages?with=${s.user_id}`}><Button variant="outline" title="Send this learner a message in their portal"><MessageCircle className="h-4 w-4" /> Message</Button></Link>}
+            {isAdmin && <a href="#portal-access"><Button variant="outline" title="Send the portal login link and see when it was sent"><KeyRound className="h-4 w-4" /> Portal login</Button></a>}
             {isAdmin && <Link to={`/students/${s.id}/card`}><Button variant="outline"><IdCard className="h-4 w-4" /> Student card</Button></Link>}
             {isAdmin && (s.letter_token
               ? <a href={`/letter/${s.letter_token}`} target="_blank" rel="noopener"><Button variant="outline"><FileText className="h-4 w-4" /> Enrolment letter</Button></a>

@@ -476,3 +476,7 @@ Only learners with status **Active** (enrolled) can get a portal login link. On 
 ### Sign-in page and new accounts (update 057)
 
 The sign-in page no longer shows "Want to study with us?" / "Already applied?" (applicants use the application link directly). "Create an account" as a learner only works with the email address of an **enrolled (Active)** learner file that has no login yet; anyone else is refused. Every new account – learner or staff – still waits for Management's approval (Settings → Users & roles). Run `supabase/migrations/20261208000057_learner_signup_guard.sql`.
+
+### Login link per learner, with history (update 058)
+
+On a learner file, click **Portal login** at the top (or scroll to "Learner portal access") and click **Send login link**. Below it, **Login link history** shows how many times it was sent, each date and time, who sent it (or "by the learner" for Forgot password), the email address and whether it was sent or failed. Run `20261208000058_login_link_history.sql` and redeploy Application-email.
