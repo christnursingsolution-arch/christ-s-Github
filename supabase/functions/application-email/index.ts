@@ -327,6 +327,86 @@ async function sendBirthdayWishes(db: Db, apiKey: string, fromEmail: string, log
   return out;
 }
 
+// ---------------------------------------------------------------------
+// Monthly report for Management (last month's numbers)
+// ---------------------------------------------------------------------
+async function sendMonthlyReport(db: Db, apiKey: string, fromEmail: string, siteUrl: string, logoUrl: string | null, today: string) {
+  const [y, m] = today.split("-").map(Number);
+  const start = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 10);   // 1st of last month
+  const end = new Date(Date.UTC(y, m - 1, 1)).toISOString().slice(0, 10);     // 1st of this month
+  const monthName = new Date(start + "T00:00:00Z").toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+  const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
+  const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
+  const count = async (q: any) => { const { count: c } = await q; return c ?? 0; };
+  const rows = async (q: any) => { const { data } = await q; return (data ?? []) as any[]; };
+
+  // Learners and admissions
+  const newLearners = await count(db.from("students").select("id", { count: "exact", head: true }).gte("registration_date", start).lt("registration_date", end));
+  const current = await count(db.from("students").select("id", { count: "exact", head: true }).in("status", ["active", "pending"]));
+  const apps = await rows(db.from("applications").select("status").gte("created_at", start).lt("created_at", end));
+  const enrolled = apps.filter((a) => a.status === "enrolled").length;
+  // Attendance (excused not counted)
+  const att = (await rows(db.from("attendance").select("status, class_sessions!inner(session_date)")
+    .gte("class_sessions.session_date", start).lt("class_sessions.session_date", end).limit(20000))).filter((a) => a.status !== "excused");
+  const attRate = att.length ? Math.round((att.filter((a) => a.status === "present" || a.status === "late").length / att.length) * 100) : null;
+  // Results
+  const res = (await rows(db.from("assessment_results").select("outcome, assessments!inner(assessment_date, published)")
+    .gte("assessments.assessment_date", start).lt("assessments.assessment_date", end).limit(20000))).filter((r) => r.outcome && r.assessments?.published);
+  const passRate = res.length ? Math.round((res.filter((r) => r.outcome === "competent").length / res.length) * 100) : null;
+  // Money
+  const pays = await rows(db.from("payments").select("amount, category").gte("payment_date", start).lt("payment_date", end).limit(20000));
+  const received = pays.reduce((t, p) => t + Number(p.amount), 0);
+  let arrearsCount = 0;
+  let arrearsTotal = 0;
+  const plans = await rows(db.from("student_fee_plans").select("student_id, students(status)"));
+  for (const plan of plans) {
+    if (!["pending", "active"].includes(plan.students?.status)) continue;
+    const { data: sched } = await db.rpc("student_fee_schedule", { _student_id: plan.student_id });
+    const overdue = ((sched ?? []) as any[]).filter((r) => r.status === "overdue").reduce((t, r) => t + Number(r.balance), 0);
+    if (overdue > 0) { arrearsCount++; arrearsTotal += overdue; }
+  }
+  // Practical training (if switched on)
+  const logs = await rows(db.from("logbook_entries").select("hours, status, entry_date").gte("entry_date", start).lt("entry_date", end));
+  const hours = logs.filter((l) => l.status === "approved").reduce((t, l) => t + Number(l.hours), 0);
+  const waiting = await count(db.from("logbook_entries").select("id", { count: "exact", head: true }).eq("status", "pending"));
+  // Uniform sales (if switched on)
+  const uni = (await rows(db.from("uniform_orders").select("quantity, total, status").gte("created_at", start).lt("created_at", end))).filter((u) => u.status !== "cancelled");
+  // Low stock (if inventory is switched on)
+  const items = await rows(db.from("inventory_items").select("id, name, unit, reorder_level").eq("active", true).gt("reorder_level", 0));
+  const stock = await rows(db.from("inventory_stock").select("item_id, quantity"));
+  const low = items.map((it) => ({ ...it, on: stock.filter((s) => s.item_id === it.id).reduce((t, s) => t + Number(s.quantity), 0) }))
+    .filter((it) => it.on <= it.reorder_level);
+
+  const n = (v: number) => v.toLocaleString("en-ZA");
+  const table = detailsTable([
+    ["Learners", [["New learners registered", n(newLearners)], ["Current learners (active and pending)", n(current)]]],
+    ["Admissions", [["Applications received", n(apps.length)], ["Of these, enrolled", apps.length ? `${n(enrolled)} (${Math.round((enrolled / apps.length) * 100)}%)` : "0"]]],
+    ["Classes", [["Attendance (present or late)", attRate === null ? "No classes marked" : `${attRate}% of ${n(att.length)} marks`],
+      ["Pass rate (competent)", passRate === null ? "No published results" : `${passRate}% of ${n(res.length)} results`]]],
+    ["Practical training", [["Approved logbook hours", `${Math.round(hours * 10) / 10} hours`], ["Logbook entries waiting for approval", n(waiting)]]],
+    ["Money", [["Money received", rand(received)], ["Uniform sales", `${rand(uni.reduce((t, u) => t + Number(u.total), 0))} (${n(uni.reduce((t, u) => t + Number(u.quantity), 0))} items)`],
+      ["Learners in arrears (right now)", arrearsCount ? `${n(arrearsCount)} – ${rand(arrearsTotal)} overdue` : "None"]]],
+    ["Stock running low", low.length ? low.slice(0, 15).map((it) => ["", `${it.name}: ${it.on} ${it.unit} left (re-order at ${it.reorder_level})`] as [string, unknown]) : [["", "Nothing is below its re-order level."]]],
+  ]);
+  const subject = `${institution} – monthly report for ${monthName}`;
+  const html = layout(institution, logoUrl, `<p>Good morning,</p>
+    <p>Here is the summary for <strong>${esc(monthName)}</strong>.</p>${table}
+    ${siteUrl ? `<p>Open the full reports, with charts and Excel downloads:</p>${button(`${siteUrl}/reports`, "Open Reports & Analytics")}` : ""}`,
+    `${esc(institution)} · sent automatically on the 1st of every month to Management`);
+
+  const { data: mgmt } = await db.from("user_roles").select("user_id").eq("role", "super_admin");
+  const ids = (mgmt ?? []).map((r: { user_id: string }) => r.user_id);
+  const { data: people } = ids.length ? await db.from("profiles").select("full_name, email").in("id", ids) : { data: [] };
+  const out = { month: monthName, sent: 0, failed: 0, details: [] as string[] };
+  for (const p of (people ?? []) as { full_name: string | null; email: string | null }[]) {
+    if (!p.email) continue;
+    const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
+      { email: p.email, name: p.full_name || "Management" }, settings?.contact_email ?? null, subject, html);
+    if (r.ok) out.sent++; else { out.failed++; out.details.push(r.error ?? "failed"); }
+  }
+  return out;
+}
+
 async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, siteUrl: string, logoUrl: string | null, today: string) {
   const out = { checked: 0, sent: 0, failed: 0, details: [] as string[] };
   const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
@@ -1208,6 +1288,17 @@ Deno.serve(async (req) => {
       if (!r.ok) return json({ error: "Email could not be sent", detail: r.error }, 502);
       await db.from("payslips").update({ emailed_at: new Date().toISOString(), emailed_to: to }).eq("id", p.id);
       return json({ sent: to });
+    }
+
+    // ------------------------------------------------------------------
+    // Monthly report for Management (1st of each month, or "Send now")
+    // ------------------------------------------------------------------
+    if (run === "monthly-report") {
+      const secret = Deno.env.get("REMINDER_SECRET");
+      const okCron = Boolean(secret) && req.headers.get("x-cron-secret") === secret;
+      if (!okCron && !(await callerIsManagement())) return json({ error: "Not allowed" }, 403);
+      const today = new Date(Date.now() + 2 * 3600 * 1000).toISOString().slice(0, 10);
+      return json(await sendMonthlyReport(db, apiKey, fromEmail, siteUrl, logoUrl, today));
     }
 
     // ------------------------------------------------------------------

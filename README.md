@@ -411,3 +411,11 @@ No database update needed. Open **Reports & Analytics** in the menu (administrat
 - **Assessment results**: pass rate per module, and learners with "not yet competent" results.
 - **Money (Management only)**: money received per month and by type, tuition outstanding, and learners in arrears.
 - Every chart has **Table** (see the numbers) and **Excel** (download) buttons. **Print / save as PDF** prints the whole report.
+
+### More reports and the monthly email to Management
+
+- **Reports & Analytics** now also shows **Practical training** (approved logbook hours per month, each learner's progress towards their required hours, and logbook entries still waiting for approval) and **Uniform sales** (sales per month, per item, items per size, and orders by status).
+- Use the **Report** list at the top to open **one report on its own**, for example *Attendance* or *Money*. "Print / save as PDF" then prints only that report. The link (for example `/reports?show=attendance`) can be bookmarked.
+- **Monthly email:** on the 1st of each month, everyone with Management access gets last month's summary by email: learners, applications, attendance, pass rate, practical hours, money received, uniform sales, arrears and low stock. Management can also click **Email last month's report** on the Reports page.
+  1. Redeploy the **Application-email** Edge Function (paste the new `supabase/functions/application-email/index.ts`).
+  2. Open `supabase/cron/monthly_report.sql`, replace `YOUR-REMINDER-SECRET` with the same text as your `REMINDER_SECRET` secret, and run it once in the Supabase SQL Editor. Do not save the secret in GitHub.

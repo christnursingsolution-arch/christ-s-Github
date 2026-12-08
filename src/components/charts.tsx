@@ -45,10 +45,11 @@ export function ColumnChart({ data, format = compact, height = 220, ariaLabel }:
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const padL = 44, padR = 8, padT = 22, padB = 28, H = height;
-  const plotW = W - padL - padR, plotH = H - padT - padB;
   const max = niceMax(Math.max(0, ...data.map((d) => d.value)));
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => t * max);
+  // Room on the left for the longest axis number (about 7px per character at 11px).
+  const padL = Math.max(36, 14 + 7 * Math.max(...ticks.map((t) => format(t).length))), padR = 8, padT = 22, padB = 28, H = height;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
   const band = plotW / Math.max(1, data.length);
   const bw = Math.min(24, band * 0.6);
   const y = (v: number) => padT + plotH - (v / max) * plotH;
