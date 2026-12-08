@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, ExternalLink, Inbox, Search, Share2 } from "lucide-react";
 import { Alert, Badge, Button, Card, EmptyState, Input, PageHeader, Spinner } from "@/components/ui";
 import { ApplicationStatusBadge } from "@/components/StatusBadges";
+import { BulkDeleteBar, SelectAllBox, useSelection } from "@/components/BulkDelete";
+import { useAuth } from "@/hooks/useAuth";
 import { lookup, useQualifications } from "@/hooks/useReferenceData";
 import { useStaffNames } from "@/hooks/useStaffNames";
 import { supabase } from "@/lib/supabase";
@@ -46,6 +48,9 @@ function ShareLink() {
 export default function AdmissionsList() {
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("open");
   const [search, setSearch] = useState("");
+  const isManagement = useAuth().hasRole("super_admin");
+  const queryClient = useQueryClient();
+  const sel = useSelection();
   const quals = useQualifications();
   const qualMap = lookup(quals.data);
   const apps = useQuery({
@@ -121,6 +126,11 @@ export default function AdmissionsList() {
             <Input className="pl-9" placeholder="Search name, reference, ID…" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
         </div>
+        {isManagement && (
+          <BulkDeleteBar kind="application" picked={sel.picked} onClear={sel.clear}
+            names={new Map((apps.data ?? []).map((a) => [a.id, `${fullName(a)} (${a.reference_number})`]))}
+            onDone={() => { queryClient.invalidateQueries({ queryKey: ["applications"] }); queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] }); }} />
+        )}
         {apps.isLoading ? <Spinner /> : apps.error ? <div className="p-4"><Alert>{friendlyError(apps.error)}</Alert></div> : !rows.length ? (
           <EmptyState icon={<Inbox className="h-6 w-6" />} title={apps.data?.length ? "Nothing here" : "No applications yet"}
             description={apps.data?.length ? "No applications match this tab or search." : "Share the public application link above. New applications will appear here."} />
@@ -129,6 +139,7 @@ export default function AdmissionsList() {
             <table className="w-full text-left text-sm">
               <thead className="bg-brand-50 text-xs uppercase tracking-wide text-brand-800">
                 <tr>
+                  {isManagement && <th className="w-10 px-4 py-3"><SelectAllBox ids={rows.map((a) => a.id)} picked={sel.picked} setAll={sel.setAll} /></th>}
                   <th className="px-4 py-3">Reference</th><th className="px-4 py-3">Applicant</th>
                   <th className="hidden px-4 py-3 md:table-cell">Programme</th><th className="hidden px-4 py-3 sm:table-cell">Applied</th><th className="hidden px-4 py-3 md:table-cell">Fee</th>
                   <th className="px-4 py-3">Status</th>
@@ -136,7 +147,8 @@ export default function AdmissionsList() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {rows.map((a) => (
-                  <tr key={a.id} className="hover:bg-brand-50/50">
+                  <tr key={a.id} className={sel.picked.has(a.id) ? "bg-red-50/60" : "hover:bg-brand-50/50"}>
+                    {isManagement && <td className="px-4 py-3"><input type="checkbox" aria-label={`Select ${fullName(a)}`} className="h-4 w-4 accent-brand-700" checked={sel.picked.has(a.id)} onChange={() => sel.toggle(a.id)} /></td>}
                     <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-brand-800"><Link to={`/admissions/${a.id}`} className="hover:underline">{a.reference_number}</Link></td>
                     <td className="px-4 py-3">
                       <Link to={`/admissions/${a.id}`} className="font-medium text-slate-800 hover:text-brand-700">{fullName(a)}</Link>

@@ -5,6 +5,7 @@ import { Bell, BellOff, FileSpreadsheet, IdCard, KeyRound, Plus, Search, Users }
 import { ApprovalDialog, approvalProblem } from "@/components/ApprovalDialog";
 import { Button, Card, EmptyState, Input, PageHeader, Select, Spinner, Alert } from "@/components/ui";
 import { StudentStatusBadge } from "@/components/StatusBadges";
+import { BulkDeleteBar, SelectAllBox, useSelection } from "@/components/BulkDelete";
 import { useAuth } from "@/hooks/useAuth";
 import { lookup, useGroups, useQualifications } from "@/hooks/useReferenceData";
 import { sendLoginEmail, supabase } from "@/lib/supabase";
@@ -25,6 +26,7 @@ export default function StudentsList() {
   const [askCode, setAskCode] = useState(false);
   const isManagement = hasRole("super_admin");
   const queryClient = useQueryClient();
+  const sel = useSelection();
 
   const students = useQuery({
     queryKey: ["students"],
@@ -179,6 +181,11 @@ export default function StudentsList() {
           onClose={() => setAskCode(false)}
           onSubmit={async ({ code }) => sendLinks(code)}
         />
+        {isManagement && (
+          <BulkDeleteBar kind="student" picked={sel.picked} onClear={sel.clear}
+            names={new Map((students.data ?? []).map((s) => [s.id, `${fullName(s)} (${s.student_number})`]))}
+            onDone={() => { queryClient.invalidateQueries({ queryKey: ["students"] }); queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] }); }} />
+        )}
         {students.isLoading ? (
           <Spinner label="Loading learners…" />
         ) : students.error ? (
@@ -195,6 +202,7 @@ export default function StudentsList() {
             <table className="w-full text-left text-sm">
               <thead className="bg-brand-50 text-xs uppercase tracking-wide text-brand-800">
                 <tr>
+                  {isManagement && <th className="w-10 px-4 py-3"><SelectAllBox ids={filtered.map((s) => s.id)} picked={sel.picked} setAll={sel.setAll} /></th>}
                   <th className="px-4 py-3 font-semibold">Student no.</th>
                   <th className="px-4 py-3 font-semibold">Learner</th>
                   <th className="hidden px-4 py-3 font-semibold md:table-cell">Qualification</th>
@@ -206,7 +214,8 @@ export default function StudentsList() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filtered.map((s) => (
-                  <tr key={s.id} className="hover:bg-brand-50/50">
+                  <tr key={s.id} className={sel.picked.has(s.id) ? "bg-red-50/60" : "hover:bg-brand-50/50"}>
+                    {isManagement && <td className="px-4 py-3"><input type="checkbox" aria-label={`Select ${fullName(s)}`} className="h-4 w-4 accent-brand-700" checked={sel.picked.has(s.id)} onChange={() => sel.toggle(s.id)} /></td>}
                     <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-brand-800">
                       <Link to={`/students/${s.id}`} className="hover:underline">{s.student_number}</Link>
                     </td>
