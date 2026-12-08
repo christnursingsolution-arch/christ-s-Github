@@ -484,3 +484,7 @@ On a learner file, click **Portal login** at the top (or scroll to "Learner port
 ### Documents up to 10 MB (update 059)
 
 Application documents (online form and the applicant's application page) and proofs of payment can now be up to 10 MB each (was 5 MB). Run `20261208000059_upload_10mb.sql`.
+
+### Notice when an applicant sends documents (update 060)
+
+When an applicant uploads documents on their application page (missing documents, or signed documents after approval), administrators and Management get a bell notification "Documents received: name (reference)" that opens the application. Files sent together give one notice with the number of files. It is also in History (Applications & admissions). Run `20261208000060_applicant_upload_notice.sql`.
