@@ -240,7 +240,7 @@ export interface StudentRequest {
   student_label: string;
   course_id: string | null;
   course_label: string | null;
-  action: "deregister" | "delete";
+  action: "deregister" | "delete" | "leave";
   reason: string;
   status: "pending" | "approved" | "rejected" | "cancelled";
   approved_with: "management" | "key" | null;

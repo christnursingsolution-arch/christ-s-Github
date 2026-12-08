@@ -41,7 +41,7 @@ export function useStudentRequests(studentId: string | undefined, enabled = true
 
 /** Send a deregister / delete request. Returns a problem message, or null when sent or done. */
 export async function sendStudentAction(
-  student: Student, action: "deregister" | "delete", reason: string, code: string, courseId: string | null,
+  student: Student, action: "deregister" | "delete" | "leave", reason: string, code: string, courseId: string | null,
   onResult: (status: "done" | "pending") => void,
 ): Promise<string | null> {
   const { data, error } = await supabase.rpc("request_student_action", {
@@ -121,7 +121,7 @@ export function CoursesPanel({ student }: { student: Student }) {
           ? row(qualName(student.qualification_id), extra ? "Course 1" : "Current course", student.group_id, student.learning_mode, null, true)
           : (
             <li className="px-5 py-3 text-sm text-slate-600">
-              {student.status === "withdrawn" ? "Deregistered" : "Completed"}: <span className="font-semibold">{qualName(student.qualification_id)}</span>
+              {student.status === "withdrawn" ? "No longer a student" : "Completed"}: <span className="font-semibold">{qualName(student.qualification_id)}</span>
               {student.deregistered_at && <> on {formatDate(student.deregistered_at)}</>}
               {student.deregistration_reason && <span className="text-slate-500"> — {student.deregistration_reason}</span>}
             </li>
@@ -141,7 +141,7 @@ export function CoursesPanel({ student }: { student: Student }) {
             {pending.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span>
-                  <span className="font-semibold">{r.action === "delete" ? "Delete learner file" : `Deregister from ${r.course_label ?? "course"}`}</span>
+                  <span className="font-semibold">{r.action === "delete" ? "Delete learner file" : r.action === "leave" ? "No longer a student" : `Deregister from ${r.course_label ?? "course"}`}</span>
                   <span className="text-slate-500"> · {r.reason} · {formatDate(r.requested_at)}</span>
                 </span>
                 {(r.requested_by === user?.id || isManagement) && (

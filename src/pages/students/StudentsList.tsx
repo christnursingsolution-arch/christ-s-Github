@@ -16,6 +16,8 @@ export default function StudentsList() {
   const { isAdmin, hasRole } = useAuth();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<StudentStatus | "">("");
+  // "Current learners" or the learners who are no longer students (file kept).
+  const [view, setView] = useState<"current" | "left">("current");
   const [qualificationId, setQualificationId] = useState("");
   const [messages, setMessages] = useState<"" | "paused" | "on">("");
   const [switching, setSwitching] = useState(false);
@@ -44,6 +46,7 @@ export default function StudentsList() {
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     return (students.data ?? []).filter((s) => {
+      if (view === "left" ? s.status !== "withdrawn" : s.status === "withdrawn") return false;
       if (status && s.status !== status) return false;
       if (qualificationId && s.qualification_id !== qualificationId) return false;
       if (messages === "paused" && !s.messages_paused) return false;
@@ -54,7 +57,8 @@ export default function StudentsList() {
       return [s.student_number, s.first_names, s.surname, s.id_number, s.email, s.phone]
         .some((v) => v?.toLowerCase().includes(term));
     });
-  }, [students.data, search, status, qualificationId, messages, portal]);
+  }, [students.data, search, status, qualificationId, messages, portal, view]);
+  const leftCount = (students.data ?? []).filter((s) => s.status === "withdrawn").length;
   // Update 055 run? (the column is there)
   const canPause = isAdmin && (students.data ?? []).some((s) => s.messages_paused !== undefined);
   const pausedShown = filtered.filter((s) => s.messages_paused);
@@ -119,6 +123,13 @@ export default function StudentsList() {
         </>)}
       />
 
+      <div className="mb-4 flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 sm:w-fit">
+        {([["current", "Current learners"], ["left", `No longer a student${leftCount ? ` (${leftCount})` : ""}`]] as const).map(([v, label]) => (
+          <button key={v} onClick={() => { setView(v); setStatus(""); }} className={`rounded-lg px-4 py-1.5 text-sm font-medium ${view === v ? "bg-brand-800 text-white" : "text-slate-600 hover:bg-brand-50"}`}>{label}</button>
+        ))}
+      </div>
+      {view === "left" && <div className="mb-4"><Alert tone="gold">Learners who left. Their files, payments, marks and history are kept, but they have no access to the student portal. If one comes back, open their file → Edit and set the status back to Active; their portal access returns by itself.</Alert></div>}
+
       <Card>
         <div className={`grid gap-3 border-b border-slate-100 p-4 ${canPause ? "md:grid-cols-[1fr_160px_220px_170px_170px]" : "md:grid-cols-[1fr_160px_220px_170px]"}`}>
           <div className="relative">
@@ -127,7 +138,7 @@ export default function StudentsList() {
           </div>
           <Select value={status} onChange={(e) => setStatus(e.target.value as StudentStatus | "")}>
             <option value="">All statuses</option>
-            {Object.entries(STATUS_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            {Object.entries(STATUS_LABELS).filter(([v]) => (view === "left") === (v === "withdrawn")).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </Select>
           <Select value={qualificationId} onChange={(e) => setQualificationId(e.target.value)}>
             <option value="">All qualifications</option>
@@ -229,7 +240,12 @@ export default function StudentsList() {
                     <td className="hidden px-4 py-3 text-slate-600 lg:table-cell">{groupMap.get(s.group_id ?? "")?.name ?? "—"}</td>
                     <td className="hidden px-4 py-3 text-slate-600 lg:table-cell">{MODE_LABELS[s.learning_mode]}</td>
                     <td className="hidden whitespace-nowrap px-4 py-3 text-slate-600 sm:table-cell">{formatDate(s.registration_date)}</td>
-                    <td className="px-4 py-3"><StudentStatusBadge status={s.status} /></td>
+                    <td className="px-4 py-3">
+                      <StudentStatusBadge status={s.status} />
+                      {s.status === "withdrawn" && (s.deregistered_at || s.deregistration_reason) && (
+                        <div className="mt-1 max-w-xs text-xs text-slate-500">{s.deregistered_at ? formatDate(s.deregistered_at) : ""}{s.deregistration_reason ? ` · ${s.deregistration_reason}` : ""}</div>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

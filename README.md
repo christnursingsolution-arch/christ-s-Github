@@ -555,3 +555,14 @@ and every step is in the history. The learner can change the photo or withdraw c
 The enrolment email tells the learner to do this.
 
 Run `supabase/migrations/20261208000067_photo_consent.sql`, then redeploy `application-email`.
+
+## No longer a student (update 068)
+
+Instead of deleting, a learner who left can be marked **No longer a student** (button on the learner
+file) with a reason. Their file, payments, marks, attendance and history stay; every course they were
+doing ends and they lose access to the student portal. Administrators can do it too: with the
+management security code at once, otherwise it waits for Management's approval. They are listed under
+**Students → No longer a student** with the date and reason. If they come back, set their status back
+to Active under Edit and portal access returns by itself.
+
+Run `supabase/migrations/20261208000068_no_longer_a_student.sql` (after 067).

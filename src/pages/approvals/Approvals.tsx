@@ -283,7 +283,7 @@ export default function Approvals() {
   const describe = d && (d.item.kind === "action"
     ? <>{d.approve ? "Approve" : "Reject"}: <strong>{d.item.row.label}</strong>{d.item.row.details && <><br /><span className="text-slate-500">{d.item.row.details}</span></>}</>
     : d.item.kind === "student"
-    ? <>{d.approve ? "Approve" : "Reject"}: <strong>{d.item.row.action === "delete" ? "delete the learner file of" : `deregister from ${d.item.row.course_label ?? "course"}`}</strong> {d.item.row.student_label}.<br /><span className="text-slate-500">Reason given: {d.item.row.reason}</span></>
+    ? <>{d.approve ? "Approve" : "Reject"}: <strong>{d.item.row.action === "delete" ? "delete the learner file of" : d.item.row.action === "leave" ? "mark as no longer a student:" : `deregister from ${d.item.row.course_label ?? "course"}`}</strong> {d.item.row.student_label}.<br /><span className="text-slate-500">Reason given: {d.item.row.reason}</span></>
     : <>{d.approve ? "Accept" : "Reject"} the payment of <strong>{formatRand(d.item.row.amount)}</strong> ({PAYMENT_CATEGORY_LABELS[d.item.row.category]}) from {d.item.row.payer_label}. {d.approve ? "It will be recorded on their account." : "It will not be recorded; the admin is told why."}</>);
 
   return (
@@ -390,7 +390,7 @@ export default function Approvals() {
                   <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
                     <div>
                       <div className="text-sm font-semibold text-slate-800">
-                        {r.action === "delete" ? "Delete learner file" : `Deregister from ${r.course_label ?? "course"}`} · {r.student_label} <Badge tone={STATUS_TONE[r.status]}>{r.status}</Badge>
+                        {r.action === "delete" ? "Delete learner file" : r.action === "leave" ? "No longer a student" : `Deregister from ${r.course_label ?? "course"}`} · {r.student_label} <Badge tone={STATUS_TONE[r.status]}>{r.status}</Badge>
                       </div>
                       <div className="text-xs text-slate-500">Reason: {r.reason}</div>
                       <div className="text-xs text-slate-500">Asked by {list.data!.name(r.requested_by)} on {formatDate(r.requested_at)}</div>
@@ -573,8 +573,8 @@ function DecisionHistory({ data }: { data: ApprovalsData }) {
       status: r.status as "approved", with: r.approved_with, requested_by: r.requested_by, requested_at: r.requested_at, decided_by: r.decided_by, decided_at: r.decided_at, note: r.decision_note, item: { kind: "payment", row: r },
     });
     for (const r of data.learners) out.push({
-      id: r.id, type: "learners", title: r.action === "delete" ? "Delete learner" : "Deregister",
-      label: `${r.action === "delete" ? "Delete learner file" : `Deregister from ${r.course_label ?? "course"}`} – ${r.student_label}`, detail: `Reason: ${r.reason}`,
+      id: r.id, type: "learners", title: r.action === "delete" ? "Delete learner" : r.action === "leave" ? "No longer a student" : "Deregister",
+      label: `${r.action === "delete" ? "Delete learner file" : r.action === "leave" ? "No longer a student" : `Deregister from ${r.course_label ?? "course"}`} – ${r.student_label}`, detail: `Reason: ${r.reason}`,
       status: r.status as "approved", with: r.approved_with, requested_by: r.requested_by, requested_at: r.requested_at, decided_by: r.decided_by, decided_at: r.decided_at, note: r.decision_note, item: { kind: "student", row: r },
     });
     const term = search.trim().toLowerCase();

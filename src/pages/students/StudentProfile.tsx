@@ -2,7 +2,7 @@ import { fileNameOf, logActivity } from "@/lib/activity";
 import { useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Bell, BellOff, Camera, Download, FileText, IdCard, KeyRound, Mail, MessageCircle, Pencil, Trash2, Upload, UserPlus, UserRound } from "lucide-react";
+import { ArrowLeft, Bell, BellOff, Camera, Download, FileText, IdCard, KeyRound, Mail, MessageCircle, Pencil, Trash2, Upload, UserMinus, UserPlus, UserRound } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, PageHeader, Select, Spinner } from "@/components/ui";
 import { DocumentStatusBadge, StudentStatusBadge } from "@/components/StatusBadges";
 import { PaymentsPanel } from "@/components/PaymentsPanel";
@@ -317,6 +317,9 @@ const UPCOMING = [
   { title: "Invoices, receipts & statements", phase: "Phase 5" },
 ];
 
+/** Common reasons a learner leaves (one tap in the “No longer a student” box). */
+const LEAVE_REASONS = ["Stopped attending", "Moved away", "Financial reasons", "Personal / family reasons", "Health reasons", "Transferred to another institution", "Found employment", "Disciplinary"];
+
 export default function StudentProfile() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -330,6 +333,8 @@ export default function StudentProfile() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [deleting, setDeleting] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [leaveReason, setLeaveReason] = useState("");
   const courses = useStudentCourses(id);
 
   if (student.isLoading) return <Spinner label="Opening learner file…" />;
@@ -384,6 +389,7 @@ export default function StudentProfile() {
               ? <a href={`/letter/${s.letter_token}`} target="_blank" rel="noopener"><Button variant="outline"><FileText className="h-4 w-4" /> Enrolment letter</Button></a>
               : <Button variant="outline" onClick={() => alert("The enrolment letter is not switched on yet.\n\nRun database update 044 (enrolment letter and student numbers) in Supabase, then refresh this page.")}><FileText className="h-4 w-4" /> Enrolment letter</Button>)}
             {isAdmin && <Link to={`/students/${s.id}/edit`}><Button variant="gold"><Pencil className="h-4 w-4" /> Edit</Button></Link>}
+            {isAdmin && (s.status === "active" || s.status === "pending") && <Button variant="outline" onClick={() => { setLeaveReason(""); setLeaving(true); }} title="The learner left: keep their file and history, end their courses and portal access"><UserMinus className="h-4 w-4" /> No longer a student</Button>}
             {isAdmin && <Button variant="outline" onClick={() => setDeleting(true)} className="text-red-600 hover:bg-red-50" title="Delete learner file"><Trash2 className="h-4 w-4" />{hasRole("super_admin") && " Delete"}</Button>}
           </>
         }
@@ -401,10 +407,47 @@ export default function StudentProfile() {
           <button onClick={() => { if (confirm("Pause all automatic messages to this learner?")) setPaused(true); }} className="text-xs font-medium text-slate-500 hover:text-brand-700 hover:underline">Pause automatic messages</button>
         </div>
       ))}
+      {s.status === "withdrawn" && (
+        <div className="mb-4 flex flex-wrap items-start gap-3 rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+          <UserMinus className="mt-0.5 h-5 w-5 shrink-0 text-slate-500" />
+          <span className="min-w-0 flex-1">
+            <strong>No longer a student</strong>{s.deregistered_at ? ` since ${formatDate(s.deregistered_at)}` : ""}.
+            {s.deregistration_reason && <> Reason: {s.deregistration_reason}.</>} Their file and history are kept; they have no access to the student portal.
+            If they come back, open Edit and set their status back to Active – portal access returns by itself.
+          </span>
+        </div>
+      )}
+      <ApprovalDialog
+        open={leaving}
+        title="No longer a student"
+        description={<>
+          Mark <strong>{fullName(s)}</strong> ({s.student_number}) as no longer a student. Their file, payments, marks, attendance and history are <strong>kept</strong>; every course they are doing ends and they lose access to the student portal. {hasRole("super_admin") ? "Type your management security code to confirm." : "Management must approve this, or type the management security code if a manager gives it to you."}
+          <span className="mt-3 block text-xs font-medium text-slate-600">Quick reason (adds to the reason box):</span>
+          <span className="mt-1 flex flex-wrap gap-1.5">
+            {LEAVE_REASONS.map((r) => <button type="button" key={r} onClick={() => setLeaveReason(r)} className={`rounded-full border px-2.5 py-0.5 text-xs ${leaveReason === r ? "border-brand-700 bg-brand-700 text-white" : "border-slate-300 text-slate-700 hover:bg-brand-50"}`}>{r}</button>)}
+          </span>
+        </>}
+        reasonLabel={leaveReason ? `Reason – ${leaveReason} (add details)` : "Reason the learner left"}
+        reasonRequired={!leaveReason}
+        code={hasRole("super_admin") ? "required" : "optional"}
+        confirmLabel="Confirm"
+        danger
+        onClose={() => setLeaving(false)}
+        onSubmit={(input) => {
+          const reason = [leaveReason, input.reason.trim()].filter(Boolean).join(" – ");
+          return sendStudentAction(s, "leave", reason, input.code, null, (status) => {
+            setLeaving(false);
+            setNotice(status === "done" ? "Marked as no longer a student. Their file stays under Students → No longer a student." : "Sent to Management for approval. Nothing changes until it is approved.");
+            queryClient.invalidateQueries({ queryKey: ["student", s.id] });
+            queryClient.invalidateQueries({ queryKey: ["students"] });
+            queryClient.invalidateQueries({ queryKey: ["student-requests", s.id] });
+          });
+        }}
+      />
       <ApprovalDialog
         open={deleting}
         title="Delete learner file"
-        description={<>Permanently delete <strong>{fullName(s)}</strong> ({s.student_number}) with their application, document checklist, marks, attendance, portal login and uploaded files. Payments and invoices are kept as financial records. This cannot be undone. {hasRole("super_admin") ? "Type your management security code to confirm." : "Management must approve this."}<br /><span className="text-xs text-slate-500">To stop a learner who left, use Deregister instead; their file is kept.</span></>}
+        description={<>Permanently delete <strong>{fullName(s)}</strong> ({s.student_number}) with their application, document checklist, marks, attendance, portal login and uploaded files. Payments and invoices are kept as financial records. This cannot be undone. {hasRole("super_admin") ? "Type your management security code to confirm." : "Management must approve this."}<br /><span className="text-xs text-slate-500">To stop a learner who left, use “No longer a student” instead; their file and history are kept.</span></>}
         reasonLabel="Reason for deleting"
         reasonRequired
         code={hasRole("super_admin") ? "required" : "optional"}

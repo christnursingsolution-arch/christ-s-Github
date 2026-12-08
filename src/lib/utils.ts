@@ -15,7 +15,7 @@ export const STATUS_LABELS: Record<StudentStatus, string> = {
   pending: "Pending",
   active: "Active",
   completed: "Completed",
-  withdrawn: "Withdrawn",
+  withdrawn: "No longer a student",
 };
 
 export const MODE_LABELS: Record<LearningMode, string> = {
