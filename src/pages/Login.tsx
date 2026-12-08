@@ -8,7 +8,7 @@ import { requestPasswordReset, supabase } from "@/lib/supabase";
 import { friendlyError } from "@/lib/utils";
 import { useWebsiteSettings } from "@/pages/website/websiteShared";
 import { NEXT_KEY } from "@/pages/CardCheck";
-import { currentPortal, PORTALS, portalLoginUrl, type Portal } from "@/lib/portalHost";
+import { currentPortal, PORTALS } from "@/lib/portalHost";
 
 type Mode = "signin" | "signup" | "reset";
 
@@ -159,14 +159,6 @@ export default function Login() {
               )}
             </div>
           </div>
-          {portal && (
-            <div className="mt-4 text-center text-xs text-slate-500">
-              Other portals:{" "}
-              {(Object.keys(PORTALS) as Portal[]).filter((p) => p !== portal).map((p, i) => (
-                <span key={p}>{i > 0 && " · "}<a href={portalLoginUrl(p)} className="font-medium text-brand-700 hover:underline">{PORTALS[p].title}</a></span>
-              ))}
-            </div>
-          )}
           {websitePublished && !portal && (
             <Link to="/home" className="mt-2 block text-center text-sm text-slate-500 hover:underline">← Back to our website</Link>
           )}
