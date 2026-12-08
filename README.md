@@ -400,3 +400,14 @@ Run `supabase/migrations/20261207000052_inventory.sql` after 051.
 - **Low stock**: set "Warn me when stock is at or below" on an item. Management gets a bell notice when stock drops to that level.
 - **Uniform stock**: link a stock item to a uniform item (and size). When a uniform order is marked collected, it comes off the stock.
 - Stock-takes and write-offs need the management security code.
+
+### Reports & Analytics
+No database update needed. Open **Reports & Analytics** in the menu (administrators and Management).
+- Choose the period at the top: this month, last 3 months, this year, last 12 months or all time.
+- **Summary**: current and new learners, applications and how many enrolled, attendance rate and pass rate.
+- **Learners**: new learners per month, per course and by status.
+- **Admissions**: applications per month, by status, per course, and how applicants heard about you.
+- **Attendance**: attendance rate per month and per group, and learners below 80%.
+- **Assessment results**: pass rate per module, and learners with "not yet competent" results.
+- **Money (Management only)**: money received per month and by type, tuition outstanding, and learners in arrears.
+- Every chart has **Table** (see the numbers) and **Excel** (download) buttons. **Print / save as PDF** prints the whole report.

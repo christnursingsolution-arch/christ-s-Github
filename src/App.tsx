@@ -13,6 +13,7 @@ import MyProfile from "@/pages/MyProfile";
 import ModulePlaceholder from "@/pages/ModulePlaceholder";
 import Finance from "@/pages/finance/Finance";
 import Inventory, { StockDesk } from "@/pages/inventory/Inventory";
+import Reports from "@/pages/reports/Reports";
 import InvoicePrint from "@/pages/finance/InvoicePrint";
 import StudentsList from "@/pages/students/StudentsList";
 import StudentForm from "@/pages/students/StudentForm";
@@ -137,6 +138,7 @@ export default function App() {
               <Route path="qcto" element={<RequireRole roles={MGMT}><Compliance /></RequireRole>} />
               <Route path="documents" element={<RequireRole roles={ADMIN}><DocumentsOverview /></RequireRole>} />
               <Route path="uniforms" element={<RequireRole roles={ADMIN}><Uniforms /></RequireRole>} />
+              <Route path="reports" element={<RequireRole roles={ADMIN}><Reports /></RequireRole>} />
               <Route path="inventory" element={<RequireRole roles={MGMT}><Inventory /></RequireRole>} />
               <Route path="stock-desk" element={<RequireRole roles={ADMIN}><StockDesk /></RequireRole>} />
               <Route path="finance" element={<RequireRole roles={MGMT}><Finance /></RequireRole>} />
