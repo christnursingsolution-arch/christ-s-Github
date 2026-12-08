@@ -138,13 +138,53 @@ function smsNumber(raw: string | null | undefined) {
   return n.length >= 11 && n.length <= 15 ? n : null;
 }
 
+/** One clean email address, or null (e.g. "Info@x.co.za / 082…" -> "info@x.co.za"). */
+function cleanEmail(raw: string | null | undefined): string | null {
+  const m = String(raw ?? "").trim().match(/[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/);
+  return m ? m[0].toLowerCase() : null;
+}
+
+/** Brevo's answer, in plain words where we know what it means (the full text is kept). */
+function emailError(status: number, body: string) {
+  let m = body;
+  try { m = (JSON.parse(body) as { message?: string }).message ?? body; } catch { /* keep text */ }
+  let hint = "";
+  if (/sender/i.test(m)) hint = " – check the EMAIL_FROM secret is a sender you verified in Brevo (Senders, domains & IPs).";
+  else if (/key|unauthori[sz]ed/i.test(m) || status === 401) hint = " – Brevo did not accept the API key (BREVO_API_KEY).";
+  else if (/unrecognised IP|authorised_ips/i.test(m)) hint = " – in Brevo go to Security → Authorised IPs and switch off the IP blocking.";
+  else if (/not.*activated|suspend|blocked/i.test(m)) hint = " – the Brevo account needs attention: log in to Brevo and check the messages there.";
+  return `Brevo ${status}: ${m}${hint}`.slice(0, 600);
+}
+
 async function sendEmail(apiKey: string, from: { email: string; name: string }, to: { email: string; name: string }, replyTo: string | null, subject: string, html: string) {
-  const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+  const toEmail = cleanEmail(to.email);
+  if (!toEmail) return { ok: false, error: `Not a valid email address: "${String(to.email ?? "").slice(0, 80)}"` };
+  const fromEmail = cleanEmail(from.email);
+  if (!fromEmail) return { ok: false, error: "The EMAIL_FROM secret is not a valid email address – fix it in Supabase → Edge Functions → Secrets." };
+  const reply = cleanEmail(replyTo);
+  const send = (withReply: boolean) => fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
     headers: { "api-key": apiKey, "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ sender: from, to: [to], replyTo: replyTo ? { email: replyTo } : undefined, subject, htmlContent: html }),
+    body: JSON.stringify({
+      sender: { email: fromEmail, name: (from.name || "").trim().slice(0, 70) || undefined },
+      to: [{ email: toEmail, name: (to.name || "").replace(/\s+/g, " ").trim().slice(0, 70) || undefined }],
+      replyTo: withReply && reply ? { email: reply } : undefined,
+      subject: (subject || "Message").replace(/\s+/g, " ").trim().slice(0, 250),
+      htmlContent: html,
+    }),
   });
-  return { ok: res.ok, error: res.ok ? null : (await res.text()).slice(0, 500) };
+  try {
+    let res = await send(true);
+    // A bad reply-to address must never stop the email: try once more without it.
+    if (res.status === 400 && reply) {
+      const first = await res.text();
+      res = await send(false);
+      if (!res.ok) return { ok: false, error: emailError(res.status, await res.text() || first) };
+    }
+    return { ok: res.ok, error: res.ok ? null : emailError(res.status, await res.text()) };
+  } catch (e) {
+    return { ok: false, error: `Could not reach Brevo: ${(e as Error).message}`.slice(0, 300) };
+  }
 }
 
 /** Sends one SMS through Brevo. */
