@@ -508,3 +508,9 @@ CNS-IMS can run on four addresses of your own domain, all pointing at the same V
 Each shows its own sign-in page. Someone who signs in on the wrong one is told which portal is theirs, with a button to go there. `christ-s-github.vercel.app` keeps working for everyone.
 
 Setup: add the three addresses in Vercel → Settings → Domains, and a CNAME record for each (`student`, `admin`, `facilitator`, `management`) at Webisage with the value Vercel shows. Once all three are green, add the Supabase secret `PORTAL_DOMAIN` = `christnursingsolution.co.za` and redeploy **Application-email**, so every email link (login, password, portal, application tracking) opens the right portal.
+
+### Registrations go to Management (061)
+Every new account, on any portal, waits for Management. The bell shows "New registration waiting: Name – signed up on the Facilitator Portal · email", Management also gets an email with the details, and Settings → Users & roles shows which portal they used (Facilitator Portal suggests the Facilitator role). Run SQL **061** and redeploy **Application-email**.
+
+### Application form address
+`applications.christnursingsolution.co.za` opens straight on the application form (no sign-in). Admissions → "Public application link" shows this address when you use CNS-IMS on your own domain, and "track my application" emails use it once PORTAL_DOMAIN is set. Setup: Vercel → Add Existing `applications.christnursingsolution.co.za`, and one CNAME `applications` in cPanel with the value Vercel shows.

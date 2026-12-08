@@ -4,7 +4,7 @@ import { CheckCircle2 } from "lucide-react";
 import { Alert, Button, Field, Input, Select } from "@/components/ui";
 import { Logo, LogoMark } from "@/components/layout/Logo";
 import { useAuth } from "@/hooks/useAuth";
-import { requestPasswordReset, supabase } from "@/lib/supabase";
+import { notifyRegistration, requestPasswordReset, supabase } from "@/lib/supabase";
 import { friendlyError } from "@/lib/utils";
 import { useWebsiteSettings } from "@/pages/website/websiteShared";
 import { NEXT_KEY } from "@/pages/CardCheck";
@@ -43,7 +43,7 @@ export default function Login() {
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
-          options: { data: { full_name: fullName.trim(), phone: phone.trim(), requested_as: joiningAs }, emailRedirectTo: window.location.origin },
+          options: { data: { full_name: fullName.trim(), phone: phone.trim(), requested_as: joiningAs, requested_portal: portal }, emailRedirectTo: window.location.origin },
         });
         if (error) {
           if (/CNS_NOT_ENROLLED|database error saving new user/i.test(error.message)) {
@@ -53,6 +53,8 @@ export default function Login() {
           }
           throw error;
         }
+        // Let Management know by email (the bell notification comes from the database).
+        void notifyRegistration(email);
         if (!data.session) setMessage("Account created. Check your email to confirm it. Management will then approve your registration and you will get an email with your login details.");
       } else {
         await requestPasswordReset(email.trim());

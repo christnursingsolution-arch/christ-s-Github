@@ -12,6 +12,7 @@ export interface Profile {
   created_at: string;
   access_status?: "pending" | "approved" | "rejected";
   requested_as?: "staff" | "learner" | null;
+  requested_portal?: "students" | "admin" | "facilitator" | "management" | null;
   access_note?: string | null;
   access_decided_at?: string | null;
 }

@@ -58,7 +58,8 @@ import Uniforms from "@/pages/uniforms/Uniforms";
 import UniformTrack from "@/pages/UniformTrack";
 import EnrolmentLetter from "@/pages/EnrolmentLetter";
 import SetPassword from "@/pages/SetPassword";
-import { allowedHere, currentPortal } from "@/lib/portalHost";
+import { APPLICATION_FORM_PATH } from "@/lib/utils";
+import { allowedHere, currentPortal, isApplicationsHost } from "@/lib/portalHost";
 import StudentCardPage from "@/pages/students/StudentCardPage";
 import StudentCardsBatch from "@/pages/students/StudentCardsBatch";
 import ImportLearners from "@/pages/students/ImportLearners";
@@ -74,6 +75,8 @@ const MARKERS: AppRole[] = ["super_admin", "facilitator"];
 function Protected({ children }: { children: ReactNode }) {
   const { session, loading, roles } = useAuth();
   const { pathname } = useLocation();
+  // applications.<domain> opens straight on the application form.
+  if (pathname === "/" && isApplicationsHost()) return <Navigate to={APPLICATION_FORM_PATH} replace />;
   if (loading) return <div className="flex h-screen items-center justify-center"><Spinner /></div>;
   // Visitors opening the main web address see the public website (when it is switched on).
   // On the students./admin./management. addresses the home page is the sign-in page.

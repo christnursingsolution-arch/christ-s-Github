@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { sendLoginEmail, supabase } from "@/lib/supabase";
 import type { AppRole, Profile } from "@/lib/types";
 import { formatDate, friendlyError, ROLE_LABELS } from "@/lib/utils";
+import { PORTALS } from "@/lib/portalHost";
 
 const ROLE_TONES: Record<AppRole, BadgeTone> = { super_admin: "gold", admin: "green", facilitator: "blue", staff: "blue", student: "slate" };
 
@@ -40,7 +41,8 @@ export default function UsersRoles() {
   function startDecision(user: Profile, approve: boolean) {
     setError("");
     setNotice("");
-    const r: AppRole = user.requested_as === "learner" ? "student" : "staff";
+    // Suggested access (Management can change it): learner → Learner, Facilitator Portal → Facilitator, else Staff.
+    const r: AppRole = user.requested_as === "learner" ? "student" : user.requested_portal === "facilitator" ? "facilitator" : "staff";
     setRole(r);
     const email = (user.email ?? "").toLowerCase();
     const list = r === "student" ? files.data?.learners : files.data?.staff;
@@ -105,7 +107,8 @@ export default function UsersRoles() {
           {pending.map((u) => (
             <li key={u.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
               <div>
-                <div className="text-sm font-semibold text-slate-800">{u.full_name || "—"} {u.requested_as && <Badge tone="blue">{u.requested_as === "staff" ? "Staff member" : "Learner"}</Badge>}</div>
+                <div className="text-sm font-semibold text-slate-800">{u.full_name || "—"} {u.requested_as && <Badge tone="blue">{u.requested_as === "staff" ? "Staff member" : "Learner"}</Badge>}{" "}
+                  {u.requested_portal && <Badge tone="gold">{PORTALS[u.requested_portal].title}</Badge>}</div>
                 <div className="text-xs text-slate-500">{u.email}{u.phone ? ` · ${u.phone}` : ""} · registered {formatDate(u.created_at)}</div>
               </div>
               {canManage && (

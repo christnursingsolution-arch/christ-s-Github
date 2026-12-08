@@ -137,6 +137,13 @@ export async function sendLoginEmail(body:
   }
 }
 
+/** After someone creates an account: emails Management that a registration is waiting (never fails the sign-up). */
+export async function notifyRegistration(email: string) {
+  try {
+    await supabase.functions.invoke(EMAIL_FUNCTION, { body: { run: "registration-notice", email: email.trim().toLowerCase() } });
+  } catch { /* the bell notification still reaches Management */ }
+}
+
 /** "Forgot password?": a branded email through the email function, or Supabase's own email as a fallback. */
 export async function requestPasswordReset(email: string) {
   try {

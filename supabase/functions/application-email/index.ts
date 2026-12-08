@@ -827,7 +827,7 @@ Deno.serve(async (req) => {
     // until then they are used only when the button was pressed on one of those portals.
     const portalDomain = hostOf(Deno.env.get("PORTAL_DOMAIN"));
     const portalHost = (h: string) =>
-      [portalDomain, OWN_DOMAIN].filter(Boolean).map((b) => h.match(new RegExp(`^(?:student|students|admin|facilitator|management)\\.(${b.replace(/\./g, "\\.")})$`))?.[1]).find(Boolean) ?? "";
+      [portalDomain, OWN_DOMAIN].filter(Boolean).map((b) => h.match(new RegExp(`^(?:student|students|admin|facilitator|management|applications|apply)\\.(${b.replace(/\./g, "\\.")})$`))?.[1]).find(Boolean) ?? "";
     const fromPage = hostOf(req.headers.get("origin"));
     const siteUrl = `https://${ourSites.has(fromPage) || portalHost(fromPage) ? fromPage : configured || LIVE_SITE}`;
     const portalBase = portalDomain || portalHost(fromPage);
@@ -835,6 +835,8 @@ Deno.serve(async (req) => {
     /** The address of one portal: learners, facilitators, staff (admin, staff portal) or Management. */
     const PORTAL_HOST: Record<Portal, string> = { students: "student", admin: "admin", facilitator: "facilitator", management: "management" };
     const portalSite = (p: Portal) => (portalBase ? `https://${PORTAL_HOST[p]}.${portalBase}` : siteUrl);
+    /** applications.<domain>: the application form and "track my application" for applicants. */
+    const applySite = portalBase ? `https://applications.${portalBase}` : siteUrl;
     const portalForRoles = (roles: string[]): Portal =>
       roles.length > 0 && roles.every((x) => x === "student") ? "students"
         : roles.includes("super_admin") ? "management"
@@ -1188,7 +1190,7 @@ Deno.serve(async (req) => {
     //                    the login here (needs role + management security code).
     //   forgot-password  Public: the sign-in page's "Forgot password?".
     // ------------------------------------------------------------------
-    if (run === "access-approved" || run === "login-details" || run === "forgot-password") {
+    if (run === "access-approved" || run === "login-details" || run === "forgot-password" || run === "registration-notice") {
       const ROLE_NAMES: Record<string, string> = { super_admin: "Management", admin: "Administrator", facilitator: "Facilitator", staff: "Staff", student: "Learner" };
       const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
       const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
@@ -1274,6 +1276,49 @@ Deno.serve(async (req) => {
         if (recent?.length) return json({ ok: true });
         const { link } = await passwordLink(prof.email, "recovery");
         await sendAccessEmail({ to: prof.email, name: prof.full_name ?? "", roles: [], kind: "forgot", link });
+        return json({ ok: true });
+      }
+
+      // registration-notice: public, sent by the sign-in page right after someone creates an account.
+      // Emails every Management user once about a registration that waits for approval.
+      if (run === "registration-notice") {
+        const email = String((input as { email?: unknown }).email ?? "").trim().toLowerCase();
+        if (!validEmail(email)) return json({ ok: true });
+        type Reg = { id: string; full_name: string | null; email: string; phone: string | null; requested_as: string | null; requested_portal?: string | null; access_status: string; created_at: string };
+        let { data: prof, error: pErr } = await db.from("profiles")
+          .select("id, full_name, email, phone, requested_as, requested_portal, access_status, created_at").eq("email", email).maybeSingle();
+        if (pErr) ({ data: prof } = await db.from("profiles") // before database update 061
+          .select("id, full_name, email, phone, requested_as, access_status, created_at").eq("email", email).maybeSingle());
+        const reg = prof as Reg | null;
+        // Only a brand-new registration that is still waiting, and only once.
+        if (!reg || reg.access_status !== "pending" || Date.now() - new Date(reg.created_at).getTime() > 60 * 60_000) return json({ ok: true });
+        const tag = `[${reg.id.slice(0, 8)}]`;
+        const { data: done } = await db.from("email_log").select("id").eq("email_type", "registration-notice").like("subject", `%${tag}%`).limit(1);
+        if (done?.length) return json({ ok: true });
+        const { data: mg } = await db.from("user_roles").select("user_id").eq("role", "super_admin");
+        const ids = (mg ?? []).map((m: { user_id: string }) => m.user_id);
+        if (!ids.length) return json({ ok: true });
+        const { data: people } = await db.from("profiles").select("email, full_name").in("id", ids).eq("access_status", "approved");
+        const PORTAL_NAME: Record<string, string> = { students: "Student Portal", admin: "Admin Portal", facilitator: "Facilitator Portal", management: "Management Portal" };
+        const name = (reg.full_name ?? "").trim() || reg.email;
+        const when = new Date(reg.created_at).toLocaleString("en-ZA", { timeZone: "Africa/Johannesburg", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+        const subject = `New registration waiting for approval: ${name} ${tag}`;
+        const body = `<p>Someone has created an account on CNS-IMS and is waiting for Management to approve it.</p>
+          ${box(`<strong>${esc(name)}</strong><br>
+            Email: ${esc(reg.email)}<br>
+            ${reg.phone ? `Cellphone: ${esc(reg.phone)}<br>` : ""}
+            Joining as: <strong>${reg.requested_as === "learner" ? "a learner" : reg.requested_as === "staff" ? "a staff member" : "not given"}</strong><br>
+            ${reg.requested_portal && PORTAL_NAME[reg.requested_portal] ? `Signed up on: <strong>${PORTAL_NAME[reg.requested_portal]}</strong><br>` : ""}
+            Registered: ${esc(when)}`)}
+          <p>Nobody can use the account until you approve it. If you don't know this person, reject the registration.</p>
+          ${button(`${portalSite("management")}/settings`, "Review in Users & roles")}`;
+        const html = layout(institution, logoUrl, body, `${esc(institution)} · CNS-IMS`);
+        for (const m of (people ?? []) as { email: string | null; full_name: string | null }[]) {
+          if (!m.email || !validEmail(m.email)) continue;
+          const r = await sendEmail(apiKey!, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
+            { email: m.email, name: m.full_name ?? "" }, null, subject, html);
+          await db.from("email_log").insert({ application_id: null, student_id: null, email_type: "registration-notice", to_email: m.email, subject, success: r.ok, error: r.error });
+        }
         return json({ ok: true });
       }
 
@@ -1456,7 +1501,7 @@ Deno.serve(async (req) => {
         if (already?.length) continue;
 
         const institution: string = ctx.settings?.institution_name || "Christ Nursing Solution Academy";
-        const trackUrl = siteUrl && app.tracking_token ? `${portalSite("students")}/applicationstatus?t=${app.tracking_token}` : null;
+        const trackUrl = siteUrl && app.tracking_token ? `${applySite}/applicationstatus?t=${app.tracking_token}` : null;
         const when = daysLeft > 1 ? `in ${daysLeft} days` : daysLeft === 1 ? "tomorrow" : daysLeft === 0 ? "today" : `${-daysLeft} day${daysLeft === -1 ? "" : "s"} ago`;
         const subject = daysLeft < 0 ? `Overdue: signed documents for ${institution}` : `Reminder: signed documents due ${daysLeft === 0 ? "today" : fmtDate(ctx.deadline)}`;
         const html = layout(institution, logoUrl, `<p>Dear ${esc(app.first_names)},</p>
@@ -1518,7 +1563,7 @@ Deno.serve(async (req) => {
     const contact = [settings?.contact_phone, settings?.contact_email].filter(Boolean).map(esc).join(" · ");
     const owing = Math.max(0, Number(app.registration_fee_due || 0) - (paid ?? []).reduce((s: number, p: { amount: number }) => s + Number(p.amount), 0));
 
-    const trackUrl = siteUrl && app.tracking_token ? `${portalSite("students")}/applicationstatus?t=${app.tracking_token}` : null;
+    const trackUrl = siteUrl && app.tracking_token ? `${applySite}/applicationstatus?t=${app.tracking_token}` : null;
     const trackButton = trackUrl ? button(trackUrl, "Track my application") : "";
     const docsReceived = ctx.fileNames.filter((n) => !n.startsWith("signed-")).map((n) => DOC_LABELS[n.split(".")[0]] ?? n);
     // Ways to pay the registration fee: online (PayFast), bank transfer (EFT) or at our office.

@@ -52,3 +52,16 @@ export function portalLoginUrl(p: Portal): string {
   const port = window.location.port ? `:${window.location.port}` : "";
   return `${window.location.protocol}//${PORTAL_HOST[p]}.${rest}${port}/login`;
 }
+
+/** applications.<domain>: the public application form (no sign-in). */
+export const isApplicationsHost = () => {
+  const p = parts();
+  return p.length >= 3 && (p[0] === "applications" || p[0] === "apply");
+};
+
+/** The link to share for applying: applications.<domain> on your own domain, otherwise this address + the form's page. */
+export function applicationLink(formPath: string): string {
+  if (!currentPortal() && !isApplicationsHost()) return `${window.location.origin}${formPath}`;
+  const port = window.location.port ? `:${window.location.port}` : "";
+  return `${window.location.protocol}//applications.${parts().slice(1).join(".")}${port}`;
+}
