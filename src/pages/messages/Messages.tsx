@@ -96,7 +96,9 @@ function Attachment({ m, mine, onLoad }: { m: ChatMessage; mine: boolean; onLoad
 }
 
 const initials = (name: string) => name.split(/[\s@]/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
-const time = (iso: string) => new Date(iso).toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" });
+const time = (iso: string) => new Date(iso).toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit", hour12: false });
+/** "08 Dec 2026, 14:05" */
+const stamp = (iso: string) => `${new Date(iso).toLocaleDateString("en-ZA", { day: "2-digit", month: "short", year: "numeric" })}, ${time(iso)}`;
 function dayLabel(iso: string) {
   const d = new Date(iso);
   const today = new Date();
@@ -108,7 +110,7 @@ function dayLabel(iso: string) {
 function shortWhen(iso: string | null) {
   if (!iso) return "";
   const d = new Date(iso);
-  return d.toDateString() === new Date().toDateString() ? time(iso) : d.toLocaleDateString("en-ZA", { day: "numeric", month: "short" });
+  return d.toDateString() === new Date().toDateString() ? `Today ${time(iso)}` : `${d.toLocaleDateString("en-ZA", { day: "numeric", month: "short" })}, ${time(iso)}`;
 }
 
 export function useChatContacts(withId?: string | null) {
@@ -359,8 +361,8 @@ function Thread({ me, other, onBack }: { me: string; other: Contact; onBack: () 
                   {m.attachment_path && <Attachment m={m} mine={mine} onLoad={() => bottom.current?.scrollIntoView({ block: "end" })} />}
                   {m.body && <div className="whitespace-pre-wrap break-words"><Linkify text={m.body} mine={mine} /></div>}
                   <div className={cn("mt-0.5 flex items-center justify-end gap-1 text-[10px]", mine ? "text-brand-200" : "text-slate-400")}>
-                    {time(m.created_at)}
-                    {mine && (m.read_at ? <span title={`Seen ${time(m.read_at)}`} className="flex items-center text-gold-300"><CheckCheck className="h-3.5 w-3.5" /></span> : <span title="Sent"><Check className="h-3.5 w-3.5" /></span>)}
+                    {stamp(m.created_at)}
+                    {mine && (m.read_at ? <span title={`Seen ${stamp(m.read_at)}`} className="flex items-center text-gold-300"><CheckCheck className="h-3.5 w-3.5" /></span> : <span title="Sent"><Check className="h-3.5 w-3.5" /></span>)}
                   </div>
                 </div>
               </div>

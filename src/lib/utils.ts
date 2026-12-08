@@ -36,10 +36,22 @@ export const SA_PROVINCES = [
   "Mpumalanga", "North West", "Northern Cape", "Western Cape",
 ];
 
+/** "08 Dec 2026" for a date; "08 Dec 2026, 14:05" when the value also has a time (when something happened). */
 export function formatDate(value: string | null | undefined) {
   if (!value) return "—";
-  return new Date(value).toLocaleDateString("en-ZA", { day: "2-digit", month: "short", year: "numeric" });
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  const date = d.toLocaleDateString("en-ZA", { day: "2-digit", month: "short", year: "numeric" });
+  return /[T ]\d{2}:\d{2}/.test(value) ? `${date}, ${formatTime(value)}` : date;
 }
+
+/** "14:05" */
+export const formatTime = (value: string) =>
+  new Date(value).toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit", hour12: false });
+
+/** Always date and time: "08 Dec 2026, 14:05". */
+export const formatDateTime = (value: string | null | undefined) =>
+  !value ? "—" : `${new Date(value).toLocaleDateString("en-ZA", { day: "2-digit", month: "short", year: "numeric" })}, ${formatTime(value)}`;
 
 export const fullName = (s: { first_names: string; surname: string }) => `${s.first_names} ${s.surname}`;
 

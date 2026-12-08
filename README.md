@@ -488,3 +488,6 @@ Application documents (online form and the applicant's application page) and pro
 ### Notice when an applicant sends documents (update 060)
 
 When an applicant uploads documents on their application page (missing documents, or signed documents after approval), administrators and Management get a bell notification "Documents received: name (reference)" that opens the application. Files sent together give one notice with the number of files. It is also in History (Applications & admissions). Run `20261208000060_applicant_upload_notice.sql`.
+
+### Dates show the time too
+Anything that records *when something happened* (messages, notifications, uploads, payments captured, approvals, emails sent, history) now shows the date **and** time, e.g. `08 Dec 2026, 14:05`. Plain calendar dates (birthdays, start dates, due dates) stay date only, because they have no time. Frontend only – no SQL needed.

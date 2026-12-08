@@ -9,7 +9,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useGroups, useQualifications } from "@/hooks/useReferenceData";
 import { notifyApplicant, supabase, sendUniformEmail } from "@/lib/supabase";
 import type { ActionRequest, PaymentRequest, StudentRequest } from "@/lib/types";
-import { formatDate, formatRand, friendlyError, PAYMENT_CATEGORY_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/utils";
+import { formatDate, formatDateTime, formatRand, friendlyError, PAYMENT_CATEGORY_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/utils";
 
 /** The learner or applicant a request is about, shown so Management can decide without opening other pages. */
 interface Person {
@@ -204,7 +204,7 @@ function ManagementCode() {
       />
       <div className="p-5">
         {saved && <div className="mb-3"><Alert tone="green">The security code has been saved. Keep it private.</Alert></div>}
-        {info.data?.locked_until && <div className="mb-3"><Alert tone="gold">Locked after too many wrong tries until {new Date(info.data.locked_until).toLocaleTimeString()}.</Alert></div>}
+        {info.data?.locked_until && <div className="mb-3"><Alert tone="gold">Locked after too many wrong tries until {formatDateTime(info.data.locked_until)}.</Alert></div>}
         {open ? (
           <form onSubmit={save} className="grid gap-3 sm:grid-cols-3">
             {isSet && <Field label="Current code" required><Input type="password" autoComplete="off" value={form.current} onChange={set("current")} required /></Field>}
