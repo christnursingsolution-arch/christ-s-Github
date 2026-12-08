@@ -99,6 +99,8 @@ export default function Apply() {
   const [showMissing, setShowMissing] = useState(false);
   // How the studies are paid: themselves, or a bursary / sponsor
   const [funding, setFunding] = useState<"self" | "bursary">("self");
+  // An application with this ID number or email address was already received.
+  const [duplicate, setDuplicate] = useState(false);
   const [bursary, setBursary] = useState(EMPTY_BURSARY);
   const [covers, setCovers] = useState<string[]>(["registration_fee", "tuition"]);
   const [bursaryFiles, setBursaryFiles] = useState<File[]>([]);
@@ -202,7 +204,10 @@ export default function Apply() {
       setDone({ reference: row.reference_number, uploadProblems, fee: sponsorPaysFee ? 0 : fee, idNumber: values.id_number.trim(), paidProof: Boolean(files["proof-of-payment"]) && !uploadProblems.includes(UPLOADS[3].label) });
       window.scrollTo({ top: 0 });
     } catch (err) {
-      setError(friendlyError(err));
+      const msg = (err as { message?: string })?.message ?? "";
+      const dup = msg.match(/CNS_DUPLICATE_(ID|EMAIL):\s*(.*)/);
+      setDuplicate(Boolean(dup));
+      setError(dup ? dup[2] : friendlyError(err));
     } finally {
       setBusy(false);
     }
@@ -367,6 +372,11 @@ export default function Apply() {
                 ))}
               </div>
               {funding === "bursary" && <>
+                <p className="rounded-xl border border-gold-300 bg-gold-50 p-3 text-sm text-brand-900 sm:col-span-2">
+                  <strong>Please note:</strong> when a bursary, sponsor, employer or any other party is involved, the course fees change.
+                  The fees shown on this form are for learners who pay themselves. We will confirm the fees that apply to you once we have
+                  confirmed the bursary with your sponsor.
+                </p>
                 <Field label="Name of the bursary or sponsor" required className="sm:col-span-2">
                   <Input value={bursary.provider} onChange={(e) => setBursary((b) => ({ ...b, provider: e.target.value }))} placeholder="e.g. HWSETA, employer or municipality" maxLength={200} />
                 </Field>
@@ -462,7 +472,7 @@ export default function Apply() {
               </label>
             </div>
 
-            {error && <Alert>{error}</Alert>}
+            {error && <Alert>{error}{duplicate && <> <Link to="/applicationstatus" className="font-semibold underline">Track my application</Link></>}</Alert>}
             <Button type="submit" variant="gold" className="h-12 w-full text-base" loading={busy}>
               <Send className="h-4 w-4" /> Submit application
             </Button>

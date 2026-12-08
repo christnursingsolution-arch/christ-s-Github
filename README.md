@@ -514,3 +514,9 @@ Every new account, on any portal, waits for Management. The bell shows "New regi
 
 ### Application form address
 `applications.christnursingsolution.co.za` opens straight on the application form (no sign-in). Admissions → "Public application link" shows this address when you use CNS-IMS on your own domain, and "track my application" emails use it once PORTAL_DOMAIN is set. Setup: Vercel → Add Existing `applications.christnursingsolution.co.za`, and one CNAME `applications` in cPanel with the value Vercel shows.
+
+### One application per person (062)
+The application form refuses a second application with an ID / passport number (spaces and dashes ignored) or email address we already have in Admissions, or an ID number of an existing learner. The applicant sees "We have already received an application…" with a "Track my application" link. To let someone apply again, delete or change their old application first. Run SQL **062**.
+
+### Bursary fee note
+When an applicant chooses "I have a bursary or sponsor", the form states that course fees change when a bursary, sponsor, employer or other party is involved, and that the fees are confirmed once the bursary is confirmed.
