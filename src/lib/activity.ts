@@ -33,6 +33,7 @@ export const HISTORY_CATEGORIES: Record<string, string> = {
   registrations: "Learner registrations",
   learner_requests: "Deregistrations & deletions",
   access: "Staff & learner registration approvals",
+  classes: "Online classes & absence reasons",
   prints: "Prints & downloads",
 };
 
@@ -57,6 +58,8 @@ export const ITEM_TYPES: Record<string, string> = {
   application: "Application",
   learner: "Learner",
   learner_course: "Second course",
+  online_class: "Online class",
+  absence_reason: "Absence reason",
   learner_request: "Learner request",
   portal_access: "Portal registration",
 };

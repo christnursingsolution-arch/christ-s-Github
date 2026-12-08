@@ -9,15 +9,13 @@ import { formatDate, fullName, isBirthdayToday, MODE_LABELS } from "@/lib/utils"
 import { DocumentChecklist, useStudentFile } from "./students/StudentProfile";
 import { HoursProgress } from "@/components/HoursProgress";
 import { AssessmentsPanel } from "@/components/AssessmentsPanel";
-import { ClassTimetableCard } from "@/components/ClassTimetableCard";
 import { PracticalPanel } from "@/components/PracticalPanel";
-import { TuitionPanel } from "@/components/TuitionPanel";
-import { UniformsPanel } from "@/components/UniformsPanel";
-import { InvoicesPanel } from "@/components/InvoicesPanel";
+import { PortalSummary, NoticesBoard } from "@/pages/portal/PortalSummary";
+import { Link } from "react-router-dom";
 import { CardFront, cardDataFor, loadPhotos } from "@/components/StudentCard";
 import { useGroups, useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
 
-/** Learner portal: a student's own read-only file. */
+/** Learner portal home: a summary, notices and the student's own read-only file. */
 export default function MyProfile() {
   const { session } = useAuth();
   const mine = useQuery({
@@ -49,8 +47,10 @@ export default function MyProfile() {
           <div className="text-sm">Everyone at Christ Nursing Solution Academy wishes you a wonderful day.</div>
         </div>
       )}
+      <PortalSummary student={s} />
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
+        <NoticesBoard />
         <Card>
           <CardHeader title="My details" />
           <div className="flex flex-wrap gap-6 p-5">
@@ -66,7 +66,7 @@ export default function MyProfile() {
             </dl>
           </div>
           <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
-            Timetables, results and announcements will appear here as those modules are added.
+            Something wrong or changed (phone, address, email)? <Link to="/messages" className="font-medium text-brand-700 hover:underline">Send the office a message</Link> and they will update your file.
           </p>
         </Card>
           {s.letter_token && s.status !== "pending" && (
@@ -78,16 +78,12 @@ export default function MyProfile() {
               <a href={`/letter/${s.letter_token}`} target="_blank" rel="noopener"><Button variant="gold">View my letter</Button></a>
             </Card>
           )}
-          <TuitionPanel student={s} editable={false} />
-          <UniformsPanel student={s} editable={false} />
           <PracticalPanel studentId={s.id} staff={false} />
         </div>
         <div className="space-y-6">
           {s.card_token && <MyCard student={s} />}
           <HoursProgress studentId={s.id} qualificationId={s.qualification_id} />
-          <ClassTimetableCard groupId={s.group_id} />
           <AssessmentsPanel studentId={s.id} staff={false} />
-          <InvoicesPanel studentId={s.id} editable={false} />
           {documents.data && <DocumentChecklist studentId={s.id} documents={documents.data} editable={false} ownerName={`${s.first_names} ${s.surname} (own file)`} />}
         </div>
       </div>

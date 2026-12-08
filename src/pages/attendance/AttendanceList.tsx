@@ -1,14 +1,15 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarCheck, Plus } from "lucide-react";
+import { CalendarCheck, FileCheck, Plus, Video } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Input, PageHeader, Select, Spinner } from "@/components/ui";
 import { attendancePercent } from "@/components/HoursProgress";
 import { lookup, useFacilitators, useInstitutionSettings, useModules, useQualifications } from "@/hooks/useReferenceData";
 import { useTeachingGroups } from "@/hooks/useTeachingGroups";
 import { supabase } from "@/lib/supabase";
 import { fetchClassLearners } from "@/lib/classLearners";
-import type { ClassSession, LearnerHours, Student } from "@/lib/types";
+import type { LearnerHours, Student } from "@/lib/types";
+import { useAbsenceReasons, type PortalSession } from "@/lib/portal";
 import { cn, formatDate, formatHours, friendlyError, fullName, shortTime, moduleLabel } from "@/lib/utils";
 
 function Registers({ groupId }: { groupId: string }) {
@@ -30,7 +31,7 @@ function Registers({ groupId }: { groupId: string }) {
       if (to) q = q.lte("session_date", to);
       const { data, error } = await q;
       if (error) throw error;
-      return data as (ClassSession & { attendance: { status: string }[] })[];
+      return data as (PortalSession & { attendance: { status: string }[] })[];
     },
   });
 
@@ -60,6 +61,7 @@ function Registers({ groupId }: { groupId: string }) {
                     <td className="whitespace-nowrap px-4 py-3">
                       <Link to={`/attendance/${s.id}`} className="font-medium text-brand-800 hover:underline">{formatDate(s.session_date)}</Link>
                       <div className="text-xs text-slate-500">{shortTime(s.start_time)}–{shortTime(s.end_time)}</div>
+                      {s.delivery === "online" && <div className="mt-0.5 flex gap-1"><Badge tone="blue">Online</Badge>{s.status !== "held" && <Badge tone={s.status === "cancelled" ? "red" : "slate"}>{s.status === "cancelled" ? "Cancelled" : "Scheduled"}</Badge>}</div>}
                     </td>
                     <td className="px-4 py-3 text-slate-700">{groupMap.get(s.group_id)?.name ?? "—"}</td>
                     <td className="px-4 py-3 text-slate-700">{m ? <><Badge tone="green">{moduleLabel(m).short}</Badge> <span className="ml-1">{m.code ?? m.title}</span></> : <span className="text-slate-400">General</span>}</td>
@@ -143,11 +145,17 @@ export default function AttendanceList() {
   const [groupId, setGroupId] = useState("");
   const [tab, setTab] = useState<"registers" | "hours">("registers");
   const sorted = useMemo(() => groups.data ?? [], [groups.data]);
+  const reasons = useAbsenceReasons({ all: true });
+  const toCheck = (reasons.data ?? []).filter((r) => r.status === "pending").length;
 
   return (
     <div>
       <PageHeader title="Attendance Management" description="Class registers, accumulated hours and attendance rates."
-        actions={<Link to="/attendance/new"><Button variant="gold"><Plus className="h-4 w-4" /> Take register</Button></Link>} />
+        actions={<>
+          <Link to="/attendance/reasons"><Button variant="outline"><FileCheck className="h-4 w-4" /> Absence reasons{toCheck ? ` (${toCheck} to check)` : ""}</Button></Link>
+          <Link to="/online-classes"><Button variant="outline"><Video className="h-4 w-4" /> Online classes</Button></Link>
+          <Link to="/attendance/new"><Button variant="gold"><Plus className="h-4 w-4" /> Take register</Button></Link>
+        </>} />
       {!groups.isLoading && !sorted.length && (
         <div className="mb-4"><Alert tone="gold">You aren't allocated to any group yet. An administrator can allocate you under Academic Management → Facilitator allocation, or as a group's facilitator.</Alert></div>
       )}

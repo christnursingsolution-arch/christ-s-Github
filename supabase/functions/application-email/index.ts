@@ -1085,6 +1085,73 @@ Deno.serve(async (req) => {
     }
 
     // ------------------------------------------------------------------
+    // Online class: email the learners of the class that an online class was
+    // scheduled, changed or cancelled (the portal notice is made by the
+    // database). Administrators, or the facilitator who teaches the class.
+    // Learners whose automatic messages are paused are skipped.
+    // ------------------------------------------------------------------
+    if (run === "online-class") {
+      const o = input as { session_id?: unknown; kind?: unknown };
+      const sessionId = typeof o.session_id === "string" && /^[0-9a-f-]{36}$/i.test(o.session_id) ? o.session_id : null;
+      const kind = o.kind === "cancelled" ? "cancelled" : o.kind === "changed" ? "changed" : "scheduled";
+      if (!sessionId) return json({ error: "session_id is required" }, 400);
+      const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+      const { data: who } = token ? await db.auth.getUser(token).catch(() => ({ data: { user: null } })) : { data: { user: null } };
+      if (!who?.user) return json({ error: "Please sign in again." }, 401);
+      const { data: cs } = await db.from("class_sessions").select("*").eq("id", sessionId).maybeSingle();
+      if (!cs || cs.delivery !== "online") return json({ error: "Online class not found" }, 404);
+      const { data: roles } = await db.from("user_roles").select("role").eq("user_id", who.user.id);
+      const isAdmin = (roles ?? []).some((r: { role: string }) => r.role === "super_admin" || r.role === "admin");
+      let allowed = isAdmin;
+      if (!allowed && (roles ?? []).some((r: { role: string }) => r.role === "facilitator")) {
+        const { data: teaches } = await db.rpc("teaches_group", { _user_id: who.user.id, _group_id: cs.group_id });
+        allowed = teaches === true;
+      }
+      if (!allowed) return json({ error: "Only administrators or the class facilitator can send this." }, 403);
+
+      const [{ data: group }, { data: settings }, { data: mod }, { data: fac }, { data: sts }] = await Promise.all([
+        db.from("learner_groups").select("name").eq("id", cs.group_id).maybeSingle(),
+        db.from("institution_settings").select("*").maybeSingle(),
+        cs.module_id ? db.from("modules").select("code, title").eq("id", cs.module_id).maybeSingle() : Promise.resolve({ data: null }),
+        cs.facilitator_id ? db.from("profiles").select("full_name").eq("id", cs.facilitator_id).maybeSingle() : Promise.resolve({ data: null }),
+        db.from("students").select("id, first_names, surname, email").eq("group_id", cs.group_id).in("status", ["active", "pending"]),
+      ]);
+      const paused = await pausedLearners(db);
+      const list = ((sts ?? []) as any[]).filter((s) => s.email && !paused.has(s.id));
+      if (!list.length) return json({ skipped: "No learner in this class has an email address (or their messages are paused)." });
+
+      const PLATFORM: Record<string, string> = { teams: "Microsoft Teams", google_meet: "Google Meet", zoom: "Zoom", other: "Online" };
+      const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
+      const what = cs.topic || (mod ? `${mod.code ? mod.code + " · " : ""}${mod.title}` : "Online class");
+      const when = `${fmtDate(cs.session_date)}, ${fmtTime(cs.start_time)}–${fmtTime(cs.end_time)}`;
+      const subject = kind === "cancelled" ? `Cancelled: online class ${fmtDate(cs.session_date)}` : kind === "changed" ? `Changed: online class ${fmtDate(cs.session_date)}` : `Online class: ${what} – ${fmtDate(cs.session_date)}`;
+      const rows = [
+        ["Class", group?.name ?? ""], ["Topic", what], ["Date and time", when], ["Platform", PLATFORM[cs.platform] ?? "Online"],
+        ["Facilitator", fac?.full_name ?? ""], ["Meeting details", cs.meeting_details ?? ""],
+      ].filter(([, v]) => v).map(([k, v]) => `<tr><td style="padding:4px 8px;color:#64748b">${esc(k)}</td><td style="padding:4px 8px;font-weight:bold">${esc(v).replace(/\n/g, "<br>")}</td></tr>`).join("");
+      let sent = 0;
+      let failed = 0;
+      for (const s of list) {
+        const name = `${s.first_names ?? ""} ${s.surname ?? ""}`.trim();
+        const intro = kind === "cancelled"
+          ? `<p>The online class below is <strong>cancelled</strong>.${cs.cancel_reason ? ` Reason: ${esc(cs.cancel_reason)}` : ""}</p>`
+          : kind === "changed" ? `<p>The details of your online class have <strong>changed</strong>. Here are the new details:</p>`
+          : `<p>An online class has been scheduled for your class.</p>`;
+        const html = layout(institution, logoUrl, `<p>Dear ${esc(s.first_names || "learner")},</p>${intro}
+          <table style="border-collapse:collapse;font-size:14px;margin:10px 0">${rows}</table>
+          ${kind !== "cancelled" && cs.meeting_url ? button(cs.meeting_url, `Join on ${PLATFORM[cs.platform] ?? "the meeting"}`) : ""}
+          <p>Please join on time and keep your camera on when asked. Attendance is taken for online classes too.</p>
+          ${siteUrl ? `<p><a href="${siteUrl}/my-classes">See all your classes in your portal</a></p>` : ""}`,
+          `${esc(institution)} · online class`);
+        const res = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution }, { email: s.email, name }, settings?.contact_email ?? null, subject, html);
+        await db.from("email_log").insert({ application_id: null, student_id: s.id, email_type: "online_class", to_email: s.email, subject, success: res.ok, error: res.error });
+        if (res.ok) sent++; else failed++;
+      }
+      if (!sent) return json({ error: "No emails could be sent", detail: `${failed} failed` }, 502);
+      return json({ sent: `${sent} email${sent === 1 ? "" : "s"}`, failed, total: list.length });
+    }
+
+    // ------------------------------------------------------------------
     // Login access emails
     //   access-approved  Management approved a registration: send the person
     //                    their details and the login link.

@@ -448,3 +448,23 @@ Run `supabase/migrations/20261208000055_messages_paused.sql` once in the Supabas
 - **Learner file:** a yellow bar shows when messages are paused, with **Switch messages on**. A small *Pause automatic messages* link pauses any learner.
 - **Student Management:** filter *Messages paused* to see them all, and **Switch messages on for all** when you are ready.
 - While paused, the learner gets no payment reminders, birthday wishes, timetable or uniform emails and no bulk SMS. Everything else (class, attendance, results, finance, reports) works as normal. Each pause and switch-on is recorded in History.
+
+### Student portal (update 056 + redeploy Application-email)
+
+Learners sign in with the login details the office sends them (they choose their own password from the email link; "Forgot password?" on the sign-in page sends a new link). Their menu:
+
+- **My Home** – tiles for the next online class, attendance (and absences that still need proof), fees outstanding and new messages; notices; their learner file, card, results and documents. "Something wrong?" sends the office a message.
+- **My Classes** – upcoming online classes with a **Join class** button (highlighted 15 minutes before), the weekly timetable, and the history of all classes (held / cancelled, recordings, and whether they were present).
+- **My Attendance** – every register with present / late / absent / excused. For an **absence** the learner must choose the reason, explain it and **upload proof** (doctor's letter, death certificate, …). A reason without a file cannot be sent.
+- **My Payments** – tuition plan, next payment, online payment (if PayFast is on), banking details with their student number as reference, uniforms, bursary and invoices.
+- **Messages** – learners can write to the administrators and their own facilitator(s), and reply to anyone who wrote to them (e.g. Management). Files (e.g. proof of payment) can be attached.
+
+Staff:
+
+- **Online Classes** (Management, admins, facilitators for their own classes) – schedule a class on Teams / Google Meet / Zoom with the link, change or cancel it (with reason), mark it held, add a recording link, take the register. The learners of the class get a portal notification for each of these, plus an email if ticked (learners with paused messages are skipped). Upcoming and History tabs keep every online class.
+- **Attendance → Absence reasons** – open the proof, then **Accept** (the register shows *Excused*) or **Not accepted** with a reason (the learner is told and may send new proof). Administrators and the class facilitator get a notification when proof comes in.
+- **Notices to Learners** – a notice for all learners (admins) or one class (admins and that class's facilitator); learners see it on My Home and get a notification.
+- **Messages** – facilitators can now chat with the office and their own learners; admins and Management can message any learner (button **Message** on the learner file).
+- Everything is recorded in **History** under "Online classes & absence reasons".
+
+Setup: run `supabase/migrations/20261208000056_student_portal.sql` in the SQL editor, then redeploy the **Application-email** function (new "online-class" email).

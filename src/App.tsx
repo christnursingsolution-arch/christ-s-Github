@@ -48,6 +48,12 @@ import CardCheck from "@/pages/CardCheck";
 import Gate from "@/pages/gate/Gate";
 import Approvals from "@/pages/approvals/Approvals";
 import Messages from "@/pages/messages/Messages";
+import MyClasses from "@/pages/portal/MyClasses";
+import MyAttendance from "@/pages/portal/MyAttendance";
+import MyPayments from "@/pages/portal/MyPayments";
+import OnlineClasses from "@/pages/classes/OnlineClasses";
+import Notices from "@/pages/classes/Notices";
+import AbsenceReasons from "@/pages/attendance/AbsenceReasons";
 import Uniforms from "@/pages/uniforms/Uniforms";
 import UniformTrack from "@/pages/UniformTrack";
 import EnrolmentLetter from "@/pages/EnrolmentLetter";
@@ -115,7 +121,13 @@ export default function App() {
               <Route path="students/:id" element={<RequireRole roles={STAFF}><StudentProfile /></RequireRole>} />
               <Route path="students/:id/card" element={<RequireRole roles={ADMIN}><StudentCardPage /></RequireRole>} />
               <Route path="cards" element={<RequireRole roles={ADMIN}><StudentCardsBatch /></RequireRole>} />
-              <Route path="messages" element={<RequireRole roles={ADMIN}><Messages /></RequireRole>} />
+              <Route path="messages" element={<RequireRole roles={["super_admin", "admin", "facilitator", "student"]}><Messages /></RequireRole>} />
+              <Route path="my-classes" element={<RequireRole roles={["student"]}><MyClasses /></RequireRole>} />
+              <Route path="my-attendance" element={<RequireRole roles={["student"]}><MyAttendance /></RequireRole>} />
+              <Route path="my-payments" element={<RequireRole roles={["student"]}><MyPayments /></RequireRole>} />
+              <Route path="online-classes" element={<RequireRole roles={STAFF}><OnlineClasses /></RequireRole>} />
+              <Route path="notices" element={<RequireRole roles={STAFF}><Notices /></RequireRole>} />
+              <Route path="attendance/reasons" element={<RequireRole roles={STAFF}><AbsenceReasons /></RequireRole>} />
               <Route path="approvals" element={<RequireRole roles={MGMT}><Approvals /></RequireRole>} />
               <Route path="gate" element={<RequireRole roles={["super_admin", "admin", "staff"]}><Gate /></RequireRole>} />
               <Route path="students/:id/edit" element={<RequireRole roles={ADMIN}><StudentForm /></RequireRole>} />

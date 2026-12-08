@@ -1,6 +1,6 @@
 import {
-  Award, BarChart3, CheckCheck, Shirt, BookOpen, BriefcaseBusiness, Globe, MessageCircle, MessagesSquare, Boxes, PackageOpen, CalendarCheck, CalendarDays, ClipboardCheck, FileText,
-  GraduationCap, HeartPulse, History, LayoutDashboard, Megaphone, ScanLine, Settings, ShieldCheck, UserCheck, UserPlus, Users, Wallet,
+  BarChart3, CheckCheck, Shirt, BookOpen, BriefcaseBusiness, Globe, MessageCircle, MessagesSquare, Boxes, PackageOpen, CalendarCheck, CalendarDays, ClipboardCheck, FileText,
+  GraduationCap, HeartPulse, History, House, LayoutDashboard, Megaphone, Video, Wallet as WalletIcon, CalendarRange, UserRoundCheck, ScanLine, Settings, ShieldCheck, UserCheck, UserPlus, Users, Wallet,
   type LucideIcon,
 } from "lucide-react";
 import type { AppRole } from "./types";
@@ -24,8 +24,14 @@ const MARKERS: AppRole[] = ["super_admin", "facilitator"];
 
 // The 16 CNS-IMS modules, in menu order.
 export const NAV_ITEMS: NavItem[] = [
-  { key: "my-file", label: "My Learner File", path: "/my-file", icon: Award, roles: ["student"], phase: "live",
-    summary: "Your own learner record.", planned: [] },
+  { key: "my-file", label: "My Home", path: "/my-file", icon: House, roles: ["student"], phase: "live",
+    summary: "Your learner portal: notices, next class, attendance, fees and your learner file.", planned: [] },
+  { key: "my-classes", label: "My Classes", path: "/my-classes", icon: CalendarRange, roles: ["student"], phase: "live",
+    summary: "Online classes with the link to join, your timetable and class history.", planned: [] },
+  { key: "my-attendance", label: "My Attendance", path: "/my-attendance", icon: UserRoundCheck, roles: ["student"], phase: "live",
+    summary: "Your registers. Give the reason for an absence with proof.", planned: [] },
+  { key: "my-payments", label: "My Payments", path: "/my-payments", icon: WalletIcon, roles: ["student"], phase: "live",
+    summary: "Your fees, payments, invoices and how to pay.", planned: [] },
   { key: "my-portal", label: "My Staff Portal", path: "/my-portal", icon: BriefcaseBusiness, roles: ["admin", "facilitator", "staff"], phase: "live",
     summary: "Your own staff portal: messages, work, register and payslips.", planned: [] },
   { key: "dashboard", label: "Dashboard", path: "/", icon: LayoutDashboard, roles: STAFF, phase: "live",
@@ -58,6 +64,10 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "timetables", label: "Timetable Management", path: "/timetables", icon: CalendarDays, roles: STAFF, phase: "live",
     summary: "Programme, class and facilitator schedules.",
     planned: ["Programme and module timetables", "Facilitator schedules", "Classroom and group allocation", "Assessment and practical training dates"] },
+  { key: "online-classes", label: "Online Classes", path: "/online-classes", icon: Video, roles: STAFF, phase: "live",
+    summary: "Schedule classes on Teams, Google Meet or Zoom; learners are notified. Full history.", planned: [] },
+  { key: "notices", label: "Notices to Learners", path: "/notices", icon: Megaphone, roles: STAFF, phase: "live",
+    summary: "Notices on the learners' portal, for everyone or one class.", planned: [] },
   { key: "practical", label: "Practical Training", path: "/practical", icon: HeartPulse, roles: STAFF, phase: "live",
     summary: "Workplace placement and practical evidence.",
     planned: ["Workplace placements", "Supervisor details", "Logbooks and practical hours", "Practical assessment evidence"] },
@@ -80,8 +90,8 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "communication", label: "Communication", path: "/communication", icon: Megaphone, roles: MGMT, phase: "live",
     summary: "SMS to learners, applicants and staff, and the automatic SMS.",
     planned: ["Registration confirmations", "Outstanding document and payment reminders", "Assessment and timetable announcements", "Attendance warnings", "Graduation and completion notices", "Email and WhatsApp integration"] },
-  { key: "messages", label: "Messages", path: "/messages", icon: MessageCircle, roles: ADMIN, phase: "live",
-    summary: "Private chat between administrators and Management.", planned: [] },
+  { key: "messages", label: "Messages", path: "/messages", icon: MessageCircle, roles: ["super_admin", "admin", "facilitator", "student"], phase: "live",
+    summary: "Private chat: Management, administrators, facilitators and learners.", planned: [] },
   { key: "approvals", label: "Approvals", path: "/approvals", icon: CheckCheck, roles: MGMT, phase: "live",
     summary: "Payments, deregistrations and deletions waiting for management approval.", planned: [] },
   { key: "gate", label: "Gate", path: "/gate", icon: ScanLine, roles: ["super_admin", "admin", "staff"], phase: "live",

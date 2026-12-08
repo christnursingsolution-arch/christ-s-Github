@@ -12,6 +12,10 @@ interface Contact {
   full_name: string;
   email: string | null;
   is_management: boolean;
+  /** management / admin / facilitator / learner (database update 056) */
+  kind?: string;
+  /** a learner's student number and class */
+  detail?: string | null;
   last_body: string | null;
   last_at: string | null;
   last_from_me: boolean;
@@ -107,14 +111,15 @@ function shortWhen(iso: string | null) {
   return d.toDateString() === new Date().toDateString() ? time(iso) : d.toLocaleDateString("en-ZA", { day: "numeric", month: "short" });
 }
 
-export function useChatContacts() {
+export function useChatContacts(withId?: string | null) {
   const { session } = useAuth();
   return useQuery({
-    queryKey: ["chat", "contacts", session?.user.id],
+    queryKey: ["chat", "contacts", session?.user.id, withId ?? null],
     enabled: Boolean(session),
     refetchInterval: 30_000,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("chat_contacts");
+      let { data, error } = await supabase.rpc("chat_contacts", withId ? { _with: withId } : {});
+      if (error && withId) ({ data, error } = await supabase.rpc("chat_contacts")); // before update 056
       if (error) {
         if (/chat_contacts/.test(error.message)) return null; // database update 049 not run yet
         throw error;
@@ -123,6 +128,12 @@ export function useChatContacts() {
     },
   });
 }
+
+const KIND_LABEL: Record<string, { label: string; tone: "green" | "slate" | "gold" | "blue" }> = {
+  management: { label: "Management", tone: "green" }, admin: { label: "Administrator", tone: "slate" },
+  facilitator: { label: "Facilitator", tone: "gold" }, learner: { label: "Learner", tone: "blue" }, staff: { label: "Staff", tone: "slate" },
+};
+const kindOf = (c: Contact) => KIND_LABEL[c.kind ?? (c.is_management ? "management" : "admin")] ?? KIND_LABEL.staff;
 
 function Avatar({ name, management }: { name: string; management: boolean }) {
   return (
@@ -137,7 +148,15 @@ export default function Messages() {
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
   const withId = params.get("with");
-  const contacts = useChatContacts();
+  const contacts = useChatContacts(withId);
+  const { hasRole } = useAuth();
+  const learner = hasRole("student") && !hasRole("super_admin", "admin", "facilitator");
+  const facilitator = hasRole("facilitator") && !hasRole("super_admin", "admin");
+  const intro = learner
+    ? "Ask the office or your facilitator a question, or send a document (e.g. proof of payment). Only you and the person you write to can see the conversation."
+    : facilitator
+      ? "Private chat with the office and with the learners you teach. Only the two people in a conversation can see it."
+      : "Private chat with Management, administrators, facilitators and learners. Only the two people in a conversation can see it.";
   const [search, setSearch] = useState("");
 
   // Live: refresh when a message arrives.
@@ -156,14 +175,14 @@ export default function Messages() {
   }, [me, queryClient]);
 
   const list = contacts.data ?? [];
-  const filtered = list.filter((c) => !search.trim() || `${c.full_name} ${c.email ?? ""}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const filtered = list.filter((c) => !search.trim() || `${c.full_name} ${c.email ?? ""} ${c.detail ?? ""}`.toLowerCase().includes(search.trim().toLowerCase()));
   const current = list.find((c) => c.user_id === withId) ?? null;
   const open = (id: string | null) => setParams(id ? { with: id } : {}, { replace: false });
 
   if (contacts.data === null) {
     return (
       <div>
-        <PageHeader title="Messages" description="Chat between administrators and Management." />
+        <PageHeader title="Messages" description={intro} />
         <Alert tone="gold">Run database update 049 in Supabase to switch on Messages (see the README).</Alert>
       </div>
     );
@@ -171,7 +190,7 @@ export default function Messages() {
 
   return (
     <div>
-      <PageHeader title="Messages" description="Private chat between administrators and Management. Only the two people in a conversation can see it." />
+      <PageHeader title="Messages" description={intro} />
       {contacts.error && <div className="mb-4"><Alert>{friendlyError(contacts.error)}</Alert></div>}
       <Card className="flex h-[calc(100vh-15rem)] min-h-[28rem] overflow-hidden">
         {/* People */}
@@ -183,7 +202,7 @@ export default function Messages() {
             </div>
           </div>
           {contacts.isLoading ? <Spinner /> : !filtered.length ? (
-            <EmptyState icon={<MessageSquare className="h-8 w-8" />} title="Nobody to chat to yet" description="Administrators and Management with an approved login show here." />
+            <EmptyState icon={<MessageSquare className="h-8 w-8" />} title="Nobody to chat to yet" description={learner ? "The office and your facilitator show here once your class is set up." : "People with an approved login show here."} />
           ) : (
             <ul className="flex-1 overflow-y-auto">
               {filtered.map((c) => (
@@ -198,7 +217,7 @@ export default function Messages() {
                       </span>
                       <span className="flex items-center gap-2">
                         <span className={cn("truncate text-xs", c.unread ? "font-semibold text-slate-800" : "text-slate-500")}>
-                          {c.last_body ? `${c.last_from_me ? "You: " : ""}${c.last_body}` : c.is_management ? "Management" : "Administrator"}
+                          {c.last_body ? `${c.last_from_me ? "You: " : ""}${c.last_body}` : c.detail ? `${kindOf(c).label} · ${c.detail}` : kindOf(c).label}
                         </span>
                         {c.unread > 0 && <span className="ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white">{c.unread}</span>}
                       </span>
@@ -322,7 +341,7 @@ function Thread({ me, other, onBack }: { me: string; other: Contact; onBack: () 
         <Avatar name={other.full_name} management={other.is_management} />
         <div className="min-w-0">
           <div className="truncate text-sm font-bold text-brand-900">{other.full_name}</div>
-          <div className="text-xs text-slate-500">{other.is_management ? <Badge tone="green">Management</Badge> : <Badge tone="slate">Administrator</Badge>}</div>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500"><Badge tone={kindOf(other).tone}>{kindOf(other).label}</Badge>{other.detail && <span>{other.detail}</span>}</div>
         </div>
       </div>
       <div className="flex-1 space-y-1 overflow-y-auto bg-slate-50 px-4 py-4">
