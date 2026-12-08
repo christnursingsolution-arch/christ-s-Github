@@ -163,6 +163,7 @@ async function brevoSms(apiKey: string, sender: string, to: string, text: string
 /** Brevo's answer, in plain words where we know what it means. */
 function smsError(status: number, body: string) {
   if (status === 402 || /credit/i.test(body)) return "Not enough SMS credits in Brevo – buy SMS credits in Brevo.";
+  if (/unrecognised IP|authorised_ips/i.test(body)) return "Brevo blocked the server's IP address. In Brevo go to Security → Authorised IPs and switch off the IP blocking.";
   if (status === 401) return "Brevo did not accept the API key.";
   return `${status} ${body}`.slice(0, 500);
 }
@@ -798,7 +799,9 @@ Deno.serve(async (req) => {
     const siteUrl = (() => {
       const raw = (Deno.env.get("SITE_URL") || "").trim();
       if (!raw) return "";
-      try { return new URL(raw.includes("://") ? raw : `https://${raw}`).origin; } catch { return ""; }
+      // Only the web address itself (e.g. cns-ims.vercel.app), whatever was typed around it.
+      const host = raw.replace(/^[a-z]*(:\/*|\/\/+)/i, "").match(/^([a-z0-9-]+\.)+[a-z]{2,}(:\d+)?/i)?.[0];
+      return host ? `https://${host.toLowerCase()}` : "";
     })();
     const logoUrl = siteUrl ? `${siteUrl}/logo.png` : null;
 
