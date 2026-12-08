@@ -411,15 +411,24 @@ export default function Apply() {
                 </div>
                 {sponsorPaysFee && fee > 0 && <p className="rounded-xl bg-gold-50 p-3 text-sm text-brand-900 sm:col-span-2">Your sponsor pays the registration fee, so you don’t need to pay it now. We will confirm the bursary with your sponsor.</p>}
               </>}
+              {/* Banking details: whenever the applicant pays the registration fee themselves */}
+              {!sponsorPaysFee && (
+                <div className="sm:col-span-2">
+                  {fee > 0 ? (
+                    <div className="rounded-xl border border-brand-200 p-4">
+                      <h3 className="mb-2 font-semibold text-brand-900">{funding === "bursary" ? "Your sponsor does not pay the registration fee – please pay it" : "Pay the registration fee"}</h3>
+                      <PaymentDetails fee={fee} settings={settings} reference={values.id_number.trim() || "your ID number"} />
+                    </div>
+                  ) : !values.qualification_id ? (
+                    <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">Choose your programme at the top of the form to see the registration fee and our banking details.</p>
+                  ) : funding === "self" ? (
+                    <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">There is no registration fee for this programme.</p>
+                  ) : null}
+                </div>
+              )}
             </Section>
 
-            {fee > 0 && !sponsorPaysFee && (
-              <Section n={7} title="Pay the registration fee">
-                <div className="sm:col-span-2"><PaymentDetails fee={fee} settings={settings} reference={values.id_number.trim() || "your ID number"} /></div>
-              </Section>
-            )}
-
-            <Section n={fee > 0 && !sponsorPaysFee ? 8 : 7} title="Documents">
+            <Section n={7} title="Documents">
               <p className="text-sm text-slate-600 sm:col-span-2">
                 Upload a PDF or a clear photo of each document (max {MAX_MB} MB each). Your application can only be submitted once all documents are attached.
               </p>
