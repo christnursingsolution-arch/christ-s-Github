@@ -33,6 +33,8 @@ export function BulkDeleteBar({ kind, picked, names, onClear, onDone }: {
   onDone: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  // Applications: also delete the learner if the applicant was already enrolled.
+  const [withLearner, setWithLearner] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [result, setResult] = useState<{ tone: "green" | "red" | "gold"; text: string } | null>(null);
   const word = kind === "student" ? "learner" : "application";
@@ -44,7 +46,7 @@ export function BulkDeleteBar({ kind, picked, names, onClear, onDone }: {
     let done = 0;
     setProgress({ done: 0, total: ids.length });
     for (const id of ids) {
-      const r = await managementDelete(kind, id, reason, code);
+      const r = await managementDelete(kind, id, reason, code, kind === "application" && withLearner);
       const problem = r.problem ?? approvalProblem(r.status);
       if (problem && done === 0 && failed.length === 0 && r.status && r.status !== "done") {
         // Wrong or locked security code: stop before anything is deleted.
@@ -95,7 +97,22 @@ export function BulkDeleteBar({ kind, picked, names, onClear, onDone }: {
         danger
         onClose={() => setOpen(false)}
         onSubmit={run}
-      />
+      >
+        {kind === "application" && <LearnerTick checked={withLearner} onChange={setWithLearner} many={n !== 1} />}
+      </ApprovalDialog>
     </>
+  );
+}
+
+/** "Also delete the learner": for applicants who were already enrolled. */
+export function LearnerTick({ checked, onChange, many }: { checked: boolean; onChange: (on: boolean) => void; many?: boolean }) {
+  return (
+    <label className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+      <input type="checkbox" className="mt-0.5 h-4 w-4 accent-red-600" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>
+        <strong>Also delete the learner</strong> if {many ? "an applicant was" : "this applicant was"} already enrolled
+        <span className="block text-xs text-red-800">Their learner file, marks, attendance, portal login and files are deleted too. Without this tick, enrolled applicants are skipped.</span>
+      </span>
+    </label>
   );
 }

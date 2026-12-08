@@ -527,3 +527,4 @@ When an applicant chooses "I have a bursary or sponsor", the form states that co
 - Every delete is written to History with who, when and why. Run SQL **063**.
 - Fix (**064**): payments, online payments, payment requests and item loans of a deleted learner/application are kept, labelled "Deleted learner: Name (SN…)" (shown on Finance). Run SQL **064** before deleting.
 - **Delete several at once:** Management sees tick boxes on Students and Admissions. Tick the rows (or the header box for everything shown), then "Delete all N" – one reason and one security code for the whole batch. A wrong code stops before anything is deleted; anything that can't be deleted is listed.
+- **065:** when deleting applications, Management can tick "Also delete the learner" for applicants who were already enrolled (one or many). Without the tick those are skipped with a message. Run SQL **065**.

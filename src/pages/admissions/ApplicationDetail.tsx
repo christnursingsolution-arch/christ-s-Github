@@ -12,6 +12,7 @@ import { PaymentsPanel, usePayments } from "@/components/PaymentsPanel";
 import { useGroups, useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
 import { useOnboardingDocuments } from "@/pages/settings/OnboardingTab";
 import { BursaryPanel } from "@/components/BursaryPanel";
+import { LearnerTick } from "@/components/BulkDelete";
 import { managementDelete, notifyApplicant, sendApplicantEmail, supabase } from "@/lib/supabase";
 import type { ActionRequest, Application, ApplicationStatus } from "@/lib/types";
 import { formatDate, formatRand, friendlyError, fullName, MODE_LABELS } from "@/lib/utils";
@@ -66,6 +67,7 @@ export default function ApplicationDetail() {
   const [error, setError] = useState("");
   const isManagement = useAuth().hasRole("super_admin");
   const [deleting, setDeleting] = useState(false);
+  const [withLearner, setWithLearner] = useState(false);
   const who = useStaffNames();
   // Approve / provisionally accept / enrol need Management (code on site, or sent for approval).
   const [ask, setAsk] = useState<{ kind: "application_status" | "application_enrol"; title: string; text: string; payload: Record<string, unknown> } | null>(null);
@@ -330,16 +332,19 @@ export default function ApplicationDetail() {
         danger
         onClose={() => setDeleting(false)}
         onSubmit={async (input) => {
-          const r = await managementDelete("application", a.id, input.reason, input.code);
+          const r = await managementDelete("application", a.id, input.reason, input.code, withLearner);
           if (r.problem) return r.problem;
           const problem = approvalProblem(r.status);
           if (problem) return problem;
           queryClient.invalidateQueries({ queryKey: ["applications"] });
           queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+          queryClient.invalidateQueries({ queryKey: ["students"] });
           navigate("/admissions");
           return null;
         }}
-      />
+      >
+        <LearnerTick checked={withLearner} onChange={setWithLearner} />
+      </ApprovalDialog>
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
       {pendingAsk ? (
         <div className="mb-4">
