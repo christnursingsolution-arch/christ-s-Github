@@ -54,6 +54,7 @@ import EnrolmentLetter from "@/pages/EnrolmentLetter";
 import SetPassword from "@/pages/SetPassword";
 import StudentCardPage from "@/pages/students/StudentCardPage";
 import StudentCardsBatch from "@/pages/students/StudentCardsBatch";
+import ImportLearners from "@/pages/students/ImportLearners";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } } });
 
@@ -110,6 +111,7 @@ export default function App() {
               <Route path="my-file" element={<RequireRole roles={["student"]}><MyProfile /></RequireRole>} />
               <Route path="students" element={<RequireRole roles={STAFF}><StudentsList /></RequireRole>} />
               <Route path="students/new" element={<RequireRole roles={ADMIN}><StudentForm /></RequireRole>} />
+              <Route path="students/import" element={<RequireRole roles={ADMIN}><ImportLearners /></RequireRole>} />
               <Route path="students/:id" element={<RequireRole roles={STAFF}><StudentProfile /></RequireRole>} />
               <Route path="students/:id/card" element={<RequireRole roles={ADMIN}><StudentCardPage /></RequireRole>} />
               <Route path="cards" element={<RequireRole roles={ADMIN}><StudentCardsBatch /></RequireRole>} />

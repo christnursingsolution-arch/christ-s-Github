@@ -419,3 +419,15 @@ No database update needed. Open **Reports & Analytics** in the menu (administrat
 - **Monthly email:** on the 1st of each month, everyone with Management access gets last month's summary by email: learners, applications, attendance, pass rate, practical hours, money received, uniform sales, arrears and low stock. Management can also click **Email last month's report** on the Reports page.
   1. Redeploy the **Application-email** Edge Function (paste the new `supabase/functions/application-email/index.ts`).
   2. Open `supabase/cron/monthly_report.sql`, replace `YOUR-REMINDER-SECRET` with the same text as your `REMINDER_SECRET` secret, and run it once in the Supabase SQL Editor. Do not save the secret in GitHub.
+
+### Import existing learners and their past payments (update 053)
+
+Run `supabase/migrations/20261208000053_learner_import.sql` once in the Supabase SQL Editor.
+
+**Student Management → Import from spreadsheet** (administrators):
+
+1. **Learners.** In Google Drive open the list and choose *File → Download → Microsoft Excel (.xlsx)* (or CSV), then choose that file. A preview shows each row with **OK** or what is wrong; rows with problems are left out. Common headings (Name, Surname, ID, Cell, Email, Course, Group, Date registered, Status, Fee plan, Monthly fee, Months, First payment month…) are recognised. *Download template* gives the full list.
+   - **Nobody is emailed, sent an SMS or notified** when they are added, and **no portal login** is made. Portal access can be given later from each learner's file.
+   - A learner already in the system (same ID number or student number, or the same name when neither is given) is skipped, so importing twice is safe. Old student numbers are kept.
+   - After the import they are like every other learner: active and pending learners get the monthly payment reminders and birthday wishes, and appear in reports.
+2. **Payments they already made** (Management, with the security code). One row per payment: student number or ID number, payment date, amount, and optionally type, method and reference. Payments go straight onto the accounts. A payment already on the account is skipped. **Import the payments on the same day as the learners**, before the 08:00 reminder run, so nobody is reminded about months they already paid.
