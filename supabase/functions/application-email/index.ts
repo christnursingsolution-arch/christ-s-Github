@@ -766,6 +766,8 @@ async function startPayfast(req: Request, input: Record<string, unknown>) {
 
 /** The live CNS-IMS address. Used when SITE_URL is not set. */
 const LIVE_SITE = "christ-s-github.vercel.app";
+/** Your own domain: students., admin. and management. in front of it are CNS-IMS portals. */
+const OWN_DOMAIN = "christnursingsolution.co.za";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -820,8 +822,20 @@ Deno.serve(async (req) => {
     // cns-ims.vercel.app was an early guess that never existed, so it is skipped if it is still saved.
     const configured = ((h) => (h === "cns-ims.vercel.app" ? "" : h))(hostOf(Deno.env.get("SITE_URL")));
     const ourSites = new Set([LIVE_SITE, configured, ...(Deno.env.get("EXTRA_SITES") ?? "").split(",").map(hostOf)].filter(Boolean));
+    // Separate portals on your own domain: students.<domain>, admin.<domain>, management.<domain>.
+    // PORTAL_DOMAIN (e.g. christnursingsolution.co.za) switches them on for every email;
+    // until then they are used only when the button was pressed on one of those portals.
+    const portalDomain = hostOf(Deno.env.get("PORTAL_DOMAIN"));
+    const portalHost = (h: string) =>
+      [portalDomain, OWN_DOMAIN].filter(Boolean).map((b) => h.match(new RegExp(`^(?:students|admin|management)\\.(${b.replace(/\./g, "\\.")})$`))?.[1]).find(Boolean) ?? "";
     const fromPage = hostOf(req.headers.get("origin"));
-    const siteUrl = `https://${ourSites.has(fromPage) ? fromPage : configured || LIVE_SITE}`;
+    const siteUrl = `https://${ourSites.has(fromPage) || portalHost(fromPage) ? fromPage : configured || LIVE_SITE}`;
+    const portalBase = portalDomain || portalHost(fromPage);
+    type Portal = "students" | "admin" | "management";
+    /** The address of one portal: learners, staff (admin, facilitators, staff portal) or Management. */
+    const portalSite = (p: Portal) => (portalBase ? `https://${p}.${portalBase}` : siteUrl);
+    const portalForRoles = (roles: string[]): Portal =>
+      roles.length > 0 && roles.every((x) => x === "student") ? "students" : roles.includes("super_admin") ? "management" : "admin";
     const logoUrl = siteUrl ? `${siteUrl}/logo.png` : null;
 
     // ------------------------------------------------------------------
@@ -946,7 +960,7 @@ Deno.serve(async (req) => {
         cancelled: ["Your uniform order was cancelled", `Your uniform order was cancelled${o.cancel_reason ? `: ${o.cancel_reason}` : "."} Please contact the office if you have questions.`],
       };
       const [subjectText, intro] = msg[o.status] ?? msg.ordered;
-      const trackUrl = siteUrl ? `${siteUrl}/uniform/${o.track_token}` : "";
+      const trackUrl = `${portalSite("students")}/uniform/${o.track_token}`;
       const html = layout(institution, logoUrl, `<p>Dear ${esc(s.first_names || "learner")},</p>
         <p>${esc(intro)}</p>
         ${box(`<strong>${esc(what)}</strong>${o.name_on_uniform ? `<br>Name on the uniform: ${esc(o.name_on_uniform)}` : ""}<br>Amount: ${esc(rand(Number(o.total)))}<br>Student number: ${esc(s.student_number)}`)}
@@ -985,7 +999,7 @@ Deno.serve(async (req) => {
           ${box(esc(preview).replace(/\n/g, "<br>"))}
           ${m.attachment_name ? `<p style="font-size:13px;color:#475569">Attachment: ${esc(m.attachment_name)} (open it in your staff portal)</p>` : ""}
           <p>Please log in to your staff portal to read and reply.</p>
-          ${siteUrl ? button(`${siteUrl}/my-portal?tab=messages`, "Open my staff portal") : ""}`,
+          ${button(`${portalSite("admin")}/my-portal?tab=messages`, "Open my staff portal")}`,
           `${esc(institution)} · staff portal`);
         const subject = `New message from ${institution}`;
         const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution }, { email: s.email, name: s.first_names ?? "" }, settings?.contact_email ?? null, subject, html);
@@ -1083,7 +1097,7 @@ Deno.serve(async (req) => {
           ${message ? box(esc(message).replace(/\n/g, "<br>")) : ""}
           ${table}
           <p>If anything changes we will let you know. Please contact the office if you have any questions.</p>
-          ${siteUrl ? button(`${siteUrl}/${r.student_id ? "my-file" : "timetables"}`, "Open CNS-IMS") : ""}`,
+          ${button(r.student_id ? `${portalSite("students")}/my-file` : `${portalSite("admin")}/timetables`, "Open CNS-IMS")}`,
           `${esc(institution)} · timetable`);
         const res = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution }, { email: r.email, name: r.name }, settings?.contact_email ?? null, subject, html);
         await db.from("email_log").insert({ application_id: null, student_id: r.student_id, email_type: "timetable", to_email: r.email, subject, success: res.ok, error: res.error });
@@ -1150,7 +1164,7 @@ Deno.serve(async (req) => {
           <table style="border-collapse:collapse;font-size:14px;margin:10px 0">${rows}</table>
           ${kind !== "cancelled" && cs.meeting_url ? button(cs.meeting_url, `Join on ${PLATFORM[cs.platform] ?? "the meeting"}`) : ""}
           <p>Please join on time and keep your camera on when asked. Attendance is taken for online classes too.</p>
-          ${siteUrl ? `<p><a href="${siteUrl}/my-classes">See all your classes in your portal</a></p>` : ""}`,
+          ${siteUrl ? `<p><a href="${portalSite("students")}/my-classes">See all your classes in your portal</a></p>` : ""}`,
           `${esc(institution)} · online class`);
         const res = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution }, { email: s.email, name }, settings?.contact_email ?? null, subject, html);
         await db.from("email_log").insert({ application_id: null, student_id: s.id, email_type: "online_class", to_email: s.email, subject, success: res.ok, error: res.error });
@@ -1174,8 +1188,8 @@ Deno.serve(async (req) => {
       const ROLE_NAMES: Record<string, string> = { super_admin: "Management", admin: "Administrator", facilitator: "Facilitator", staff: "Staff", student: "Learner" };
       const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
       const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
-      const loginUrl = siteUrl ? `${siteUrl}/login` : "";
-      const setPasswordUrl = siteUrl ? `${siteUrl}/set-password` : undefined;
+      // Each person's links open their own portal (the page they are on for "Forgot password?").
+      const siteFor = (roles: string[]) => (roles.length ? portalSite(portalForRoles(roles)) : siteUrl);
       const validEmail = (v: unknown) => typeof v === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 
       const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -1190,7 +1204,8 @@ Deno.serve(async (req) => {
       // page checks the code only when the person saves their new password, so
       // email scanners that open links cannot use it up, and no Supabase
       // redirect settings are needed.
-      async function passwordLink(email: string, type: "recovery" | "invite", fullName?: string, requestedAs = "staff") {
+      async function passwordLink(email: string, type: "recovery" | "invite", fullName?: string, requestedAs = "staff", site = siteUrl) {
+        const setPasswordUrl = `${site}/set-password`;
         const { data, error } = await db.auth.admin.generateLink(type === "invite"
           ? { type, email, options: { redirectTo: setPasswordUrl, data: { full_name: fullName ?? "", requested_as: requestedAs } } }
           : { type, email, options: { redirectTo: setPasswordUrl } });
@@ -1204,6 +1219,7 @@ Deno.serve(async (req) => {
 
       async function sendAccessEmail(opts: { to: string; name: string; roles: string[]; kind: "approved" | "details" | "invite" | "forgot"; link?: string; note?: string }) {
         const first = opts.name.split(" ")[0] || "there";
+        const loginUrl = `${siteFor(opts.roles)}/login`;
         const roleText = opts.roles.map((r) => ROLE_NAMES[r] ?? r).join(", ");
         const intro = {
           approved: `Good news – Management has <strong>approved your registration</strong> on CNS-IMS, the ${esc(institution)} system.`,
@@ -1307,7 +1323,7 @@ Deno.serve(async (req) => {
         }
         if (prof.access_status === "rejected") return json({ error: "This registration was rejected. Management must approve it first." }, 400);
         const { data: roles } = await db.from("user_roles").select("role").eq("user_id", prof.id);
-        const { link } = await passwordLink(prof.email, "recovery");
+        const { link } = await passwordLink(prof.email, "recovery", undefined, undefined, siteFor((roles ?? []).map((x: { role: string }) => x.role)));
         const r = await sendAccessEmail({ to: prof.email, name: prof.full_name || (staff ? `${staff.first_names} ${staff.surname}` : ""), roles: (roles ?? []).map((x: { role: string }) => x.role), kind: "details", link });
         if (!r.ok) return json({ error: "Email could not be sent", detail: r.error }, 502);
         return json({ sent: prof.email });
@@ -1331,7 +1347,7 @@ Deno.serve(async (req) => {
       if (existing) return json({ error: `Someone already registered with this email. Approve them on Settings → Users & roles and link this ${isLearner ? "learner" : "staff"} file.` }, 400);
 
       const name = `${staff.first_names} ${staff.surname}`.trim();
-      const { link, userId: newId } = await passwordLink(email, "invite", name, isLearner ? "learner" : "staff");
+      const { link, userId: newId } = await passwordLink(email, "invite", name, isLearner ? "learner" : "staff", siteFor([role]));
       if (!newId) return json({ error: "The login could not be created." }, 502);
       const { data: res, error: decErr } = await asCaller.rpc("decide_user_access", {
         _user_id: newId, _decision: "approve", _role: role, _link_id: staff.id, _note: `Login created from the ${isLearner ? "learner" : "staff"} file`, _key: key,
@@ -1405,7 +1421,7 @@ Deno.serve(async (req) => {
       const okCron = Boolean(secret) && req.headers.get("x-cron-secret") === secret;
       if (!okCron && !(await callerIsManagement())) return json({ error: "Not allowed" }, 403);
       const today = new Date(Date.now() + 2 * 3600 * 1000).toISOString().slice(0, 10);
-      return json(await sendMonthlyReport(db, apiKey, fromEmail, siteUrl, logoUrl, today));
+      return json(await sendMonthlyReport(db, apiKey, fromEmail, portalSite("management"), logoUrl, today));
     }
 
     // ------------------------------------------------------------------
@@ -1436,7 +1452,7 @@ Deno.serve(async (req) => {
         if (already?.length) continue;
 
         const institution: string = ctx.settings?.institution_name || "Christ Nursing Solution Academy";
-        const trackUrl = siteUrl && app.tracking_token ? `${siteUrl}/applicationstatus?t=${app.tracking_token}` : null;
+        const trackUrl = siteUrl && app.tracking_token ? `${portalSite("students")}/applicationstatus?t=${app.tracking_token}` : null;
         const when = daysLeft > 1 ? `in ${daysLeft} days` : daysLeft === 1 ? "tomorrow" : daysLeft === 0 ? "today" : `${-daysLeft} day${daysLeft === -1 ? "" : "s"} ago`;
         const subject = daysLeft < 0 ? `Overdue: signed documents for ${institution}` : `Reminder: signed documents due ${daysLeft === 0 ? "today" : fmtDate(ctx.deadline)}`;
         const html = layout(institution, logoUrl, `<p>Dear ${esc(app.first_names)},</p>
@@ -1459,8 +1475,8 @@ Deno.serve(async (req) => {
         if (ok) result.sent++; else result.failed++;
         result.details.push(`${app.reference_number}: ${ok ? "sent" : err}`);
       }
-      const payments = await sendPaymentReminders(db, apiKey, fromEmail, siteUrl, logoUrl, today);
-      const compliance = await sendComplianceAlerts(db, apiKey, fromEmail, siteUrl, logoUrl, today);
+      const payments = await sendPaymentReminders(db, apiKey, fromEmail, portalSite("students"), logoUrl, today);
+      const compliance = await sendComplianceAlerts(db, apiKey, fromEmail, portalSite("management"), logoUrl, today);
       const birthdays = await sendBirthdayWishes(db, apiKey, fromEmail, logoUrl, today);
       return json({ documents: result, payments, compliance, birthdays });
     }
@@ -1498,7 +1514,7 @@ Deno.serve(async (req) => {
     const contact = [settings?.contact_phone, settings?.contact_email].filter(Boolean).map(esc).join(" · ");
     const owing = Math.max(0, Number(app.registration_fee_due || 0) - (paid ?? []).reduce((s: number, p: { amount: number }) => s + Number(p.amount), 0));
 
-    const trackUrl = siteUrl && app.tracking_token ? `${siteUrl}/applicationstatus?t=${app.tracking_token}` : null;
+    const trackUrl = siteUrl && app.tracking_token ? `${portalSite("students")}/applicationstatus?t=${app.tracking_token}` : null;
     const trackButton = trackUrl ? button(trackUrl, "Track my application") : "";
     const docsReceived = ctx.fileNames.filter((n) => !n.startsWith("signed-")).map((n) => DOC_LABELS[n.split(".")[0]] ?? n);
     // Ways to pay the registration fee: online (PayFast), bank transfer (EFT) or at our office.
@@ -1601,7 +1617,7 @@ Deno.serve(async (req) => {
         break;
       case "enrolled": {
         subject = `Congratulations ${app.first_names} – you have been accepted and enrolled`;
-        const letterUrl = siteUrl && student?.letter_token ? `${siteUrl}/letter/${student.letter_token}` : null;
+        const letterUrl = siteUrl && student?.letter_token ? `${portalSite("students")}/letter/${student.letter_token}` : null;
         body = `<p>Dear ${name},</p>
           <p><strong style="color:${GREEN};font-size:17px">Congratulations!</strong> We are delighted to inform you that you have been <strong style="color:${GREEN}">accepted and enrolled</strong> for ${programme}. Welcome to ${esc(institution)}!</p>
           ${student?.student_number ? box(`Your student number:<br><span style="font-size:22px;font-weight:700;color:${GREEN};font-family:monospace">${esc(student.student_number)}</span>`) : ""}

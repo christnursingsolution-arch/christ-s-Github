@@ -1,7 +1,8 @@
-import { Clock, Database, LogOut } from "lucide-react";
+import { ArrowRight, Clock, Database, DoorOpen, LogOut } from "lucide-react";
 import { Button, Card } from "@/components/ui";
 import { LogoMark } from "@/components/layout/Logo";
 import { useAuth } from "@/hooks/useAuth";
+import { currentPortal, PORTALS, portalForRoles, portalLoginUrl } from "@/lib/portalHost";
 
 function Screen({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
   return (
@@ -47,6 +48,27 @@ export function AwaitingAccess() {
       <Button variant="outline" onClick={signOut} className="mt-2">
         <LogOut className="h-4 w-4" /> Sign out
       </Button>
+    </Screen>
+  );
+}
+
+/** Signed in on a portal that is not theirs, e.g. a learner on admin.<domain>. */
+export function WrongPortal() {
+  const { signOut, session, roles } = useAuth();
+  const here = PORTALS[currentPortal() ?? "admin"];
+  const theirs = portalForRoles(roles);
+  const go = async () => {
+    await signOut();
+    window.location.href = portalLoginUrl(theirs);
+  };
+  return (
+    <Screen icon={<DoorOpen className="h-6 w-6" />} title={`This is the ${here.title}`}>
+      <p>You are signed in as <strong>{session?.user.email}</strong>. The {here.title} is only for {here.who}.</p>
+      <p>Please sign in on the <strong>{PORTALS[theirs].title}</strong> instead:<br /><span className="font-mono text-xs text-brand-700">{portalLoginUrl(theirs).replace(/^https?:\/\//, "")}</span></p>
+      <div className="flex flex-wrap justify-center gap-2 pt-2">
+        <Button variant="primary" onClick={go}>Go to the {PORTALS[theirs].title} <ArrowRight className="h-4 w-4" /></Button>
+        <Button variant="outline" onClick={signOut}><LogOut className="h-4 w-4" /> Sign out</Button>
+      </div>
     </Screen>
   );
 }

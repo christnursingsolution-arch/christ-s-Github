@@ -497,3 +497,13 @@ Password, portal and application links in emails no longer depend on SITE_URL be
 
 ### Proof of payment is optional on the application form
 Applicants can submit without proof of payment of the registration fee. The upload is still offered (marked optional), the banking details still show, and after submitting they see "Next step: pay the registration fee". The office follows up with the "Emails to applicant" / request-documents email on the application page. Frontend only – no SQL.
+
+### Separate portal addresses (students / admin / management)
+CNS-IMS can run on three addresses of your own domain, all pointing at the same Vercel project:
+- `students.christnursingsolution.co.za` – learners only
+- `admin.christnursingsolution.co.za` – administrators, facilitators and staff
+- `management.christnursingsolution.co.za` – Management only
+
+Each shows its own sign-in page. Someone who signs in on the wrong one is told which portal is theirs, with a button to go there. `christ-s-github.vercel.app` keeps working for everyone.
+
+Setup: add the three addresses in Vercel → Settings → Domains, and a CNAME record for each (`students`, `admin`, `management`) at Webisage with the value Vercel shows. Once all three are green, add the Supabase secret `PORTAL_DOMAIN` = `christnursingsolution.co.za` and redeploy **Application-email**, so every email link (login, password, portal, application tracking) opens the right portal.

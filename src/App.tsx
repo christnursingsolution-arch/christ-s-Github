@@ -39,7 +39,7 @@ import Practical from "@/pages/practical/Practical";
 import PlacementDetail from "@/pages/practical/PlacementDetail";
 import MyPortal from "@/pages/staffportal/MyPortal";
 import StaffInbox from "@/pages/staffportal/StaffInbox";
-import { AwaitingAccess, SetupRequired } from "@/pages/StatusScreens";
+import { AwaitingAccess, SetupRequired, WrongPortal } from "@/pages/StatusScreens";
 import { CoursePage, PostPage, PublicHome, VisitorHome } from "@/pages/website/PublicSite";
 import WebsiteAdmin from "@/pages/website/WebsiteAdmin";
 import Communication from "@/pages/communication/Communication";
@@ -58,6 +58,7 @@ import Uniforms from "@/pages/uniforms/Uniforms";
 import UniformTrack from "@/pages/UniformTrack";
 import EnrolmentLetter from "@/pages/EnrolmentLetter";
 import SetPassword from "@/pages/SetPassword";
+import { allowedHere, currentPortal } from "@/lib/portalHost";
 import StudentCardPage from "@/pages/students/StudentCardPage";
 import StudentCardsBatch from "@/pages/students/StudentCardsBatch";
 import ImportLearners from "@/pages/students/ImportLearners";
@@ -75,8 +76,10 @@ function Protected({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   if (loading) return <div className="flex h-screen items-center justify-center"><Spinner /></div>;
   // Visitors opening the main web address see the public website (when it is switched on).
-  if (!session) return pathname === "/" ? <VisitorHome /> : <Navigate to="/login" replace />;
+  // On the students./admin./management. addresses the home page is the sign-in page.
+  if (!session) return pathname === "/" && !currentPortal() ? <VisitorHome /> : <Navigate to="/login" replace />;
   if (!roles.length) return <AwaitingAccess />;
+  if (!allowedHere(roles)) return <WrongPortal />;
   return <>{children}</>;
 }
 

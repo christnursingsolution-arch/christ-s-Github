@@ -8,6 +8,7 @@ import { requestPasswordReset, supabase } from "@/lib/supabase";
 import { friendlyError } from "@/lib/utils";
 import { useWebsiteSettings } from "@/pages/website/websiteShared";
 import { NEXT_KEY } from "@/pages/CardCheck";
+import { currentPortal, PORTALS, portalLoginUrl, type Portal } from "@/lib/portalHost";
 
 type Mode = "signin" | "signup" | "reset";
 
@@ -18,7 +19,8 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
-  const [joiningAs, setJoiningAs] = useState<"" | "staff" | "learner">("");
+  const portal = currentPortal();
+  const [joiningAs, setJoiningAs] = useState<"" | "staff" | "learner">(portal === "students" ? "learner" : portal ? "staff" : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -72,11 +74,13 @@ export default function Login() {
         <div className="relative">
           <LogoMark className="mb-8 h-40 w-40 shadow-2xl ring-4" />
           <h1 className="text-4xl font-bold leading-tight">
-            Institutional <br /> Management System
+            {portal ? PORTALS[portal].title : <>Institutional <br /> Management System</>}
           </h1>
           <div className="mt-4 h-1 w-20 rounded bg-gold-400" />
           <p className="mt-6 max-w-md text-brand-100">
-            One place for learner records, admissions, attendance, assessments, finances and QCTO compliance evidence.
+            {portal === "students"
+              ? "Your classes, attendance, payments, notices and messages – all in one place."
+              : "One place for learner records, admissions, attendance, assessments, finances and QCTO compliance evidence."}
           </p>
           <ul className="mt-8 space-y-3 text-sm text-brand-100">
             {["Digital file for every learner", "Role-based access for staff and learners", "Records owned by the institution"].map((t) => (
@@ -94,14 +98,14 @@ export default function Login() {
           <div className="mb-8 flex flex-col items-center text-center lg:hidden">
             <LogoMark className="h-28 w-28 shadow-lg ring-4" />
             <div className="mt-3 font-bold text-brand-900">CHRIST NURSING SOLUTION ACADEMY</div>
-            <div className="text-xs font-semibold tracking-widest text-gold-600">CNS-IMS</div>
+            <div className="text-xs font-semibold tracking-widest text-gold-600">{portal ? PORTALS[portal].title.toUpperCase() : "CNS-IMS"}</div>
           </div>
           <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
             <h2 className="text-xl font-bold text-brand-900">
               {mode === "signin" ? "Sign in" : mode === "signup" ? "Create an account" : "Reset your password"}
             </h2>
             <p className="mt-1 text-sm text-slate-500">
-              {mode === "signin" && "Welcome back. Sign in to continue."}
+              {mode === "signin" && (portal ? `${PORTALS[portal].title} – for ${PORTALS[portal].who}.` : "Welcome back. Sign in to continue.")}
               {mode === "signup" && "For staff and enrolled learners of the academy only. Learners must use the email address on their learner file. Management approves every new account before it can be used."}
               {mode === "reset" && "Enter your email and we'll send you a reset link."}
             </p>
@@ -111,13 +115,13 @@ export default function Login() {
                   <Field label="Full name" required>
                     <Input value={fullName} onChange={(e) => setFullName(e.target.value)} required autoComplete="name" />
                   </Field>
-                  <Field label="I am joining as" required>
+                  {!portal && <Field label="I am joining as" required>
                     <Select value={joiningAs} onChange={(e) => setJoiningAs(e.target.value as typeof joiningAs)} required>
                       <option value="">Choose…</option>
                       <option value="staff">A staff member</option>
                       <option value="learner">A learner</option>
                     </Select>
-                  </Field>
+                  </Field>}
                   <Field label="Cellphone number">
                     <Input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
                   </Field>
@@ -155,7 +159,15 @@ export default function Login() {
               )}
             </div>
           </div>
-          {websitePublished && (
+          {portal && (
+            <div className="mt-4 text-center text-xs text-slate-500">
+              Other portals:{" "}
+              {(Object.keys(PORTALS) as Portal[]).filter((p) => p !== portal).map((p, i) => (
+                <span key={p}>{i > 0 && " · "}<a href={portalLoginUrl(p)} className="font-medium text-brand-700 hover:underline">{PORTALS[p].title}</a></span>
+              ))}
+            </div>
+          )}
+          {websitePublished && !portal && (
             <Link to="/home" className="mt-2 block text-center text-sm text-slate-500 hover:underline">← Back to our website</Link>
           )}
         </div>

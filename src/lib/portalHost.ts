@@ -1,0 +1,46 @@
+import type { AppRole } from "@/lib/types";
+
+/**
+ * CNS-IMS can be opened on three addresses of your own domain:
+ *   students.<domain>    learners
+ *   admin.<domain>       administrators, facilitators and staff
+ *   management.<domain>  Management
+ * It is one system: the address only decides who may sign in there and what the sign-in page says.
+ * Any other address (e.g. christ-s-github.vercel.app) works for everyone, as before.
+ */
+export type Portal = "students" | "admin" | "management";
+
+export const PORTALS: Record<Portal, { title: string; who: string; roles: AppRole[] }> = {
+  students: { title: "Student Portal", who: "learners", roles: ["student"] },
+  admin: { title: "Admin Portal", who: "administrators, facilitators and staff", roles: ["admin", "facilitator", "staff"] },
+  management: { title: "Management Portal", who: "Management", roles: ["super_admin"] },
+};
+
+const parts = () => window.location.hostname.toLowerCase().split(".");
+
+/** The portal this address belongs to, or null on any other address. */
+export function currentPortal(): Portal | null {
+  const p = parts();
+  if (p.length < 3) return null;
+  return p[0] in PORTALS ? (p[0] as Portal) : null;
+}
+
+/** Which portal a person belongs to. */
+export function portalForRoles(roles: AppRole[]): Portal {
+  if (roles.length > 0 && roles.every((r) => r === "student")) return "students";
+  if (roles.includes("super_admin")) return "management";
+  return "admin";
+}
+
+/** May this person use the portal they are on? (Always yes on other addresses.) */
+export function allowedHere(roles: AppRole[]): boolean {
+  const here = currentPortal();
+  return !here || roles.some((r) => PORTALS[here].roles.includes(r));
+}
+
+/** The sign-in page of another portal on the same domain. */
+export function portalLoginUrl(p: Portal): string {
+  const rest = parts().slice(1).join(".");
+  const port = window.location.port ? `:${window.location.port}` : "";
+  return `${window.location.protocol}//${p}.${rest}${port}/login`;
+}
