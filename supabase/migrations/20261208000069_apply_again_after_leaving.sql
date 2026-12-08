@@ -53,13 +53,13 @@ begin
      or exists (select 1 from public.students s
              where upper(regexp_replace(coalesce(s.id_number, ''), '[\s-]', '', 'g')) = _id_norm
                and s.status <> 'withdrawn') then
-    raise exception 'CNS_DUPLICATE_ID: We have already received an application with this ID or passport number. Use "Track my application" to see its progress, or contact our office.';
+    raise exception 'CNS_DUPLICATE_ID: There is already an application in process (or a current learner) with this ID or passport number. Use "Track my application" to see its progress, or contact our office.';
   end if;
   if _email is not null and (
        exists (select 1 from public.applications x where lower(trim(x.email)) = _email
                and x.status in ('submitted', 'under_review', 'provisionally_accepted', 'approved'))
     or exists (select 1 from public.students s where lower(trim(s.email)) = _email and s.status <> 'withdrawn')) then
-    raise exception 'CNS_DUPLICATE_EMAIL: We have already received an application with this email address. Use "Track my application" to see its progress, or contact our office.';
+    raise exception 'CNS_DUPLICATE_EMAIL: There is already an application in process (or a current learner) with this email address. Use "Track my application" to see its progress, or contact our office.';
   end if;
 
   -- Guard against oversized submissions.
@@ -117,3 +117,30 @@ begin
   return query select _new.id, _new.reference_number;
 end;
 $$;
+
+-- Office tool: which records use this ID number / email? (Admissions -> "Check an ID number")
+create or replace function public.check_applicant(_id_number text, _email text default null)
+returns table (found_in text, record_id uuid, ref text, name text, status text, blocks boolean)
+language plpgsql stable security definer set search_path = public
+as $$
+declare
+  _id text := upper(regexp_replace(coalesce(_id_number, ''), '[\s-]', '', 'g'));
+  _em text := nullif(lower(trim(coalesce(_email, ''))), '');
+begin
+  if not public.is_staff_admin(auth.uid()) then raise exception 'Only administrators can do this'; end if;
+  return query
+    select 'application'::text, x.id, x.reference_number::text, trim(x.first_names || ' ' || x.surname), x.status::text,
+           x.status::text in ('submitted', 'under_review', 'provisionally_accepted', 'approved')
+    from public.applications x
+    where (_id <> '' and upper(regexp_replace(coalesce(x.id_number, ''), '[\s-]', '', 'g')) = _id)
+       or (_em is not null and lower(trim(x.email)) = _em)
+    union all
+    select 'learner'::text, s.id, s.student_number::text, trim(s.first_names || ' ' || s.surname), s.status::text,
+           s.status::text <> 'withdrawn'
+    from public.students s
+    where (_id <> '' and upper(regexp_replace(coalesce(s.id_number, ''), '[\s-]', '', 'g')) = _id)
+       or (_em is not null and lower(trim(s.email)) = _em);
+end;
+$$;
+revoke all on function public.check_applicant(text, text) from public, anon;
+grant execute on function public.check_applicant(text, text) to authenticated;

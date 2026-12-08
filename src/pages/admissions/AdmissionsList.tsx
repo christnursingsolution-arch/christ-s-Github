@@ -109,6 +109,7 @@ export default function AdmissionsList() {
     <div>
       <PageHeader title="Admissions & Registration" description="Review online applications and enrol successful applicants." />
       <ShareLink />
+      <CheckApplicant />
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-3">
           <div className="flex gap-1 overflow-x-auto">
@@ -179,5 +180,66 @@ export default function AdmissionsList() {
         )}
       </Card>
     </div>
+  );
+}
+
+type Match = { found_in: "application" | "learner"; record_id: string; ref: string | null; name: string; status: string; blocks: boolean };
+
+/** "Why can this person not apply?" – shows every record with that ID number or email (update 069). */
+function CheckApplicant() {
+  const [open, setOpen] = useState(false);
+  const [id, setId] = useState("");
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [rows, setRows] = useState<Match[] | null>(null);
+
+  async function check(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError(""); setRows(null);
+    const { data, error } = await supabase.rpc("check_applicant", { _id_number: id, _email: email || null });
+    setBusy(false);
+    if (error) return setError(/check_applicant|schema cache/i.test(error.message) ? "Run update 069 in Supabase first (see the README), then try again." : friendlyError(error));
+    setRows((data ?? []) as Match[]);
+  }
+
+  if (!open) {
+    return (
+      <div className="mb-4 text-right">
+        <button onClick={() => setOpen(true)} className="text-sm font-medium text-brand-700 hover:underline">Someone cannot apply? Check an ID number</button>
+      </div>
+    );
+  }
+  const blocking = rows?.filter((r) => r.blocks) ?? [];
+  return (
+    <Card className="mb-6 p-5">
+      <form onSubmit={check} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+        <Input placeholder="ID or passport number" value={id} onChange={(e) => setId(e.target.value)} />
+        <Input placeholder="Email address (optional)" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Button type="submit" disabled={busy || (!id.trim() && !email.trim())}><Search className="h-4 w-4" /> {busy ? "Checking…" : "Check"}</Button>
+      </form>
+      {error && <div className="mt-3"><Alert>{error}</Alert></div>}
+      {rows && (rows.length === 0
+        ? <div className="mt-3"><Alert tone="green">Nothing in the system uses this ID number{email ? " or email" : ""}. This person can apply.</Alert></div>
+        : (
+          <div className="mt-3 space-y-2">
+            <Alert tone={blocking.length ? "gold" : "green"}>
+              {blocking.length
+                ? <>This person <strong>cannot apply yet</strong> because of the record{blocking.length > 1 ? "s" : ""} marked “Blocks” below. Open it and mark it Not successful, use “No longer a student”, or delete it – then they can apply again.</>
+                : <>These old records are kept as history but do <strong>not</strong> block – this person can apply again.</>}
+            </Alert>
+            <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">
+              {rows.map((r) => (
+                <li key={r.found_in + r.record_id} className="flex flex-wrap items-center gap-3 px-3 py-2">
+                  <Badge tone={r.found_in === "learner" ? "blue" : "slate"}>{r.found_in === "learner" ? "Learner" : "Application"}</Badge>
+                  <Link to={r.found_in === "learner" ? `/students/${r.record_id}` : `/admissions/${r.record_id}`} className="min-w-0 flex-1 font-medium text-brand-800 hover:underline">{r.name} {r.ref && <span className="font-mono text-xs text-slate-500">{r.ref}</span>}</Link>
+                  <span className="text-slate-600">{r.status.replace(/_/g, " ")}</span>
+                  {r.blocks ? <Badge tone="red">Blocks</Badge> : <Badge tone="green">Does not block</Badge>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+    </Card>
   );
 }
