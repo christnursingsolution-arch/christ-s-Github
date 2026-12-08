@@ -384,7 +384,7 @@ async function sendMonthlyReport(db: Db, apiKey: string, fromEmail: string, site
     ["Classes", [["Attendance (present or late)", attRate === null ? "No classes marked" : `${attRate}% of ${n(att.length)} marks`],
       ["Pass rate (competent)", passRate === null ? "No published results" : `${passRate}% of ${n(res.length)} results`]]],
     ["Practical training", [["Approved logbook hours", `${Math.round(hours * 10) / 10} hours`], ["Logbook entries waiting for approval", n(waiting)]]],
-    ["Money", [["Money received", rand(received)], ["Uniform sales", `${rand(uni.reduce((t, u) => t + Number(u.total), 0))} (${n(uni.reduce((t, u) => t + Number(u.quantity), 0))} items)`],
+    ["Finance", [["Money received", rand(received)], ["Uniform sales", `${rand(uni.reduce((t, u) => t + Number(u.total), 0))} (${n(uni.reduce((t, u) => t + Number(u.quantity), 0))} items)`],
       ["Learners in arrears (right now)", arrearsCount ? `${n(arrearsCount)} – ${rand(arrearsTotal)} overdue` : "None"]]],
     ["Stock running low", low.length ? low.slice(0, 15).map((it) => ["", `${it.name}: ${it.on} ${it.unit} left (re-order at ${it.reorder_level})`] as [string, unknown]) : [["", "Nothing is below its re-order level."]]],
   ]);

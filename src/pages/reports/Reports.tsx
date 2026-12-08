@@ -112,7 +112,7 @@ export default function Reports() {
   const VIEWS = [
     { key: "all", label: "All reports" }, { key: "learners", label: "Learners" }, { key: "admissions", label: "Admissions" },
     { key: "attendance", label: "Attendance" }, { key: "results", label: "Results" }, { key: "practical", label: "Practical training" },
-    { key: "uniforms", label: "Uniform sales" }, ...(mgmt ? [{ key: "money", label: "Money" }] : []),
+    { key: "uniforms", label: "Uniform sales" }, ...(mgmt ? [{ key: "finance", label: "Finance" }] : []),
   ];
   const view = VIEWS.some((v) => v.key === params.get("show")) ? params.get("show")! : "all";
   const setView = (k: string) => setParams(k === "all" ? {} : { show: k }, { replace: true });
@@ -257,7 +257,7 @@ export default function Reports() {
 
   return (
     <div>
-      <PageHeader title={view === "all" ? "Reports & Analytics" : `${viewLabel} report`} description={view === "all" ? `Learners, admissions, attendance, results, practical training and uniforms${mgmt ? ", money" : ""} – ${periodLabel}.` : `${periodLabel[0].toUpperCase()}${periodLabel.slice(1)}. Choose “All reports” to see everything.`}
+      <PageHeader title={view === "all" ? "Reports & Analytics" : `${viewLabel} report`} description={view === "all" ? `Learners, admissions, attendance, results, practical training and uniforms${mgmt ? ", finance" : ""} – ${periodLabel}.` : `${periodLabel[0].toUpperCase()}${periodLabel.slice(1)}. Choose “All reports” to see everything.`}
         actions={<div className="flex flex-wrap gap-2 print:hidden">
           {mgmt && <Button variant="outline" onClick={emailNow} disabled={mailing === "Sending…"}><Mail className="h-4 w-4" /> Email last month's report</Button>}
           <Button variant="outline" onClick={print}><Printer className="h-4 w-4" /> Print / save as PDF</Button>
@@ -356,9 +356,9 @@ export default function Reports() {
               rows={r.uniByStatus} columns={datumCols("Orders")} filename={file("uniform orders by status")} className="lg:col-span-2" />
           </Section>}
 
-          {/* Money */}
-          {mgmt && shows("money") && (
-            <Section title="Money (Management only)">
+          {/* Finance */}
+          {mgmt && shows("finance") && (
+            <Section title="Finance (Management only)">
               <ReportCard title="Money received per month" description="All accepted payments." chart={<ColumnChart data={r.moneyPerMonth} format={rand} ariaLabel="Money received per month" />}
                 rows={r.moneyPerMonth} columns={datumCols("Received (R)", num)} filename={file("money received per month")} className="lg:col-span-2" />
               <ReportCard title="Received by type" chart={<BarList data={r.payCats} format={(n) => formatRand(n)} />}
