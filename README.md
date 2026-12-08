@@ -566,3 +566,11 @@ management security code at once, otherwise it waits for Management's approval. 
 to Active under Edit and portal access returns by itself.
 
 Run `supabase/migrations/20261208000068_no_longer_a_student.sql` (after 067).
+
+## Applying again after leaving (update 069)
+
+The one-application rule now only blocks someone with an application still being handled, or who is a
+current / completed learner. Deleted learners, learners who are deregistered / no longer a student, and
+applicants who were not successful or withdrew can apply again with the same details. When the new
+application is enrolled, the old learner file is reused (the old course stays in the history) and
+portal access returns. Run `supabase/migrations/20261208000069_apply_again_after_leaving.sql`.

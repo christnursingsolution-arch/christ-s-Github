@@ -413,7 +413,7 @@ export default function StudentProfile() {
           <span className="min-w-0 flex-1">
             <strong>No longer a student</strong>{s.deregistered_at ? ` since ${formatDate(s.deregistered_at)}` : ""}.
             {s.deregistration_reason && <> Reason: {s.deregistration_reason}.</>} Their file and history are kept; they have no access to the student portal.
-            If they come back, open Edit and set their status back to Active – portal access returns by itself.
+            They may apply again online with the same details; when the new application is enrolled, this same file is used again and portal access returns. (Or open Edit and set the status back to Active.)
           </span>
         </div>
       )}

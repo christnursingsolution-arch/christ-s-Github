@@ -128,7 +128,7 @@ export default function StudentsList() {
           <button key={v} onClick={() => { setView(v); setStatus(""); }} className={`rounded-lg px-4 py-1.5 text-sm font-medium ${view === v ? "bg-brand-800 text-white" : "text-slate-600 hover:bg-brand-50"}`}>{label}</button>
         ))}
       </div>
-      {view === "left" && <div className="mb-4"><Alert tone="gold">Learners who left. Their files, payments, marks and history are kept, but they have no access to the student portal. If one comes back, open their file → Edit and set the status back to Active; their portal access returns by itself.</Alert></div>}
+      {view === "left" && <div className="mb-4"><Alert tone="gold">Learners who left. Their files, payments, marks and history are kept, but they have no access to the student portal. They may apply again online with the same details; when enrolled again, their old file (with its history) is used and portal access returns.</Alert></div>}
 
       <Card>
         <div className={`grid gap-3 border-b border-slate-100 p-4 ${canPause ? "md:grid-cols-[1fr_160px_220px_170px_170px]" : "md:grid-cols-[1fr_160px_220px_170px]"}`}>
