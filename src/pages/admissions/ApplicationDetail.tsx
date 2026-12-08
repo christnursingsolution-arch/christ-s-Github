@@ -2,9 +2,9 @@ import { logActivity } from "@/lib/activity";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardList, Download, FileText, GraduationCap, Mail, Search, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardList, Download, FileText, GraduationCap, Mail, Search, Trash2, XCircle } from "lucide-react";
 import { Alert, Button, Card, CardHeader, Field, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
-import { ApprovalDialog, requestAction, SENT_TO_MANAGEMENT } from "@/components/ApprovalDialog";
+import { ApprovalDialog, approvalProblem, requestAction, SENT_TO_MANAGEMENT } from "@/components/ApprovalDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { useStaffNames } from "@/hooks/useStaffNames";
 import { ApplicationStatusBadge } from "@/components/StatusBadges";
@@ -12,7 +12,7 @@ import { PaymentsPanel, usePayments } from "@/components/PaymentsPanel";
 import { useGroups, useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
 import { useOnboardingDocuments } from "@/pages/settings/OnboardingTab";
 import { BursaryPanel } from "@/components/BursaryPanel";
-import { notifyApplicant, sendApplicantEmail, supabase } from "@/lib/supabase";
+import { managementDelete, notifyApplicant, sendApplicantEmail, supabase } from "@/lib/supabase";
 import type { ActionRequest, Application, ApplicationStatus } from "@/lib/types";
 import { formatDate, formatRand, friendlyError, fullName, MODE_LABELS } from "@/lib/utils";
 
@@ -65,6 +65,7 @@ export default function ApplicationDetail() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const isManagement = useAuth().hasRole("super_admin");
+  const [deleting, setDeleting] = useState(false);
   const who = useStaffNames();
   // Approve / provisionally accept / enrol need Management (code on site, or sent for approval).
   const [ask, setAsk] = useState<{ kind: "application_status" | "application_enrol"; title: string; text: string; payload: Record<string, unknown> } | null>(null);
@@ -313,7 +314,31 @@ export default function ApplicationDetail() {
       <PageHeader
         title={fullName(a)}
         description={`Application ${a.reference_number} · received ${formatDate(a.created_at)}`}
-        actions={<Link to="/admissions"><Button variant="outline"><ArrowLeft className="h-4 w-4" /> All applications</Button></Link>}
+        actions={<>
+          <Link to="/admissions"><Button variant="outline"><ArrowLeft className="h-4 w-4" /> All applications</Button></Link>
+          {isManagement && <Button variant="outline" onClick={() => setDeleting(true)} className="text-red-600 hover:bg-red-50" title="Delete this application"><Trash2 className="h-4 w-4" /> Delete</Button>}
+        </>}
+      />
+      <ApprovalDialog
+        open={deleting}
+        title="Delete application"
+        description={<>Permanently delete the application of <strong>{fullName(a)}</strong> ({a.reference_number}) with their uploaded documents and bursary details. Payments are kept as financial records. The person can then apply again. This cannot be undone. Type your management security code to confirm.</>}
+        reasonLabel="Reason for deleting"
+        reasonRequired
+        code="required"
+        confirmLabel="Delete now"
+        danger
+        onClose={() => setDeleting(false)}
+        onSubmit={async (input) => {
+          const r = await managementDelete("application", a.id, input.reason, input.code);
+          if (r.problem) return r.problem;
+          const problem = approvalProblem(r.status);
+          if (problem) return problem;
+          queryClient.invalidateQueries({ queryKey: ["applications"] });
+          queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+          navigate("/admissions");
+          return null;
+        }}
       />
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
       {pendingAsk ? (

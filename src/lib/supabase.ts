@@ -175,3 +175,28 @@ export async function sendUniformEmail(orderId: string): Promise<{ ok: boolean; 
     return { ok: false, message: (err as Error).message };
   }
 }
+
+/**
+ * Management: permanently delete a learner (with their applications, login and files)
+ * or an application. Returns a problem message, or null when done.
+ */
+export async function managementDelete(kind: "student" | "application", id: string, reason: string, code: string): Promise<{ problem: string | null; status?: string }> {
+  const { data, error } = kind === "student"
+    ? await supabase.rpc("delete_student", { _student_id: id, _key: code, _reason: reason })
+    : await supabase.rpc("delete_application", { _application_id: id, _key: code, _reason: reason });
+  if (error) {
+    if (/delete_(student|application)/.test(error.message) && /function|schema cache/i.test(error.message)) {
+      return { problem: "Deleting is not switched on yet. Run database update 063 in Supabase, then try again." };
+    }
+    return { problem: error.message };
+  }
+  const res = data as { status: string; files?: { bucket: string; name: string }[] };
+  if (res.status !== "done") return { problem: null, status: res.status };
+  // Remove their uploaded files too (POPIA). The records are already gone, so a failure here is not shown.
+  const byBucket = new Map<string, string[]>();
+  for (const f of res.files ?? []) byBucket.set(f.bucket, [...(byBucket.get(f.bucket) ?? []), f.name]);
+  for (const [bucket, names] of byBucket) {
+    for (let i = 0; i < names.length; i += 100) await supabase.storage.from(bucket).remove(names.slice(i, i + 100)).catch(() => null);
+  }
+  return { problem: null, status: "done" };
+}

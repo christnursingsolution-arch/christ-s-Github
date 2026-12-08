@@ -520,3 +520,8 @@ The application form refuses a second application with an ID / passport number (
 
 ### Bursary fee note
 When an applicant chooses "I have a bursary or sponsor", the form states that course fees change when a bursary, sponsor, employer or other party is involved, and that the fees are confirmed once the bursary is confirmed.
+
+### Management can delete learners and applications (063)
+- **Learner file → Delete** (Management, with security code and a reason): removes the learner, their application(s), checklist, marks, attendance, learner-only portal login and uploaded files. Payments and invoices stay as financial records. The person can apply again. Administrators can still only *request* a delete; when Management approves it, the application and login are removed too (files only with Management's direct delete).
+- **Application → Delete** (Management): removes an application that is not a learner yet, with its documents and bursary details. For an enrolled applicant, delete the learner instead.
+- Every delete is written to History with who, when and why. Run SQL **063**.

@@ -18,7 +18,7 @@ import { LearnerItemsPanel } from "@/components/inventory/LearnerItemsPanel";
 import { InvoicesPanel } from "@/components/InvoicesPanel";
 import { useAuth } from "@/hooks/useAuth";
 import { useFacilitators, useGroups, useQualifications } from "@/hooks/useReferenceData";
-import { sendLoginEmail, STUDENT_FILES_BUCKET, supabase } from "@/lib/supabase";
+import { managementDelete, sendLoginEmail, STUDENT_FILES_BUCKET, supabase } from "@/lib/supabase";
 import type { DocumentStatus, Profile, Student, StudentDocument } from "@/lib/types";
 import { cn, DOC_STATUS_LABELS, formatDate, friendlyError, fullName, MODE_LABELS, isBirthdayToday } from "@/lib/utils";
 
@@ -384,7 +384,7 @@ export default function StudentProfile() {
               ? <a href={`/letter/${s.letter_token}`} target="_blank" rel="noopener"><Button variant="outline"><FileText className="h-4 w-4" /> Enrolment letter</Button></a>
               : <Button variant="outline" onClick={() => alert("The enrolment letter is not switched on yet.\n\nRun database update 044 (enrolment letter and student numbers) in Supabase, then refresh this page.")}><FileText className="h-4 w-4" /> Enrolment letter</Button>)}
             {isAdmin && <Link to={`/students/${s.id}/edit`}><Button variant="gold"><Pencil className="h-4 w-4" /> Edit</Button></Link>}
-            {isAdmin && <Button variant="outline" onClick={() => setDeleting(true)} className="text-red-600 hover:bg-red-50" title="Delete learner file"><Trash2 className="h-4 w-4" /></Button>}
+            {isAdmin && <Button variant="outline" onClick={() => setDeleting(true)} className="text-red-600 hover:bg-red-50" title="Delete learner file"><Trash2 className="h-4 w-4" />{hasRole("super_admin") && " Delete"}</Button>}
           </>
         }
       />
@@ -404,14 +404,22 @@ export default function StudentProfile() {
       <ApprovalDialog
         open={deleting}
         title="Delete learner file"
-        description={<>Permanently delete <strong>{fullName(s)}</strong> ({s.student_number}) with their document checklist, marks and attendance. This cannot be undone. {hasRole("super_admin") ? "Type your management security code to confirm." : "Management must approve this."}<br /><span className="text-xs text-slate-500">To stop a learner who left, use Deregister instead; their file is kept.</span></>}
+        description={<>Permanently delete <strong>{fullName(s)}</strong> ({s.student_number}) with their application, document checklist, marks, attendance, portal login and uploaded files. Payments and invoices are kept as financial records. This cannot be undone. {hasRole("super_admin") ? "Type your management security code to confirm." : "Management must approve this."}<br /><span className="text-xs text-slate-500">To stop a learner who left, use Deregister instead; their file is kept.</span></>}
         reasonLabel="Reason for deleting"
         reasonRequired
         code={hasRole("super_admin") ? "required" : "optional"}
         confirmLabel="Delete now"
         danger
         onClose={() => setDeleting(false)}
-        onSubmit={(input) => sendStudentAction(s, "delete", input.reason, input.code, null, deleted)}
+        onSubmit={async (input) => {
+          if (!hasRole("super_admin")) return sendStudentAction(s, "delete", input.reason, input.code, null, deleted);
+          const r = await managementDelete("student", s.id, input.reason, input.code);
+          if (r.problem) return r.problem;
+          const problem = approvalProblem(r.status);
+          if (problem) return problem;
+          deleted("done");
+          return null;
+        }}
       />
 
       <Card className="mb-6 overflow-hidden">
