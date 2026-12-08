@@ -55,7 +55,7 @@ export default function Login() {
         }
         // Let Management know by email (the bell notification comes from the database).
         void notifyRegistration(email);
-        if (!data.session) setMessage("Account created. Check your email to confirm it. Management will then approve your registration and you will get an email with your login details.");
+        if (!data.session) setMessage("Account created. Management or the office will approve your registration on the system, and you will get an email when you can sign in.");
       } else {
         await requestPasswordReset(email.trim());
         setMessage("If that email is registered, we have sent a link to choose a new password. Check your inbox (and spam folder).");
