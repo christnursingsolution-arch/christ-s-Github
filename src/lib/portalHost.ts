@@ -16,7 +16,8 @@ const FROM_HOST: Record<string, Portal> = { student: "students", students: "stud
 
 export const PORTALS: Record<Portal, { title: string; who: string; roles: AppRole[] }> = {
   students: { title: "Student Portal", who: "learners", roles: ["student"] },
-  admin: { title: "Admin Portal", who: "administrators, facilitators and staff", roles: ["admin", "facilitator", "staff"] },
+  // Management may also use the Admin Portal.
+  admin: { title: "Admin Portal", who: "administrators, facilitators, staff and Management", roles: ["admin", "facilitator", "staff", "super_admin"] },
   management: { title: "Management Portal", who: "Management", roles: ["super_admin"] },
 };
 
