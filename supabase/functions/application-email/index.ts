@@ -1680,6 +1680,16 @@ Deno.serve(async (req) => {
     if (app.last_emailed_status === status && !resend) return json({ skipped: "Already emailed about this status." });
     if (status === "withdrawn") return json({ skipped: "No email for withdrawn applications." });
 
+    // Claim this email first, so that two requests arriving at the same moment
+    // (e.g. a double click, or the page and the server both asking) never send it twice.
+    const before = app.last_emailed_status ?? null;
+    if (!resend) {
+      let claim = db.from("applications").update({ last_emailed_status: status }).eq("id", app.id);
+      claim = before === null ? claim.is("last_emailed_status", null) : claim.eq("last_emailed_status", before);
+      const { data: claimed } = await claim.select("id");
+      if (!claimed?.length) return json({ skipped: "Already emailed about this status." });
+    }
+
     const ctx = await loadContext(db, app);
     const { settings, qual, student, paid } = ctx;
 
@@ -1822,6 +1832,8 @@ Deno.serve(async (req) => {
       application_id: app.id, student_id: app.student_id, email_type: status, to_email: app.email, subject, success: ok, error: errText,
     });
     if (ok) await db.from("applications").update({ last_emailed_status: status }).eq("id", app.id);
+    // Not sent: give the claim back, so that the email can be sent again later.
+    else if (!resend) await db.from("applications").update({ last_emailed_status: before }).eq("id", app.id).eq("last_emailed_status", status);
 
     const smsText: Record<string, string> = {
       submitted: `${institution}: Hi ${app.first_names}, we received your application ${app.reference_number}. It is now in process.${trackUrl ? ` Track it: ${trackUrl}` : ""}`,
