@@ -137,7 +137,7 @@ export function LetterBody({ d, verifyUrl }: { d: LetterData; verifyUrl?: string
             )}
             {!isCpd && d.saqa_id && <Row label="SAQA ID">{d.saqa_id}</Row>}
             {d.duration && <Row label="Duration">{titleCase(d.duration)}</Row>}
-            {d.commencement && <Row label="Commencement">{monthYear(d.commencement)}</Row>}
+            <Row label="Commencement">{d.commencement ? monthYear(d.commencement) : "To be confirmed"}</Row>
             <Row label="Status"><span className="rounded-full bg-brand-100 px-2 py-0.5 text-[12px] font-semibold" style={{ color: GREEN }}>Enrolled</span></Row>
           </tbody>
         </table>

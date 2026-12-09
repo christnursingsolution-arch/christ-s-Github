@@ -329,15 +329,17 @@ function docLinks(docs: any[], fileNames: string[]) {
 function classDetails(ctx: Awaited<ReturnType<typeof loadContext>>) {
   const g = ctx.group;
   const venue = g?.venue_address || ctx.settings?.physical_address;
-  if (!g) return `<p>Our office will send you your class, orientation date and venue shortly.</p>`;
+  const tbc = "To be confirmed – we will let you know";
+  const note = `<p style="margin:12px 0 0;padding:10px 12px;background:#fef9c3;border-radius:8px"><strong>Please note:</strong> your starting date and orientation date will be confirmed. We will let you know as soon as they are set.</p>`;
+  if (!g) return `<p>Your class, starting date and orientation date will be confirmed. Our office will let you know, together with the venue.</p>`;
   return detailsTable([["Your class", [
     ["Class", g.name],
-    ["Orientation", g.orientation_date ? `${fmtDate(g.orientation_date)}${g.orientation_time ? ` at ${fmtTime(g.orientation_time)}` : ""}` : "Date to be confirmed"],
-    ["Classes start", g.start_date ? fmtDate(g.start_date) : "Date to be confirmed"],
+    ["Orientation", g.orientation_date ? `${fmtDate(g.orientation_date)}${g.orientation_time ? ` at ${fmtTime(g.orientation_time)}` : ""}` : tbc],
+    ["Classes start", g.start_date ? fmtDate(g.start_date) : tbc],
     ["Class days", g.class_days],
     ["Class times", g.class_start_time ? `${fmtTime(g.class_start_time)}${g.class_end_time ? ` – ${fmtTime(g.class_end_time)}` : ""}` : null],
     ["Venue", venue],
-  ]]]);
+  ]]]) + (!g.start_date || !g.orientation_date ? note : "");
 }
 
 

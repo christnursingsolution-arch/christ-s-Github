@@ -600,3 +600,10 @@ Run `supabase/migrations/20261209000071_status_fix_completion_rule.sql`.
   the class/group end date, or otherwise the start date (group start or registration date) plus the course duration
   (Qualifications → duration, or the website course duration, or the number of monthly payments).
   If no duration is recorded for a course, there is no limit. The student form shows from which date Completed can be chosen.
+
+## 2027 intake: dates "to be confirmed" (update 072)
+
+Run `supabase/migrations/20261209000072_dates_to_be_confirmed.sql` and redeploy `application-email`.
+When a class has no start or orientation date yet, the emails, "Track my application" page and the
+enrolment letter say the starting date and orientation date **will be confirmed**. As soon as you fill in
+the dates on the class (System Settings → Classes & intakes), the real dates are shown instead.

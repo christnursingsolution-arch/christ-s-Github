@@ -113,12 +113,15 @@ function NextSteps({ ob, onUploaded }: { ob: Onboarding; onUploaded: () => void 
         {ob.class_name || ob.start_date ? (
           <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
             <Detail label="Class" value={ob.class_name} />
-            <Detail label="Classes start" value={ob.start_date && formatDate(ob.start_date)} />
-            <Detail label="Orientation" value={ob.orientation_date && `${formatDate(ob.orientation_date)}${ob.orientation_time ? ` at ${shortTime(ob.orientation_time)}` : ""}`} />
+            <Detail label="Classes start" value={ob.start_date ? formatDate(ob.start_date) : "To be confirmed"} />
+            <Detail label="Orientation" value={ob.orientation_date ? `${formatDate(ob.orientation_date)}${ob.orientation_time ? ` at ${shortTime(ob.orientation_time)}` : ""}` : "To be confirmed"} />
             <Detail label="Class times" value={[ob.class_days, time(ob.class_start_time, ob.class_end_time)].filter(Boolean).join(", ")} />
             <div className="sm:col-span-2"><Detail label="Venue" value={ob.venue_address} /></div>
           </dl>
-        ) : <p className="mt-2 text-sm text-slate-600">Our office will send you your class, orientation date and venue soon.</p>}
+        ) : <p className="mt-2 text-sm text-slate-600">Your class, starting date and orientation date will be confirmed. Our office will let you know, together with the venue.</p>}
+        {(ob.class_name || ob.start_date) && (!ob.start_date || !ob.orientation_date) && (
+          <p className="mt-4 rounded-xl bg-gold-100 p-3 text-sm text-slate-700"><strong>Please note:</strong> your starting date and orientation date will be confirmed. We will let you know as soon as they are set.</p>
+        )}
         {ob.uniform_info && (
           <div className="mt-4 rounded-xl bg-gold-100 p-4 text-sm">
             <div className="font-semibold text-brand-900">Compulsory uniform</div>
