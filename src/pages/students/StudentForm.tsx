@@ -6,7 +6,7 @@ import { Alert, Button, Card, CardHeader, Field, Input, PageHeader, Select, Spin
 import { useFacilitators, useGroups, useQualifications } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
 import type { Student } from "@/lib/types";
-import { DISABILITY_OPTIONS, EMPLOYMENT_OPTIONS, friendlyError, fromSaId, HOME_LANGUAGES, MODE_LABELS, POPULATION_GROUPS, SA_PROVINCES, STATUS_LABELS } from "@/lib/utils";
+import { DISABILITY_OPTIONS, EMPLOYMENT_OPTIONS, formatDate, friendlyError, fromSaId, HOME_LANGUAGES, MODE_LABELS, POPULATION_GROUPS, SA_PROVINCES, STATUS_LABELS } from "@/lib/utils";
 
 const EDITABLE_FIELDS = [
   "first_names", "surname", "id_number", "date_of_birth", "gender",
@@ -39,6 +39,16 @@ export default function StudentForm() {
   const [studentNumber, setStudentNumber] = useState("");
   const [error, setError] = useState("");
 
+  // When may this learner be marked Completed? (needs update 071)
+  const completeFrom = useQuery({
+    queryKey: ["student-completion-date", id],
+    enabled: isEdit,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("student_completion_date" as never, { _student_id: id } as never);
+      return error ? null : ((data as string | null) ?? null);
+    },
+  });
+  const completeTooEarly = Boolean(completeFrom.data && completeFrom.data.slice(0, 10) > new Date().toISOString().slice(0, 10));
   const existing = useQuery({
     queryKey: ["student", id],
     enabled: isEdit,
@@ -102,6 +112,7 @@ export default function StudentForm() {
     } catch (err) {
       const m = String((err as Error)?.message);
       setError(/messages_paused/.test(m) ? "Run database update 055 in Supabase first (see the README), or untick “Existing learner”."
+        : /enum student_status: "deregistered"/.test(m) ? "Run database update 071 in Supabase first (see the README), then save again."
         : /student_number/.test(m) && /duplicate|unique/i.test(m) ? `Student number ${sn} is already used by another learner. Please choose a different number.`
         : friendlyError(err));
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -234,10 +245,16 @@ export default function StudentForm() {
               </Select>
             </Field>
             <Field label="Registration date" required><Input type="date" value={values.registration_date} onChange={set("registration_date")} required /></Field>
-            <Field label="Status" required hint="To deregister a learner, use Deregister on their file (management must approve).">
+            <Field label="Status" required hint={completeTooEarly && values.status !== "completed"
+              ? `Completed can be chosen from ${formatDate(completeFrom.data!)}, when the course has run its full duration. To deregister, use the learner's file.`
+              : "Completed is only possible once the course has run its full duration. To deregister a learner, use Deregister on their file (management must approve)."}>
               <Select value={values.status} onChange={set("status")} required>
                 {/* Deregistering needs management approval: use "Deregister" on the learner file. */}
-                {Object.entries(STATUS_LABELS).filter(([v]) => v !== "withdrawn" || values.status === "withdrawn").map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                {Object.entries(STATUS_LABELS).filter(([v]) => v !== "withdrawn" || values.status === "withdrawn").map(([v, l]) => (
+                  <option key={v} value={v} disabled={v === "completed" && completeTooEarly && values.status !== "completed"}>
+                    {l}{v === "completed" && completeTooEarly && values.status !== "completed" ? ` (from ${formatDate(completeFrom.data!)})` : ""}
+                  </option>
+                ))}
               </Select>
             </Field>
             <Field label="Notes" className="sm:col-span-2 lg:col-span-3"><Textarea value={values.notes} onChange={set("notes")} /></Field>

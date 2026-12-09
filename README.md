@@ -590,3 +590,13 @@ learner file (**Emails sent**). Hover over a label to see the times.
 
 "Opened" is a good sign but not proof: some email apps open emails automatically, and some block the
 tracking picture, so an email can be read without showing "Opened".
+
+## Changing a learner's status / Completed rule (update 071)
+
+Run `supabase/migrations/20261209000071_status_fix_completion_rule.sql`.
+
+- Fixes the error `invalid input value for enum student_status: "deregistered"` when changing a learner's status.
+- A learner (or one of their courses) can only be set to **Completed** once the course has run its full duration:
+  the class/group end date, or otherwise the start date (group start or registration date) plus the course duration
+  (Qualifications → duration, or the website course duration, or the number of monthly payments).
+  If no duration is recorded for a course, there is no limit. The student form shows from which date Completed can be chosen.
