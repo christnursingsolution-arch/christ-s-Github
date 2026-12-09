@@ -797,6 +797,35 @@ async function handlePayfastItn(req: Request) {
   return ok();
 }
 
+/**
+ * Brevo webhook (Transactional -> Settings -> Webhooks), address:
+ *   <SUPABASE_URL>/functions/v1/<function name>?brevo=events&key=<BREVO_WEBHOOK_KEY>
+ * The key must match the BREVO_WEBHOOK_KEY secret, so nobody else can post events.
+ */
+async function handleBrevoEvents(req: Request) {
+  const expected = (Deno.env.get("BREVO_WEBHOOK_KEY") ?? "").trim();
+  const given = new URL(req.url).searchParams.get("key") ?? "";
+  if (!expected || given.length !== expected.length || given !== expected) return new Response("Not allowed", { status: 403 });
+  const body = await req.json().catch(() => null);
+  const events = (Array.isArray(body) ? body : body ? [body] : []) as Record<string, unknown>[];
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  let matched = 0;
+  for (const e of events.slice(0, 500)) {
+    const ts = Number(e.ts_event ?? e.ts ?? 0);
+    const at = ts > 0 ? new Date(ts * 1000).toISOString() : (typeof e.date === "string" && !Number.isNaN(Date.parse(e.date)) ? new Date(e.date).toISOString() : new Date().toISOString());
+    const { data } = await db.rpc("record_email_event", {
+      _message_id: typeof e["message-id"] === "string" ? e["message-id"] : null,
+      _email: typeof e.email === "string" ? e.email : null,
+      _subject: typeof e.subject === "string" ? e.subject : null,
+      _event: typeof e.event === "string" ? e.event : null,
+      _at: at,
+      _reason: typeof e.reason === "string" ? e.reason : null,
+    });
+    matched += Number(data ?? 0);
+  }
+  return new Response(JSON.stringify({ received: events.length, matched }), { status: 200, headers: { "Content-Type": "application/json" } });
+}
+
 /** Start an online payment: returns the PayFast address and the form fields to post. */
 async function startPayfast(req: Request, input: Record<string, unknown>) {
   const cfg = payfastConfig();
@@ -897,6 +926,8 @@ Deno.serve(async (req) => {
     if (new URL(req.url).searchParams.get("payfast") === "itn" || (req.headers.get("content-type") ?? "").includes("application/x-www-form-urlencoded")) {
       return await handlePayfastItn(req);
     }
+    // Brevo tells us what happened to an email (delivered, opened, clicked, bounced…).
+    if (new URL(req.url).searchParams.get("brevo") === "events") return await handleBrevoEvents(req);
     const input = await req.json().catch(() => ({}));
     const { application_id, force, run } = input as { application_id?: unknown; force?: unknown; run?: unknown };
     if (run === "payfast-start") return await startPayfast(req, input as Record<string, unknown>);

@@ -574,3 +574,19 @@ current / completed learner. Deleted learners, learners who are deregistered / n
 applicants who were not successful or withdrew can apply again with the same details. When the new
 application is enrolled, the old learner file is reused (the old course stays in the history) and
 portal access returns. Run `supabase/migrations/20261208000069_apply_again_after_leaving.sql`.
+
+## Was the email delivered / opened? (update 070)
+
+Brevo reports back what happened to every email: delivered, opened, link clicked, bounced, blocked or
+marked as spam. It shows as a label on each email under the application's **Emails** card and on the
+learner file (**Emails sent**). Hover over a label to see the times.
+
+1. Run `supabase/migrations/20261209000070_email_tracking.sql` and redeploy `application-email`.
+2. Make up a long random word (letters and numbers) and save it as the Edge Function secret
+   `BREVO_WEBHOOK_KEY`.
+3. In Brevo: **Transactional → Settings → Webhooks → Add a new webhook**. URL:
+   `https://<project>.supabase.co/functions/v1/Application-email?brevo=events&key=<the same word>`.
+   Tick: Sent, Delivered, Opened, Clicked, Soft bounce, Hard bounce, Invalid email, Blocked, Spam, Error.
+
+"Opened" is a good sign but not proof: some email apps open emails automatically, and some block the
+tracking picture, so an email can be read without showing "Opened".

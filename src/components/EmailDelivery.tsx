@@ -1,0 +1,83 @@
+import { useQuery } from "@tanstack/react-query";
+import { Card, CardHeader, Spinner } from "@/components/ui";
+import { supabase } from "@/lib/supabase";
+import { formatDateTime } from "@/lib/utils";
+
+/** Delivery fields Brevo reports back (update 070). All optional: older rows have none. */
+export interface EmailDeliveryInfo {
+  success: boolean;
+  delivery_status?: string | null;
+  delivery_note?: string | null;
+  delivered_at?: string | null;
+  opened_at?: string | null;
+  open_count?: number | null;
+  clicked_at?: string | null;
+  bounced_at?: string | null;
+}
+
+const STYLE: Record<string, [string, string]> = {
+  sent: ["Sent – waiting for delivery", "bg-slate-100 text-slate-700"],
+  delayed: ["Delayed – Brevo keeps trying", "bg-gold-100 text-gold-800"],
+  delivered: ["Delivered – not opened yet", "bg-brand-50 text-brand-800"],
+  opened: ["Opened", "bg-brand-700 text-white"],
+  clicked: ["Opened – link clicked", "bg-brand-800 text-white"],
+  bounced: ["Not delivered (bounced)", "bg-red-100 text-red-800"],
+  blocked: ["Not delivered (blocked)", "bg-red-100 text-red-800"],
+  spam: ["Marked as spam", "bg-red-100 text-red-800"],
+};
+
+/** "Delivered / Opened / Bounced…" for one email, with the times in the tooltip. */
+export function EmailDelivery({ e }: { e: EmailDeliveryInfo }) {
+  if (!e.success || !e.delivery_status) return null;
+  const [label, cls] = STYLE[e.delivery_status] ?? [e.delivery_status, "bg-slate-100 text-slate-700"];
+  const lines = [
+    e.delivered_at && `Delivered ${formatDateTime(e.delivered_at)}`,
+    e.opened_at && `First opened ${formatDateTime(e.opened_at)}${e.open_count && e.open_count > 1 ? ` (opened ${e.open_count} times)` : ""}`,
+    e.clicked_at && `Link clicked ${formatDateTime(e.clicked_at)}`,
+    e.bounced_at && `Not delivered ${formatDateTime(e.bounced_at)}`,
+    e.delivery_note && `Reason: ${e.delivery_note}`,
+  ].filter(Boolean).join("\n");
+  const when = e.delivery_status === "opened" || e.delivery_status === "clicked" ? e.opened_at : e.delivery_status === "delivered" ? e.delivered_at : null;
+  return (
+    <span title={lines || undefined} className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${cls}`}>
+      {label}{when ? ` · ${formatDateTime(when)}` : ""}
+    </span>
+  );
+}
+
+type LogRow = EmailDeliveryInfo & { id: string; email_type: string; to_email: string; subject: string; error: string | null; created_at: string };
+
+/** The last emails (and SMS / WhatsApp) sent to a learner, with delivered / opened. */
+export function EmailHistory({ studentId }: { studentId: string }) {
+  const q = useQuery({
+    queryKey: ["email_log_student", studentId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("email_log").select("*").eq("student_id", studentId).order("created_at", { ascending: false }).limit(30);
+      if (error) throw error;
+      return data as LogRow[];
+    },
+  });
+  return (
+    <Card>
+      <CardHeader title="Emails sent" description="The last 30 messages to this learner. Hover over a label to see the times." />
+      {q.isLoading ? <div className="p-5"><Spinner /></div>
+        : q.error ? <p className="px-5 py-4 text-sm text-red-600">{(q.error as Error).message}</p>
+        : !q.data?.length ? <p className="px-5 py-4 text-sm text-slate-500">No emails sent yet.</p>
+        : (
+          <ul className="divide-y divide-slate-100">
+            {q.data.map((e) => (
+              <li key={e.id} className="px-5 py-3 text-sm">
+                <div className="font-medium text-slate-800">{e.subject}</div>
+                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                  <span>{formatDateTime(e.created_at)} · {e.email_type.startsWith("sms:") ? "SMS" : e.email_type.startsWith("whatsapp:") ? "WhatsApp" : "Email"} {e.success ? "sent" : "failed"}</span>
+                  <EmailDelivery e={e} />
+                </div>
+                {!e.success && e.error && <div className="truncate text-xs text-red-600" title={e.error}>{e.error}</div>}
+                {e.delivery_note && e.delivery_status && ["bounced", "blocked", "spam"].includes(e.delivery_status) && <div className="text-xs text-red-600">{e.delivery_note}</div>}
+              </li>
+            ))}
+          </ul>
+        )}
+    </Card>
+  );
+}

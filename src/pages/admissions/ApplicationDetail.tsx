@@ -13,13 +13,14 @@ import { useGroups, useInstitutionSettings, useQualifications } from "@/hooks/us
 import { useOnboardingDocuments } from "@/pages/settings/OnboardingTab";
 import { BursaryPanel } from "@/components/BursaryPanel";
 import { LearnerTick } from "@/components/BulkDelete";
+import { EmailDelivery, type EmailDeliveryInfo } from "@/components/EmailDelivery";
 import { managementDelete, notifyApplicant, sendApplicantEmail, supabase } from "@/lib/supabase";
 import type { ActionRequest, Application, ApplicationStatus } from "@/lib/types";
 import { formatDate, formatRand, friendlyError, fullName, MODE_LABELS } from "@/lib/utils";
 
 const BUCKET = "application-files";
 
-interface EmailLogRow { id: string; email_type: string; to_email: string; subject: string; success: boolean; error: string | null; created_at: string }
+interface EmailLogRow extends EmailDeliveryInfo { id: string; email_type: string; to_email: string; subject: string; success: boolean; error: string | null; created_at: string }
 const FILE_LABELS: Record<string, string> = {
   "id-copy": "Certified copy of ID / passport",
   "school-certificate": "School certificate / report",
@@ -574,7 +575,11 @@ export default function ApplicationDetail() {
                     <Mail className={e.success ? "mt-0.5 h-4 w-4 text-brand-600" : "mt-0.5 h-4 w-4 text-red-500"} />
                     <div className="min-w-0">
                       <div className="font-medium text-slate-800">{e.subject}</div>
-                      <div className="text-xs text-slate-500">{formatDate(e.created_at)} · {e.success ? "Sent" : "Failed"}</div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                        <span>{formatDate(e.created_at)} · {e.email_type.startsWith("sms:") ? "SMS" : e.email_type.startsWith("whatsapp:") ? "WhatsApp" : "Email"} {e.success ? "sent" : "failed"}</span>
+                        <EmailDelivery e={e} />
+                      </div>
+                      {e.delivery_note && e.delivery_status && ["bounced", "blocked", "spam"].includes(e.delivery_status) && <div className="text-xs text-red-600">{e.delivery_note}</div>}
                       {!e.success && e.error && <div className="truncate text-xs text-red-600" title={e.error}>{e.error}</div>}
                     </div>
                   </li>

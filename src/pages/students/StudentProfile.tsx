@@ -16,6 +16,7 @@ import { UniformsPanel } from "@/components/UniformsPanel";
 import { BursaryPanel } from "@/components/BursaryPanel";
 import { LearnerItemsPanel } from "@/components/inventory/LearnerItemsPanel";
 import { InvoicesPanel } from "@/components/InvoicesPanel";
+import { EmailHistory } from "@/components/EmailDelivery";
 import { useAuth } from "@/hooks/useAuth";
 import { useFacilitators, useGroups, useQualifications } from "@/hooks/useReferenceData";
 import { managementDelete, sendLoginEmail, STUDENT_FILES_BUCKET, supabase } from "@/lib/supabase";
@@ -565,6 +566,7 @@ export default function StudentProfile() {
           {isAdmin && <PaymentsPanel studentId={s.id} editable />}
           {isAdmin && <InvoicesPanel studentId={s.id} editable />}
           {isAdmin && <PortalAccess student={s} />}
+          {isAdmin && <EmailHistory studentId={s.id} />}
           <p className="px-1 text-xs text-slate-400">Created {formatDate(s.created_at)} · Last updated {formatDate(s.updated_at)}</p>
         </div>
       </div>
