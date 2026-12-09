@@ -64,7 +64,8 @@ export default function StudentsList() {
   const pausedShown = filtered.filter((s) => s.messages_paused);
 
   // Portal login links: only enrolled (Active) learners with an email address.
-  const enrolledShown = filtered.filter((s) => s.status === "active" && s.email);
+  // Learners whose messages are paused (existing / 2026 learners) are left out: no emails to them.
+  const enrolledShown = filtered.filter((s) => s.status === "active" && s.email && !s.messages_paused);
   const withLogin = enrolledShown.filter((s) => s.user_id);
   const withoutLogin = enrolledShown.filter((s) => !s.user_id);
   const canSendAll = withLogin.length + (isManagement ? withoutLogin.length : 0);

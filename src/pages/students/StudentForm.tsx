@@ -31,7 +31,12 @@ export default function StudentForm() {
   const [values, setValues] = useState<FormValues>({ ...EMPTY, learning_mode: "face_to_face", status: "pending", registration_date: today() });
   const [saving, setSaving] = useState(false);
   // Existing (old) learner: no automatic messages until someone switches them on
-  const [paused, setPaused] = useState(false);
+  const [paused, setPaused] = useState(true);
+  // Until someone ticks / unticks it, the tick follows the registration date:
+  // learners registered in 2026 or earlier are existing learners (no emails).
+  const [pausedTouched, setPausedTouched] = useState(false);
+  // Student number: blank on a new learner = created automatically.
+  const [studentNumber, setStudentNumber] = useState("");
   const [error, setError] = useState("");
 
   const existing = useQuery({
@@ -48,10 +53,14 @@ export default function StudentForm() {
     if (existing.data) {
       const s = existing.data as unknown as Record<string, unknown>;
       setValues(Object.fromEntries(EDITABLE_FIELDS.map((f) => [f, (s[f] as string | null) ?? ""])) as FormValues);
+      setStudentNumber(existing.data.student_number ?? "");
     }
   }, [existing.data]);
 
   const set = (field: keyof FormValues) => (e: { target: { value: string } }) => setValues((v) => ({ ...v, [field]: e.target.value }));
+  useEffect(() => {
+    if (!isEdit && !pausedTouched) setPaused(!values.registration_date || Number(values.registration_date.slice(0, 4)) <= 2026);
+  }, [values.registration_date, isEdit, pausedTouched]);
 
   function onIdNumberBlur() {
     const { dob, gender, nationality } = fromSaId(values.id_number.trim());
@@ -76,6 +85,10 @@ export default function StudentForm() {
     // Empty strings become NULL so optional fields stay blank in the database.
     const payload: Record<string, unknown> = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim() === "" ? null : v.trim()]));
     if (!isEdit && paused) payload.messages_paused = true;
+    const sn = studentNumber.trim().toUpperCase().replace(/\s+/g, "");
+    if (isEdit && !sn) { setSaving(false); return setError("The student number cannot be empty."); }
+    if (sn && !/^[A-Z0-9/-]{3,20}$/.test(sn)) { setSaving(false); return setError("A student number may only have letters, numbers, - and / (3 to 20 characters)."); }
+    if (sn) payload.student_number = sn;
     try {
       const query = isEdit
         ? supabase.from("students").update(payload as never).eq("id", id!).select("id").single()
@@ -87,7 +100,10 @@ export default function StudentForm() {
       await queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
       navigate(`/students/${data.id}`);
     } catch (err) {
-      setError(/messages_paused/.test(String((err as Error)?.message)) ? "Run database update 055 in Supabase first (see the README), or untick “Existing learner”." : friendlyError(err));
+      const m = String((err as Error)?.message);
+      setError(/messages_paused/.test(m) ? "Run database update 055 in Supabase first (see the README), or untick “Existing learner”."
+        : /student_number/.test(m) && /duplicate|unique/i.test(m) ? `Student number ${sn} is already used by another learner. Please choose a different number.`
+        : friendlyError(err));
       window.scrollTo({ top: 0, behavior: "smooth" });
     } finally {
       setSaving(false);
@@ -114,6 +130,9 @@ export default function StudentForm() {
         <Card>
           <CardHeader title="Personal details" />
           <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label="Student number" required={isEdit} hint={isEdit ? "Change it only if needed, e.g. to keep a learner's old number. It must not be used by anyone else." : "Leave empty to create one automatically, or type the learner's existing number."}>
+              <Input value={studentNumber} onChange={(e) => setStudentNumber(e.target.value)} placeholder={isEdit ? "" : "Automatic"} className="font-mono" />
+            </Field>
             <Field label="First name(s)" required><Input value={values.first_names} onChange={set("first_names")} required /></Field>
             <Field label="Surname" required><Input value={values.surname} onChange={set("surname")} required /></Field>
             <Field label="ID / passport number" hint="A SA ID number fills in date of birth and gender.">
@@ -224,9 +243,9 @@ export default function StudentForm() {
             <Field label="Notes" className="sm:col-span-2 lg:col-span-3"><Textarea value={values.notes} onChange={set("notes")} /></Field>
             {!isEdit && (
               <label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 text-sm sm:col-span-2 lg:col-span-3 ${paused ? "border-gold-400 bg-gold-50" : "border-slate-200"}`}>
-                <input type="checkbox" checked={paused} onChange={(e) => setPaused(e.target.checked)} className="mt-0.5 h-5 w-5 rounded accent-brand-700" />
+                <input type="checkbox" checked={paused} onChange={(e) => { setPausedTouched(true); setPaused(e.target.checked); }} className="mt-0.5 h-5 w-5 rounded accent-brand-700" />
                 <span>
-                  <span className="block font-semibold text-brand-900">Existing learner – pause automatic messages</span>
+                  <span className="block font-semibold text-brand-900">Existing learner – send no emails or SMS{!pausedTouched && paused ? " (ticked because the registration date is in 2026 or earlier)" : ""}</span>
                   <span className="text-slate-600">For a learner who was already with us before the system. They get no payment reminders, birthday wishes, timetable or uniform emails and no bulk SMS until you switch messages on (on their file, or for many learners at once in Student Management).</span>
                 </span>
               </label>
