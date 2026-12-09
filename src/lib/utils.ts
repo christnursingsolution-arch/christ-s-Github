@@ -60,6 +60,8 @@ export function friendlyError(error: unknown): string {
   const msg = (error as { message?: string })?.message ?? String(error);
   if (msg.includes("students_id_number_key")) return "A learner with this ID/passport number already exists.";
   if (msg.includes("row-level security")) return "You don't have permission to do that.";
+  if (/Cannot coerce the result to a single JSON object|JSON object requested, multiple \(or no\) rows returned/i.test(msg))
+    return "This record could not be found. It may have been deleted, or the link is old. Go back and open it again from the list.";
   if (msg.includes("Invalid login credentials")) return "Incorrect email or password.";
   return msg;
 }

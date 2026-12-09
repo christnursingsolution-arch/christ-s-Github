@@ -99,7 +99,7 @@ export default function ApplicationDetail() {
   const app = useQuery({
     queryKey: ["application", id],
     queryFn: async () => {
-      const { data, error } = await supabase.from("applications").select("*").eq("id", id!).single();
+      const { data, error } = await supabase.from("applications").select("*").eq("id", id!).maybeSingle();
       if (error) throw error;
       return data as Application;
     },
@@ -165,7 +165,12 @@ export default function ApplicationDetail() {
   };
 
   if (app.isLoading) return <Spinner label="Opening application…" />;
-  if (app.error || !app.data) return <Alert>{app.error ? friendlyError(app.error) : "Application not found."}</Alert>;
+  if (app.error || !app.data) return (
+    <div className="space-y-4">
+      <Alert>{app.error ? friendlyError(app.error) : "This application could not be found. It may have been deleted (or the link is old)."}</Alert>
+      <Link to="/admissions" className="text-sm font-medium text-brand-700 hover:underline">← Back to all applications</Link>
+    </div>
+  );
   const a = app.data;
   const qual = quals.data?.find((q) => q.id === a.qualification_id);
   const decided = a.status === "enrolled" || a.status === "withdrawn";

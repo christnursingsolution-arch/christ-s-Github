@@ -46,7 +46,7 @@ export function useStudentFile(id: string | undefined) {
     queryKey: ["student", id],
     enabled: Boolean(id),
     queryFn: async () => {
-      const { data, error } = await supabase.from("students").select("*").eq("id", id!).single();
+      const { data, error } = await supabase.from("students").select("*").eq("id", id!).maybeSingle();
       if (error) throw error;
       return data as Student;
     },
@@ -339,7 +339,7 @@ export default function StudentProfile() {
   const courses = useStudentCourses(id);
 
   if (student.isLoading) return <Spinner label="Opening learner file…" />;
-  if (student.error || !student.data) return <Alert>{student.error ? friendlyError(student.error) : "Learner not found."}</Alert>;
+  if (student.error || !student.data) return <Alert>{student.error ? friendlyError(student.error) : "This learner could not be found. They may have been deleted (or the link is old). Go back to Student Management."}</Alert>;
   const s = student.data;
 
   async function uploadPhoto(file: File) {
