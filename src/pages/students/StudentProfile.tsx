@@ -579,6 +579,21 @@ function AcceptanceEmailButton({ student }: { student: Student }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  // Only for learners registered by hand: learners who applied online get it from their application.
+  const fromApplication = useQuery({
+    queryKey: ["student-application", student.id],
+    queryFn: async () => {
+      const { data } = await supabase.from("applications").select("id, reference_number").eq("student_id", student.id).limit(1);
+      return (data?.[0] as { id: string; reference_number: string } | undefined) ?? null;
+    },
+  });
+  if (fromApplication.isLoading) return null;
+  if (fromApplication.data) return (
+    <p className="text-xs text-slate-500">
+      This learner applied online, so the acceptance email is sent from their application{" "}
+      (<Link to={`/admissions/${fromApplication.data.id}`} className="text-brand-700 hover:underline">{fromApplication.data.reference_number}</Link>).
+    </p>
+  );
   if (!student.email) return <p className="text-xs text-slate-500">No email address on this learner's file, so no acceptance email can be sent.</p>;
   async function send() {
     const paused = Boolean((student as { messages_paused?: boolean }).messages_paused);
