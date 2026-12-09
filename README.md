@@ -618,7 +618,6 @@ Student Management → **Email portal login link**, and press **Start sending po
 
 ## Acceptance email for learners registered by hand
 
-Redeploy `application-email`. A learner added in Student Management (not ticked "Existing learner",
-status Active, with an email) gets the "accepted and enrolled" email when saved. On the learner's file,
+Redeploy `application-email`. A learner added by hand in Student Management gets **no** email automatically. On the learner's file,
 **Emails sent** shows every email to the learner and about their application, with Delivered / Opened
 (from the Brevo webhook), and a **Send acceptance email** button to send it (again).
