@@ -76,9 +76,17 @@ function StaffForm({ current, onDone }: { current: StaffMember | null; onDone: (
       // Only once migration 035 (birthdays) has been run.
       ...(current && !("date_of_birth" in current) ? {} : { date_of_birth: f.date_of_birth || null }),
     };
-    const res = current
-      ? await supabase.from("staff_members").update(payload as never).eq("id", current.id).select("id").single()
-      : await supabase.from("staff_members").insert(payload as never).select("id").single();
+    // If the database has not had an update yet (e.g. 035 birthdays), leave out the missing column and save the rest.
+    const data: Record<string, unknown> = { ...payload };
+    let res;
+    for (let tries = 0; ; tries++) {
+      res = current
+        ? await supabase.from("staff_members").update(data as never).eq("id", current.id).select("id").single()
+        : await supabase.from("staff_members").insert(data as never).select("id").single();
+      const missing = res.error?.message.match(/find the '([a-z_]+)' column of 'staff_members'/)?.[1];
+      if (!missing || !(missing in data) || tries > 5) break;
+      delete data[missing];
+    }
     setSaving(false);
     if (res.error) return setError(friendlyError(res.error));
     queryClient.invalidateQueries({ queryKey: ["staff_members"] });
