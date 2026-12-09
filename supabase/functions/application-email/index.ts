@@ -1693,20 +1693,43 @@ Deno.serve(async (req) => {
     // ------------------------------------------------------------------
     // Status email for one application
     // ------------------------------------------------------------------
-    if (typeof application_id !== "string" || !/^[0-9a-f-]{36}$/i.test(application_id)) {
-      return json({ error: "application_id is required" }, 400);
-    }
-
-    const { data: app, error } = await db.from("applications").select("*").eq("id", application_id).maybeSingle();
-    if (error) throw error;
-    if (!app) return json({ error: "Application not found" }, 404);
-
-    // "Send again" is only honoured for a logged-in administrator.
+    // "student-enrolled": the acceptance / enrolment email for a learner who was
+    // registered by hand (no application), sent from the learner's file.
+    let app: Record<string, any> | null = null;
+    let studentMode = false;
     let resend = false;
-    if (force === true) {
-      resend = await callerIsAdmin();
-      if (!resend) return json({ error: "Only administrators can resend emails." }, 403);
+    if (run === "student-enrolled") {
+      if (!(await callerIsAdmin())) return json({ error: "Only administrators can send this email." }, 403);
+      const sid = (input as { student_id?: unknown }).student_id;
+      if (typeof sid !== "string" || !/^[0-9a-f-]{36}$/i.test(sid)) return json({ error: "student_id is required" }, 400);
+      const { data: st } = await db.from("students").select("*").eq("id", sid).maybeSingle();
+      if (!st) return json({ error: "Learner not found" }, 404);
+      if (st.messages_paused && (input as { force?: unknown }).force !== true) return json({ skipped: "Messages are paused for this learner (existing learner)." });
+      const { data: ap } = await db.from("applications").select("id").eq("student_id", st.id).order("created_at", { ascending: false }).limit(1);
+      const appId = st.application_id ?? ap?.[0]?.id ?? null;
+      app = {
+        id: appId ?? st.id, application_id: appId, student_id: st.id,
+        first_names: st.first_names, surname: st.surname, email: st.email, phone: st.phone,
+        qualification_id: st.qualification_id, group_id: st.group_id, reference_number: st.student_number,
+        status: "enrolled", last_emailed_status: null,
+      };
+      studentMode = true;
+      resend = true;
+    } else {
+      if (typeof application_id !== "string" || !/^[0-9a-f-]{36}$/i.test(application_id)) {
+        return json({ error: "application_id is required" }, 400);
+      }
+      const { data, error } = await db.from("applications").select("*").eq("id", application_id).maybeSingle();
+      if (error) throw error;
+      if (!data) return json({ error: "Application not found" }, 404);
+      app = data;
+      // "Send again" is only honoured for a logged-in administrator.
+      if (force === true) {
+        resend = await callerIsAdmin();
+        if (!resend) return json({ error: "Only administrators can resend emails." }, 403);
+      }
     }
+    if (!app) return json({ error: "Application not found" }, 404);
 
     const status = app.status as Status;
     if (!app.email) return json({ skipped: "Applicant has no email address." });
@@ -1854,7 +1877,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    const footer = `${esc(institution)}${contact ? ` · ${contact}` : ""}<br>This is an automatic message about application ${ref}.`;
+    const footer = `${esc(institution)}${contact ? ` · ${contact}` : ""}<br>${studentMode ? `This is an automatic message for student ${ref}.` : `This is an automatic message about application ${ref}.`}`;
     const html = layout(institution, logoUrl, body, footer);
 
     const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
@@ -1863,8 +1886,9 @@ Deno.serve(async (req) => {
     const errText = r.error;
 
     await db.from("email_log").insert({
-      application_id: app.id, student_id: app.student_id, email_type: status, to_email: app.email, subject, success: ok, error: errText,
+      application_id: studentMode ? app.application_id : app.id, student_id: app.student_id, email_type: status, to_email: app.email, subject, success: ok, error: errText,
     });
+    if (studentMode) return ok ? json({ sent: app.email }) : json({ error: "Email could not be sent", detail: errText }, 502);
     if (ok) await db.from("applications").update({ last_emailed_status: status }).eq("id", app.id);
     // Not sent: give the claim back, so that the email can be sent again later.
     else if (!resend) await db.from("applications").update({ last_emailed_status: before }).eq("id", app.id).eq("last_emailed_status", status);

@@ -114,7 +114,8 @@ export async function notifyApplicant(applicationId: string) {
  */
 export async function sendLoginEmail(body:
   | { run: "access-approved"; user_id: string }
-  | { run: "login-details"; user_id?: string; staff_id?: string; student_id?: string; role?: string; key?: string },
+  | { run: "login-details"; user_id?: string; staff_id?: string; student_id?: string; role?: string; key?: string }
+  | { run: "student-enrolled"; student_id: string; force?: boolean },
 ): Promise<{ ok: boolean; message: string; status?: string }> {
   try {
     const { data, error } = await supabase.functions.invoke(EMAIL_FUNCTION, { body });

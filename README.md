@@ -615,3 +615,10 @@ Admissions shows a switch **"Student portal link & login details for new registr
 **On hold** (the default), the "enrolled" email does not include the portal link or the photo request;
 it says the details will follow closer to the start of classes. When the time comes, send them from
 Student Management → **Email portal login link**, and press **Start sending portal details**.
+
+## Acceptance email for learners registered by hand
+
+Redeploy `application-email`. A learner added in Student Management (not ticked "Existing learner",
+status Active, with an email) gets the "accepted and enrolled" email when saved. On the learner's file,
+**Emails sent** shows every email to the learner and about their application, with Delivered / Opened
+(from the Brevo webhook), and a **Send acceptance email** button to send it (again).

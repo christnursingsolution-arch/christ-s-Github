@@ -566,10 +566,33 @@ export default function StudentProfile() {
           {isAdmin && <PaymentsPanel studentId={s.id} editable />}
           {isAdmin && <InvoicesPanel studentId={s.id} editable />}
           {isAdmin && <PortalAccess student={s} />}
-          {isAdmin && <EmailHistory studentId={s.id} />}
+          {isAdmin && <EmailHistory studentId={s.id} action={<AcceptanceEmailButton student={s} />} />}
           <p className="px-1 text-xs text-slate-400">Created {formatDate(s.created_at)} · Last updated {formatDate(s.updated_at)}</p>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Send (again) the "accepted and enrolled" email – for learners registered by hand, or to resend it. */
+function AcceptanceEmailButton({ student }: { student: Student }) {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  if (!student.email) return <p className="text-xs text-slate-500">No email address on this learner's file, so no acceptance email can be sent.</p>;
+  async function send() {
+    const paused = Boolean((student as { messages_paused?: boolean }).messages_paused);
+    if (!confirm(`${paused ? "Messages are paused for this learner (existing learner). " : ""}Send the "accepted and enrolled" email to ${student.email}?`)) return;
+    setBusy(true); setMsg(null);
+    const r = await sendLoginEmail({ run: "student-enrolled", student_id: student.id, force: paused });
+    setBusy(false);
+    setMsg({ ok: r.ok, text: r.ok ? `Acceptance email sent to ${student.email}.` : /student_id is required|application_id is required/.test(r.message) ? "Redeploy the email function (Application-email) first, then try again." : r.message });
+    queryClient.invalidateQueries({ queryKey: ["email_log_student", student.id] });
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-3 text-sm">
+      <Button size="sm" variant="outline" loading={busy} onClick={send}><Mail className="h-4 w-4" /> Send acceptance email</Button>
+      {msg && <span className={msg.ok ? "text-brand-700" : "text-red-600"}>{msg.text}</span>}
     </div>
   );
 }

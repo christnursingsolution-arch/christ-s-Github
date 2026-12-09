@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Save } from "lucide-react";
 import { Alert, Button, Card, CardHeader, Field, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { useFacilitators, useGroups, useQualifications } from "@/hooks/useReferenceData";
-import { supabase } from "@/lib/supabase";
+import { sendLoginEmail, supabase } from "@/lib/supabase";
 import type { Student } from "@/lib/types";
 import { DISABILITY_OPTIONS, EMPLOYMENT_OPTIONS, formatDate, friendlyError, fromSaId, HOME_LANGUAGES, MODE_LABELS, POPULATION_GROUPS, SA_PROVINCES, STATUS_LABELS } from "@/lib/utils";
 
@@ -105,6 +105,10 @@ export default function StudentForm() {
         : supabase.from("students").insert(payload as never).select("id").single();
       const { data, error } = await query;
       if (error) throw error;
+      // A new (not existing) learner who is Active gets the "accepted and enrolled" email straight away.
+      if (!isEdit && !paused && payload.email && payload.status === "active") {
+        await sendLoginEmail({ run: "student-enrolled", student_id: data.id }).catch(() => null);
+      }
       await queryClient.invalidateQueries({ queryKey: ["students"] });
       await queryClient.invalidateQueries({ queryKey: ["student", data.id] });
       await queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
@@ -264,6 +268,7 @@ export default function StudentForm() {
                 <span>
                   <span className="block font-semibold text-brand-900">Existing learner – send no emails or SMS{!pausedTouched && paused ? " (ticked because the registration date is in 2026 or earlier)" : ""}</span>
                   <span className="text-slate-600">For a learner who was already with us before the system. They get no payment reminders, birthday wishes, timetable or uniform emails and no bulk SMS until you switch messages on (on their file, or for many learners at once in Student Management).</span>
+                  {!paused && <span className="mt-1 block font-medium text-brand-800">New learner: if the status is Active and there is an email address, they get the “accepted and enrolled” email when you save. You can see it (and whether it was delivered / opened) under “Emails sent” on their file.</span>}
                 </span>
               </label>
             )}

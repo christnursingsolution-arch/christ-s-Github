@@ -1,3 +1,4 @@
+import type React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardHeader, Spinner } from "@/components/ui";
 import { supabase } from "@/lib/supabase";
@@ -48,18 +49,24 @@ export function EmailDelivery({ e }: { e: EmailDeliveryInfo }) {
 type LogRow = EmailDeliveryInfo & { id: string; email_type: string; to_email: string; subject: string; error: string | null; created_at: string };
 
 /** The last emails (and SMS / WhatsApp) sent to a learner, with delivered / opened. */
-export function EmailHistory({ studentId }: { studentId: string }) {
+export function EmailHistory({ studentId, action }: { studentId: string; action?: React.ReactNode }) {
   const q = useQuery({
     queryKey: ["email_log_student", studentId],
     queryFn: async () => {
-      const { data, error } = await supabase.from("email_log").select("*").eq("student_id", studentId).order("created_at", { ascending: false }).limit(30);
+      // Also the emails about the learner's application(s), sent before they were a learner.
+      const { data: apps } = await supabase.from("applications").select("id").eq("student_id", studentId);
+      const appIds = (apps ?? []).map((a: { id: string }) => a.id);
+      let q = supabase.from("email_log").select("*");
+      q = appIds.length ? q.or(`student_id.eq.${studentId},application_id.in.(${appIds.join(",")})`) : q.eq("student_id", studentId);
+      const { data, error } = await q.order("created_at", { ascending: false }).limit(30);
       if (error) throw error;
       return data as LogRow[];
     },
   });
   return (
     <Card>
-      <CardHeader title="Emails sent" description="The last 30 messages to this learner. Hover over a label to see the times." />
+      <CardHeader title="Emails sent" description="The last 30 messages to this learner (and about their application). Delivered / Opened show once Brevo reports it – hover over a label to see the times." />
+      {action && <div className="border-b border-slate-100 px-5 py-3">{action}</div>}
       {q.isLoading ? <div className="p-5"><Spinner /></div>
         : q.error ? <p className="px-5 py-4 text-sm text-red-600">{(q.error as Error).message}</p>
         : !q.data?.length ? <p className="px-5 py-4 text-sm text-slate-500">No emails sent yet.</p>
