@@ -1,11 +1,11 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { CheckCircle2, FileUp, Paperclip, Send, X } from "lucide-react";
+import { CheckCircle2, CreditCard, FileUp, Paperclip, Send, X } from "lucide-react";
 import { Alert, Button, Field, Input, Select, Textarea } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { PublicHeader } from "@/components/layout/PublicHeader";
 import { PayOnlineButton } from "@/components/PayOnline";
-import { notifyApplicant, supabase } from "@/lib/supabase";
+import { notifyApplicant, payWithPayfast, supabase } from "@/lib/supabase";
 import type { InstitutionSettings, Qualification } from "@/lib/types";
 import {
   DISABILITY_OPTIONS, EMPLOYMENT_OPTIONS, formatRand, friendlyError, fromSaId, HIGHEST_GRADE_OPTIONS, HOME_LANGUAGES,
@@ -57,7 +57,7 @@ const Options = ({ items }: { items: string[] }) => (
   </>
 );
 
-function PaymentDetails({ fee, settings, reference }: { fee: number; settings: InstitutionSettings | null; reference: string }) {
+function PaymentDetails({ fee, settings, reference, payNow }: { fee: number; settings: InstitutionSettings | null; reference: string; payNow?: { value: boolean; set: (v: boolean) => void } }) {
   const rows: [string, string | null | undefined][] = [
     ["Bank", settings?.bank_name], ["Account name", settings?.account_name], ["Account number", settings?.account_number],
     ["Branch code", settings?.branch_code], ["Account type", settings?.account_type],
@@ -78,11 +78,19 @@ function PaymentDetails({ fee, settings, reference }: { fee: number; settings: I
         <p className="rounded-xl bg-brand-50 p-4">Please contact our office{settings?.contact_phone ? ` on ${settings.contact_phone}` : ""} for payment details.</p>
       )}
       {settings?.payment_instructions && <p className="whitespace-pre-wrap">{settings.payment_instructions}</p>}
-      {settings?.payfast_enabled && (
+      {settings?.payfast_enabled && (payNow ? (
+        <label className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3 ${payNow.value ? "border-gold-400 bg-gold-50" : "border-slate-200 bg-white"}`}>
+          <input type="checkbox" className="mt-1 h-4 w-4 accent-brand-700" checked={payNow.value} onChange={(e) => payNow.set(e.target.checked)} />
+          <span>
+            <span className="flex items-center gap-1.5 font-semibold text-brand-900"><CreditCard className="h-4 w-4" /> Pay {formatRand(fee)} online now (card or Instant EFT)</span>
+            <span className="block text-xs text-slate-600">When you press Submit, you go straight to PayFast’s secure payment page. No proof of payment needed – the payment is confirmed automatically.</span>
+          </span>
+        </label>
+      ) : (
         <p className="rounded-xl border border-gold-300 bg-gold-50 p-3 font-medium text-brand-900">
-          Or pay online by card or Instant EFT straight after you submit this form – then you don’t need a proof of payment.
+          Or pay online by card or Instant EFT – then you don’t need a proof of payment.
         </p>
-      )}
+      ))}
       <p className="text-xs text-slate-500">
         If you have already paid, upload your proof of payment in the Documents section below. Not paid yet? You can still submit your application – we will email you a reminder of what is still needed. Questions? Contact our office
         {settings?.contact_phone ? ` on ${settings.contact_phone}` : ""}{settings?.contact_email ? ` or ${settings.contact_email}` : ""}.
@@ -108,6 +116,9 @@ export default function Apply() {
   const [qualifications, setQualifications] = useState<Qualification[]>([]);
   const [settings, setSettings] = useState<InstitutionSettings | null>(null);
   const [busy, setBusy] = useState(false);
+  // Pay the registration fee online (PayFast) straight after submitting.
+  const [payNow, setPayNow] = useState(true);
+  const [payProblem, setPayProblem] = useState("");
   const [error, setError] = useState("");
   const [done, setDone] = useState<{ reference: string; uploadProblems: string[]; fee: number; idNumber: string; paidProof: boolean } | null>(null);
 
@@ -200,8 +211,15 @@ export default function Apply() {
           if (upErr) uploadProblems.push(`Bursary document “${file.name}”`);
         }
       }
-      notifyApplicant(row.id);
+      // Wait for the confirmation email request before possibly leaving for PayFast.
+      const goPay = Boolean(settings?.payfast_enabled) && payNow && !sponsorPaysFee && fee > 0 && !files["proof-of-payment"];
+      if (goPay) await notifyApplicant(row.id); else notifyApplicant(row.id);
       setDone({ reference: row.reference_number, uploadProblems, fee: sponsorPaysFee ? 0 : fee, idNumber: values.id_number.trim(), paidProof: Boolean(files["proof-of-payment"]) && !uploadProblems.includes(UPLOADS[3].label) });
+      if (goPay) {
+        // Off to PayFast. If it cannot start, the "Application received" page shows the pay button and banking details.
+        const err = await payWithPayfast({ kind: "registration_fee", reference: row.reference_number, id_number: values.id_number.trim() });
+        if (err) setPayProblem(`Your application was received, but online payment could not start: ${err}`);
+      }
       window.scrollTo({ top: 0 });
     } catch (err) {
       const msg = (err as { message?: string })?.message ?? "";
@@ -234,6 +252,7 @@ export default function Apply() {
             <p className="mt-2 text-xs text-slate-500">You can check your progress any time at <strong>{window.location.origin}/applicationstatus</strong> with your reference number and ID number.</p>
             {done.fee > 0 && !done.paidProof && (
               <div className="mt-6 text-left">
+                {payProblem && <div className="mb-3"><Alert tone="gold">{payProblem}</Alert></div>}
                 <h2 className="mb-2 font-semibold text-brand-900">Next step: pay the registration fee</h2>
                 {settings?.payfast_enabled && (
                   <div className="mb-4 rounded-xl border border-gold-300 bg-gold-50 p-4">
@@ -426,7 +445,7 @@ export default function Apply() {
                   {fee > 0 ? (
                     <div className="rounded-xl border border-brand-200 p-4">
                       <h3 className="mb-2 font-semibold text-brand-900">{funding === "bursary" ? "Your sponsor does not pay the registration fee – please pay it" : "Pay the registration fee"}</h3>
-                      <PaymentDetails fee={fee} settings={settings} reference={values.id_number.trim() || "your ID number"} />
+                      <PaymentDetails fee={fee} settings={settings} reference={values.id_number.trim() || "your ID number"} payNow={{ value: payNow, set: setPayNow }} />
                     </div>
                   ) : !values.qualification_id ? (
                     <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">Choose your programme at the top of the form to see the registration fee and our banking details.</p>
@@ -474,11 +493,10 @@ export default function Apply() {
 
             {error && <Alert>{error}{duplicate && <> <Link to="/applicationstatus" className="font-semibold underline">Track my application</Link></>}</Alert>}
             <Button type="submit" variant="gold" className="h-12 w-full text-base" loading={busy}>
-              <Send className="h-4 w-4" /> Submit application
+              {settings?.payfast_enabled && payNow && !sponsorPaysFee && fee > 0 && !files["proof-of-payment"]
+                ? <><CreditCard className="h-4 w-4" /> Submit and pay {formatRand(fee)} online</>
+                : <><Send className="h-4 w-4" /> Submit application</>}
             </Button>
-            <p className="text-center text-xs text-slate-500">
-              Staff member? <Link to="/login" className="font-medium text-brand-700 hover:underline">Sign in to CNS-IMS</Link>
-            </p>
           </form>
         )}
       </main>
