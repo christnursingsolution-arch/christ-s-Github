@@ -286,6 +286,7 @@ export interface AppNotification {
 }
 
 export interface InstitutionSettings {
+  hold_portal_details?: boolean;
   institution_name: string;
   contact_phone: string | null;
   contact_email: string | null;

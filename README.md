@@ -607,3 +607,11 @@ Run `supabase/migrations/20261209000072_dates_to_be_confirmed.sql` and redeploy 
 When a class has no start or orientation date yet, the emails, "Track my application" page and the
 enrolment letter say the starting date and orientation date **will be confirmed**. As soon as you fill in
 the dates on the class (System Settings → Classes & intakes), the real dates are shown instead.
+
+## Hold the student portal details (update 073)
+
+Run `supabase/migrations/20261209000073_hold_portal_details.sql` and redeploy `application-email`.
+Admissions shows a switch **"Student portal link & login details for new registrations"**. While it is
+**On hold** (the default), the "enrolled" email does not include the portal link or the photo request;
+it says the details will follow closer to the start of classes. When the time comes, send them from
+Student Management → **Email portal login link**, and press **Start sending portal details**.

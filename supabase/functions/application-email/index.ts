@@ -1845,9 +1845,10 @@ Deno.serve(async (req) => {
             <p style="margin-top:0">Your official letter confirming your enrolment is ready. Open it to print it or save it as a PDF – keep it safe, you may need it for bursaries, employers or other institutions.</p>
             ${button(letterUrl, "View my confirmation letter")}` : ""}
           ${classDetails(ctx)}
-          <p style="margin-bottom:4px"><strong>Your photograph for your student card</strong></p>
+          ${settings?.hold_portal_details === false ? `<p style="margin-bottom:4px"><strong>Your photograph for your student card</strong></p>
           <p style="margin-top:0">Please sign in to your student portal, read our POPIA notice, give your consent and upload a clear passport-style photo of yourself. It is used for your learner file and your student card.</p>
-          ${button(`${portalSite("students")}/`, "Open my student portal")}
+          ${button(`${portalSite("students")}/`, "Open my student portal")}`
+          : `<p><strong>Your student portal:</strong> your online student portal link and login details will be sent to you closer to the start of your classes.</p>`}
           <p>Our office will share your timetable and class details. If you have any questions, please contact our office.</p>`;
         break;
       }

@@ -6,7 +6,7 @@ import { Alert, Badge, Button, Card, EmptyState, Input, PageHeader, Spinner } fr
 import { ApplicationStatusBadge } from "@/components/StatusBadges";
 import { BulkDeleteBar, SelectAllBox, useSelection } from "@/components/BulkDelete";
 import { useAuth } from "@/hooks/useAuth";
-import { lookup, useQualifications } from "@/hooks/useReferenceData";
+import { lookup, useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
 import { useStaffNames } from "@/hooks/useStaffNames";
 import { supabase } from "@/lib/supabase";
 import type { Application, ApplicationStatus, Payment } from "@/lib/types";
@@ -109,6 +109,7 @@ export default function AdmissionsList() {
     <div>
       <PageHeader title="Admissions & Registration" description="Review online applications and enrol successful applicants." />
       <ShareLink />
+      <PortalDetailsHold />
       <CheckApplicant />
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-3">
@@ -240,6 +241,39 @@ function CheckApplicant() {
             </ul>
           </div>
         ))}
+    </Card>
+  );
+}
+
+/** Management/admins: hold back the student portal link + login details in the "enrolled" email (update 073). */
+function PortalDetailsHold() {
+  const { hasRole } = useAuth();
+  const queryClient = useQueryClient();
+  const settings = useInstitutionSettings();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  if (!(hasRole("super_admin") || hasRole("admin")) || !settings.data) return null;
+  const supported = "hold_portal_details" in settings.data;
+  const held = settings.data.hold_portal_details !== false;
+  async function toggle() {
+    setBusy(true); setProblem("");
+    const { error } = await supabase.from("institution_settings").update({ hold_portal_details: !held } as never).eq("id", true);
+    setBusy(false);
+    if (error) return setProblem(friendlyError(error));
+    queryClient.invalidateQueries({ queryKey: ["institution_settings"] });
+  }
+  return (
+    <Card className="mb-4 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="text-sm">
+          <div className="font-semibold text-brand-900">Student portal link &amp; login details for new registrations</div>
+          {!supported ? <p className="text-slate-600">Run database update 073 in Supabase to use this switch.</p>
+            : held ? <p className="text-slate-600"><Badge tone="gold">On hold</Badge> The enrolment email says the portal details will follow closer to the start of classes. Send them later from <Link to="/students" className="text-brand-700 hover:underline">Student Management</Link> → “Email portal login link”.</p>
+            : <p className="text-slate-600"><Badge tone="green">Sending</Badge> The enrolment email includes the student portal link and asks for the POPIA photo.</p>}
+          {problem && <p className="mt-1 text-red-700">{problem}</p>}
+        </div>
+        {supported && <Button size="sm" variant="outline" loading={busy} onClick={toggle}>{held ? "Start sending portal details" : "Hold portal details"}</Button>}
+      </div>
     </Card>
   );
 }
