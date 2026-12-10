@@ -339,7 +339,7 @@ export default function ApplicationStatus() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function lookUp(args: { p_token?: string; p_reference?: string; p_id_number?: string }) {
+  async function lookUp(args: { p_token?: string; p_reference?: string; p_id_number?: string }, note = true) {
     setBusy(true);
     setError("");
     const { data, error } = await supabase.rpc("track_application", args);
@@ -349,12 +349,14 @@ export default function ApplicationStatus() {
       ? "This tracking link is not valid any more. Please enter your reference number and ID number below."
       : "We could not find an application with that reference number and ID number. Please check both and try again.");
     setApp(data as Tracked);
+    // Let the office see that the applicant looked at their application (update 076).
+    if (note) void supabase.rpc("note_application_view" as never, args as never).then(() => null, () => null);
   }
 
   useEffect(() => {
     supabase.from("institution_settings").select("*").maybeSingle().then(({ data }) => setSettings((data as InstitutionSettings | null) ?? null));
     if (token && /^[0-9a-f-]{36}$/i.test(token)) lookUp({ p_token: token });
-    else if (state?.reference && state?.idNumber) lookUp({ p_reference: state.reference, p_id_number: state.idNumber });
+    else if (state?.reference && state?.idNumber) lookUp({ p_reference: state.reference, p_id_number: state.idNumber }, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

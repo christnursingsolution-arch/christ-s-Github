@@ -16,7 +16,7 @@ import { LearnerTick } from "@/components/BulkDelete";
 import { EmailDelivery, ViewSentEmail, type EmailDeliveryInfo } from "@/components/EmailDelivery";
 import { managementDelete, notifyApplicant, sendApplicantEmail, supabase } from "@/lib/supabase";
 import type { ActionRequest, Application, ApplicationStatus } from "@/lib/types";
-import { formatDate, formatRand, friendlyError, fullName, MODE_LABELS } from "@/lib/utils";
+import { formatDate, formatDateTime, formatRand, friendlyError, fullName, MODE_LABELS } from "@/lib/utils";
 
 const BUCKET = "application-files";
 
@@ -441,7 +441,7 @@ export default function ApplicationDetail() {
               )}
               {a.status === "provisionally_accepted" && !askProv && (
                 <div className="space-y-2 rounded-xl border border-gold-300 bg-gold-50 p-4 text-sm">
-                  <div className="flex items-center gap-2 font-semibold text-gold-800"><ClipboardList className="h-4 w-4" /> Provisionally accepted – waiting for:</div>
+                  <div className="flex items-center gap-2 font-semibold text-gold-700"><ClipboardList className="h-4 w-4" /> Provisionally accepted – waiting for:</div>
                   <ul className="list-disc space-y-0.5 pl-5 text-slate-700">
                     {(a.provisional_requirements ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l, i) => <li key={i}>{l}</li>)}
                   </ul>
@@ -484,7 +484,7 @@ export default function ApplicationDetail() {
                     </Select>
                   </Field>
                   {a.status !== "provisionally_accepted" && !askProv && (
-                    <Button variant="outline" className="w-full border-gold-400 text-gold-800 hover:bg-gold-50" onClick={() => { setAskProv(true); setAskReason(false); setError(""); }}>
+                    <Button variant="outline" className="w-full border-gold-400 text-gold-700 hover:bg-gold-50" onClick={() => { setAskProv(true); setAskReason(false); setError(""); }}>
                       <ClipboardList className="h-4 w-4" /> Provisionally accept
                     </Button>
                   )}
@@ -571,6 +571,7 @@ export default function ApplicationDetail() {
             <CardHeader title="Emails to applicant" description={a.email ? `Sent automatically to ${a.email}` : "No email address on this application"}
               action={a.email && <Button size="sm" variant="outline" loading={sending} onClick={resendEmail}><Mail className="h-3.5 w-3.5" /> Send email now</Button>} />
             {sendResult && <div className="px-5 pt-4"><Alert tone={sendResult.ok ? "green" : "red"}>{sendResult.message}</Alert></div>}
+            <ApplicantSeen applicationId={a.id} emails={emails.data ?? []} />
             {!emails.data?.length ? (
               <p className="px-5 py-4 text-sm text-slate-500">{a.email ? "No emails sent yet." : "The applicant will not receive automatic emails."}</p>
             ) : (
@@ -625,6 +626,39 @@ export default function ApplicationDetail() {
         onClose={() => setAsk(null)}
         onSubmit={({ code }) => submitAsk(code)}
       />
+    </div>
+  );
+}
+
+/** Has the applicant opened our emails and their "Track my application" page? (updates 070 and 076) */
+function ApplicantSeen({ applicationId, emails }: { applicationId: string; emails: EmailLogRow[] }) {
+  const views = useQuery({
+    queryKey: ["application-page-views", applicationId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("application_page_views" as never).select("viewed_at, via").eq("application_id", applicationId).order("viewed_at", { ascending: false }).limit(200);
+      if (error) return null;
+      return data as unknown as { viewed_at: string; via: string }[];
+    },
+  });
+  const mails = emails.filter((e) => e.success && !/^(sms|whatsapp):/.test(e.email_type));
+  const opened = mails.filter((e) => e.opened_at).sort((x, y) => (y.opened_at! > x.opened_at! ? 1 : -1));
+  const tracked = mails.some((e) => e.delivery_status);
+  const v = views.data;
+  return (
+    <div className="mx-5 mt-4 grid gap-2 rounded-xl bg-slate-50 p-3 text-xs sm:grid-cols-2">
+      <div>
+        <div className="font-semibold text-slate-700">Emails opened</div>
+        {!mails.length ? <span className="text-slate-500">No emails sent yet.</span>
+          : opened.length ? <span className="text-brand-800">✔ {opened.length} of {mails.length} opened · last {formatDateTime(opened[0].opened_at!)}</span>
+          : tracked ? <span className="text-gold-700">Not opened yet ({mails.length} sent)</span>
+          : <span className="text-slate-500">Unknown – the Brevo webhook (update 070) is not reporting yet.</span>}
+      </div>
+      <div>
+        <div className="font-semibold text-slate-700">“Track my application” page</div>
+        {v === null || v === undefined ? <span className="text-slate-500">{views.isLoading ? "…" : "Run database update 076 to see this."}</span>
+          : v.length ? <span className="text-brand-800">✔ Opened {v.length} time{v.length === 1 ? "" : "s"} · last {formatDateTime(v[0].viewed_at)}{v[0].via === "link" ? " (from the email link)" : " (with reference + ID)"}</span>
+          : <span className="text-gold-700">Not opened yet</span>}
+      </div>
     </div>
   );
 }

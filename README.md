@@ -641,3 +641,10 @@ Run `supabase/migrations/20261210000075_email_copies.sql` and redeploy `applicat
 Every email the system sends is kept; **View email** (on the learner's "Emails sent" and the
 application's "Emails") opens it exactly as the learner received it. Optional: System Settings →
 "Send a copy of every email to" (e.g. admin@christnursingsolution.co.za) also sends a BCC copy there.
+
+### Update 076 – did the applicant open their emails / "Track my application" page?
+
+Run `supabase/migrations/20261210000076_tracking_page_views.sql` in the Supabase SQL editor.
+On an application's page, the "Emails to applicant" card now shows:
+- **Emails opened** – how many of our emails they opened and when (needs update 070 and the Brevo webhook).
+- **"Track my application" page** – how many times they opened it, when last, and whether from the email link or by typing their reference + ID. Staff visits are not counted; repeat visits within 10 minutes count once.
