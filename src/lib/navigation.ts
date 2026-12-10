@@ -1,6 +1,6 @@
 import {
   BarChart3, CheckCheck, Shirt, BookOpen, BriefcaseBusiness, Globe, MessageCircle, MessagesSquare, Boxes, PackageOpen, CalendarCheck, CalendarDays, ClipboardCheck, FileText,
-  GraduationCap, HeartPulse, History, House, LayoutDashboard, Megaphone, Video, Wallet as WalletIcon, CalendarRange, UserRoundCheck, ScanLine, Settings, ShieldCheck, UserCheck, UserPlus, Users, Wallet,
+  GraduationCap, HeartPulse, Mail, History, House, LayoutDashboard, Megaphone, Video, Wallet as WalletIcon, CalendarRange, UserRoundCheck, ScanLine, Settings, ShieldCheck, UserCheck, UserPlus, Users, Wallet,
   type LucideIcon,
 } from "lucide-react";
 import type { AppRole } from "./types";
@@ -90,6 +90,8 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "communication", label: "Communication", path: "/communication", icon: Megaphone, roles: MGMT, phase: "live",
     summary: "SMS to learners, applicants and staff, and the automatic SMS.",
     planned: ["Registration confirmations", "Outstanding document and payment reminders", "Assessment and timetable announcements", "Attendance warnings", "Graduation and completion notices", "Email and WhatsApp integration"] },
+  { key: "mailbox", label: "Email", path: "/mailbox", icon: Mail, roles: ADMIN, phase: "live",
+    summary: "The academy's email inside the system: write to anyone, read and answer incoming emails.", planned: [] },
   { key: "messages", label: "Messages", path: "/messages", icon: MessageCircle, roles: ["super_admin", "admin", "facilitator", "student"], phase: "live",
     summary: "Private chat: Management, administrators, facilitators and learners.", planned: [] },
   { key: "approvals", label: "Approvals", path: "/approvals", icon: CheckCheck, roles: MGMT, phase: "live",

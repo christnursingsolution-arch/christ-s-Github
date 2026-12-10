@@ -157,7 +157,8 @@ function emailError(status: number, body: string) {
   return `Brevo ${status}: ${m}${hint}`.slice(0, 600);
 }
 
-async function sendEmail(apiKey: string, from: { email: string; name: string }, to: { email: string; name: string }, replyTo: string | null, subject: string, html: string) {
+type MailExtra = { cc?: string[]; attachment?: { name: string; content: string }[]; headers?: Record<string, string> };
+async function sendEmail(apiKey: string, from: { email: string; name: string }, to: { email: string; name: string }, replyTo: string | null, subject: string, html: string, extra: MailExtra = {}) {
   const toEmail = cleanEmail(to.email);
   if (!toEmail) return { ok: false, error: `Not a valid email address: "${String(to.email ?? "").slice(0, 80)}"` };
   const fromEmail = cleanEmail(from.email);
@@ -189,6 +190,9 @@ async function sendEmail(apiKey: string, from: { email: string; name: string }, 
       to: [{ email: toEmail, name: (to.name || "").replace(/\s+/g, " ").trim().slice(0, 70) || undefined }],
       replyTo: withReply && reply ? { email: reply } : undefined,
       bcc,
+      cc: extra.cc?.length ? extra.cc.map((email) => ({ email })) : undefined,
+      attachment: extra.attachment?.length ? extra.attachment : undefined,
+      headers: extra.headers && Object.keys(extra.headers).length ? extra.headers : undefined,
       subject: (subject || "Message").replace(/\s+/g, " ").trim().slice(0, 250),
       htmlContent: html,
     }),
@@ -934,11 +938,16 @@ async function handleBrevoInbound(req: Request) {
         if (!up.error) files.push({ name, path, size: bytes.length, type });
       } catch { /* skip this attachment */ }
     }
-    const { error } = await db.from("inbox_messages").insert({
+    const row: Record<string, unknown> = {
       application_id: match.application_id ?? null, student_id: match.student_id ?? null,
       direction: "in", via: "email", from_email: fromEmail, from_name: fromName, to_email: toEmail,
       subject, body_text: text, body_html: html, attachments: files, message_id: messageId,
-    });
+    };
+    const inReplyTo = String(pick(it, "InReplyTo", "inReplyTo") ?? "").slice(0, 300);
+    const ccList = pick(it, "Cc", "cc");
+    const cc = (Array.isArray(ccList) ? ccList : []).map(addr).filter(Boolean).join(", ").slice(0, 500);
+    let { error } = await db.from("inbox_messages").insert({ ...row, in_reply_to: inReplyTo || null, cc: cc || null });
+    if (error && /column/i.test(error.message)) ({ error } = await db.from("inbox_messages").insert(row)); // before update 079
     if (!error) kept++;
   }
   return new Response(JSON.stringify({ received: items.length, kept }), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -1815,6 +1824,70 @@ Deno.serve(async (req) => {
     let app: Record<string, any> | null = null;
     let studentMode = false;
     let resend = false;
+    // ------------------------------------------------------------------
+    // Email page (update 079): write to any address, with attachments
+    // ------------------------------------------------------------------
+    if (run === "mail-send") {
+      if (!(await callerIsAdmin())) return json({ error: "Only administrators can send emails." }, 403);
+      const inp = input as { to?: unknown; cc?: unknown; subject?: unknown; body?: unknown; attachments?: unknown; reply_to_id?: unknown };
+      const list = (v: unknown) => String(typeof v === "string" ? v : "").split(/[,;\s]+/).map((x) => cleanEmail(x)).filter(Boolean) as string[];
+      const toList = [...new Set(list(inp.to))];
+      const ccList = [...new Set(list(inp.cc))].filter((x) => !toList.includes(x));
+      if (!toList.length) return json({ error: "Type a valid email address in “To”." }, 400);
+      if (toList.length + ccList.length > 20) return json({ error: "At most 20 addresses per email." }, 400);
+      const text = typeof inp.body === "string" ? inp.body.trim().slice(0, 20000) : "";
+      const subject = typeof inp.subject === "string" ? inp.subject.trim().slice(0, 250) : "";
+      if (!subject) return json({ error: "Type a subject." }, 400);
+      if (text.length < 1) return json({ error: "Type your message." }, 400);
+      // Attachments: uploaded first to application-files/mail/…
+      const files: { name: string; path: string; size: number; type: string }[] = [];
+      const attachment: { name: string; content: string }[] = [];
+      let total = 0;
+      for (const a of (Array.isArray(inp.attachments) ? inp.attachments : []).slice(0, 5) as { path?: unknown; name?: unknown }[]) {
+        const path = typeof a?.path === "string" && /^mail\/[\w\-./ ]+$/.test(a.path) && !a.path.includes("..") ? a.path : null;
+        if (!path) continue;
+        const { data: blob } = await db.storage.from("application-files").download(path);
+        if (!blob) continue;
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        total += bytes.length;
+        if (total > 10 * 1024 * 1024) return json({ error: "The attachments are too big together (10 MB at most)." }, 400);
+        let bin = "";
+        for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        const name = (typeof a.name === "string" && a.name.trim() ? a.name.trim() : path.split("/").pop()!).slice(0, 120);
+        attachment.push({ name, content: btoa(bin) });
+        files.push({ name, path, size: bytes.length, type: blob.type || "application/octet-stream" });
+      }
+      let inReplyTo: string | null = null;
+      const replyId = typeof inp.reply_to_id === "string" && /^[0-9a-f-]{36}$/i.test(inp.reply_to_id) ? inp.reply_to_id : null;
+      if (replyId) {
+        const { data: orig } = await db.from("inbox_messages").select("message_id").eq("id", replyId).maybeSingle();
+        inReplyTo = orig?.message_id ?? null;
+      }
+      const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
+      const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
+      const contact = [settings?.contact_phone, settings?.contact_email].filter(Boolean).map((x: string) => esc(x)).join(" · ");
+      const html = layout(institution, logoUrl, `<div style="white-space:pre-wrap">${esc(text)}</div>
+        <p style="margin-top:20px;color:#475569;font-size:13px">Kind regards<br><strong>${esc(institution)}</strong>${contact ? `<br>${contact}` : ""}</p>`,
+        esc(institution));
+      const headers: Record<string, string> = inReplyTo ? { "In-Reply-To": inReplyTo, References: inReplyTo } : {};
+      const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
+        { email: toList[0], name: "" }, settings?.contact_email ?? null, subject, html,
+        { cc: [...toList.slice(1), ...ccList], attachment, headers });
+      const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+      const { data: who } = await db.auth.getUser(token).catch(() => ({ data: { user: null } }));
+      const { data: m } = await db.rpc("match_inbox_sender", { _email: toList[0], _text: subject });
+      const match = (Array.isArray(m) ? m[0] : m) ?? {};
+      await db.from("email_log").insert({ application_id: match.application_id ?? null, student_id: match.student_id ?? null, email_type: "email", to_email: toList.join(", "), subject, success: r.ok, error: r.error });
+      if (!r.ok) return json({ error: r.error }, 502);
+      await db.from("inbox_messages").insert({
+        application_id: match.application_id ?? null, student_id: match.student_id ?? null, direction: "out", via: "email",
+        from_email: fromEmail, to_email: toList[0], cc: [...toList.slice(1), ...ccList].join(", ") || null, subject, body_text: text,
+        attachments: files, message_id: (r as { messageId?: string | null }).messageId ?? null, in_reply_to: inReplyTo,
+        sent_by: who?.user?.id ?? null, read_at: new Date().toISOString(),
+      });
+      return json({ sent: toList.join(", ") });
+    }
+
     // ------------------------------------------------------------------
     // Answer an applicant / learner from the system (update 078)
     // ------------------------------------------------------------------

@@ -669,3 +669,13 @@ enrolment letter. The dates can still be filled in for planning. Classes startin
    - Settings → Institution → "Replies from applicants go to": `replies@reply.christnursingsolution.co.za` → Save →
      "Connect to Brevo". From then on every email's Reply-To is that address, and replies (with attachments up to 5 MB)
      appear on the applicant's application.
+
+### Update 079 – Email page (write to anyone)
+
+Run `supabase/migrations/20261211000079_mailbox.sql` (after 078) and deploy the email function again.
+Menu → **Email** (administrators and Management): Inbox / Unread / Sent / Archived, conversations per email address,
+"New email" to any address (Cc, up to 5 attachments, 10 MB together), reply in the conversation, archive.
+To receive *all* office email here: set up the reply inbox (update 078), then in cPanel → Email → Forwarders forward
+admin@christnursingsolution.co.za to replies@reply.christnursingsolution.co.za (a copy stays in the normal mailbox).
+For emails to come *from* the academy's own address, authenticate the domain in Brevo (Senders, domains & IPs) and set
+EMAIL_FROM to that address.
