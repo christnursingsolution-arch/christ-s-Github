@@ -162,6 +162,8 @@ async function sendEmail(apiKey: string, from: { email: string; name: string }, 
   const fromEmail = cleanEmail(from.email);
   if (!fromEmail) return { ok: false, error: "The EMAIL_FROM secret is not a valid email address – fix it in Supabase → Edge Functions → Secrets." };
   const reply = cleanEmail(replyTo);
+  const copyTo = await emailCopyTo();
+  const bcc = copyTo && copyTo.toLowerCase() !== toEmail.toLowerCase() ? [{ email: copyTo }] : undefined;
   const send = (withReply: boolean) => fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
     headers: { "api-key": apiKey, "Content-Type": "application/json", Accept: "application/json" },
@@ -169,6 +171,7 @@ async function sendEmail(apiKey: string, from: { email: string; name: string }, 
       sender: { email: fromEmail, name: (from.name || "").trim().slice(0, 70) || undefined },
       to: [{ email: toEmail, name: (to.name || "").replace(/\s+/g, " ").trim().slice(0, 70) || undefined }],
       replyTo: withReply && reply ? { email: reply } : undefined,
+      bcc,
       subject: (subject || "Message").replace(/\s+/g, " ").trim().slice(0, 250),
       htmlContent: html,
     }),
@@ -181,10 +184,36 @@ async function sendEmail(apiKey: string, from: { email: string; name: string }, 
       res = await send(false);
       if (!res.ok) return { ok: false, error: emailError(res.status, await res.text() || first) };
     }
-    return { ok: res.ok, error: res.ok ? null : emailError(res.status, await res.text()) };
+    if (!res.ok) return { ok: false, error: emailError(res.status, await res.text()) };
+    const messageId = ((await res.json().catch(() => ({}))) as { messageId?: string }).messageId ?? null;
+    await keepCopy(toEmail, (subject || "Message").replace(/\s+/g, " ").trim().slice(0, 250), html, messageId);
+    return { ok: true, error: null };
   } catch (e) {
     return { ok: false, error: `Could not reach Brevo: ${(e as Error).message}`.slice(0, 300) };
   }
+}
+
+// ------------------------------------------------------------------
+// A copy of every email sent: kept in the system (email_copies, update 075)
+// and, when "email_copy_to" is set in the settings, sent as BCC.
+// ------------------------------------------------------------------
+let copyDb: ReturnType<typeof createClient> | null = null;
+const copyClient = () => (copyDb ??= createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } }));
+let copyToCache: { value: string | null; at: number } | null = null;
+async function emailCopyTo(): Promise<string | null> {
+  if (copyToCache && Date.now() - copyToCache.at < 60_000) return copyToCache.value;
+  try {
+    const { data } = await copyClient().from("institution_settings").select("email_copy_to").maybeSingle();
+    copyToCache = { value: cleanEmail((data as { email_copy_to?: string } | null)?.email_copy_to ?? null), at: Date.now() };
+  } catch {
+    copyToCache = { value: null, at: Date.now() };
+  }
+  return copyToCache.value;
+}
+async function keepCopy(to: string, subject: string, html: string, messageId: string | null) {
+  try {
+    await copyClient().from("email_copies").insert({ to_email: to, subject, html, message_id: messageId });
+  } catch { /* before update 075 – nothing to keep */ }
 }
 
 /** Sends one SMS through Brevo. */

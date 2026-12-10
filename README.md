@@ -634,3 +634,10 @@ check the list, then **Upload** – each document is marked Received.
 
 Run `supabase/migrations/20261210000074_remove_poe_agreement_documents.sql`. Both are taken off every
 learner's document checklist (kept only where a file was already uploaded) and new learners don't get them.
+
+## See exactly which email was sent (update 075)
+
+Run `supabase/migrations/20261210000075_email_copies.sql` and redeploy `application-email`.
+Every email the system sends is kept; **View email** (on the learner's "Emails sent" and the
+application's "Emails") opens it exactly as the learner received it. Optional: System Settings →
+"Send a copy of every email to" (e.g. admin@christnursingsolution.co.za) also sends a BCC copy there.
