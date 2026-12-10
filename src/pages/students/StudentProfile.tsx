@@ -17,6 +17,7 @@ import { BursaryPanel } from "@/components/BursaryPanel";
 import { LearnerItemsPanel } from "@/components/inventory/LearnerItemsPanel";
 import { InvoicesPanel } from "@/components/InvoicesPanel";
 import { EmailHistory } from "@/components/EmailDelivery";
+import { InboxThread } from "@/components/InboxThread";
 import { BulkDocumentUpload } from "@/components/BulkDocumentUpload";
 import { useAuth } from "@/hooks/useAuth";
 import { useFacilitators, useGroups, useQualifications } from "@/hooks/useReferenceData";
@@ -592,6 +593,7 @@ export default function StudentProfile() {
           {isAdmin && <PaymentsPanel studentId={s.id} editable />}
           {isAdmin && <InvoicesPanel studentId={s.id} editable />}
           {isAdmin && <PortalAccess student={s} />}
+          {isAdmin && <InboxThread studentId={s.id} email={s.email} title="Messages from the learner" />}
           {isAdmin && <EmailHistory studentId={s.id} action={<AcceptanceEmailButton student={s} />} />}
           <p className="px-1 text-xs text-slate-400">Created {formatDate(s.created_at)} · Last updated {formatDate(s.updated_at)}</p>
         </div>

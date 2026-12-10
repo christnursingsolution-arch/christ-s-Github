@@ -12,6 +12,7 @@ import { supabase } from "@/lib/supabase";
 import type { Application, ApplicationStatus, Payment } from "@/lib/types";
 import { APP_STATUS_LABELS, APPLICATION_FORM_PATH, cn, formatDate, friendlyError, fullName } from "@/lib/utils";
 import { applicationLink } from "@/lib/portalHost";
+import { InboxOverview } from "@/components/InboxThread";
 
 const TABS: { key: ApplicationStatus | "open" | "all"; label: string }[] = [
   { key: "open", label: "To review" },
@@ -109,6 +110,7 @@ export default function AdmissionsList() {
     <div>
       <PageHeader title="Admissions & Registration" description="Review online applications and enrol successful applicants." />
       <ShareLink />
+      <InboxOverview />
       <PortalDetailsHold />
       <CheckApplicant />
       <Card>

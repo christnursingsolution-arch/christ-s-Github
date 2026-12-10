@@ -115,7 +115,9 @@ export async function notifyApplicant(applicationId: string) {
 export async function sendLoginEmail(body:
   | { run: "access-approved"; user_id: string }
   | { run: "login-details"; user_id?: string; staff_id?: string; student_id?: string; role?: string; key?: string }
-  | { run: "student-enrolled"; student_id: string; force?: boolean },
+  | { run: "student-enrolled"; student_id: string; force?: boolean }
+  | { run: "inbox-reply"; application_id?: string | null; student_id?: string | null; body: string }
+  | { run: "inbox-setup"; fn: string },
 ): Promise<{ ok: boolean; message: string; status?: string }> {
   try {
     const { data, error } = await supabase.functions.invoke(EMAIL_FUNCTION, { body });
@@ -130,6 +132,7 @@ export async function sendLoginEmail(body:
       }
     }
     const d = (data ?? {}) as { sent?: string; skipped?: string; error?: string; status?: string; created?: boolean };
+    if (d.sent && body.run === "inbox-setup") return { ok: true, message: d.sent };
     if (d.sent) return { ok: true, message: d.created ? `Login created and emailed to ${d.sent}.` : `Emailed to ${d.sent}.` };
     if (d.status) return { ok: false, message: "", status: d.status };
     return { ok: false, message: d.skipped || d.error || "The email could not be sent." };

@@ -655,3 +655,17 @@ Run `supabase/migrations/20261211000077_hold_class_dates.sql`, then deploy the e
 Settings → Classes → edit a class → tick **"Dates on hold"**. While ticked, applicants and learners in that class
 see "To be confirmed" for the start and orientation dates in emails, on their application page and on the
 enrolment letter. The dates can still be filled in for planning. Classes starting in 2027 (or named 2027) start on hold.
+
+### Update 078 – applicants' messages in the system (no more replies in Gmail)
+
+1. Run `supabase/migrations/20261211000078_applicant_messages.sql`, deploy the email function again.
+2. Straight away: applicants can write to you from their "Track my application" page. Messages show on the
+   application ("Messages from the applicant"), on the learner file and under Admissions → "New messages".
+   You answer from the system; the answer is emailed and also shows on their page.
+3. Email replies (when they press Reply on our emails):
+   - In your domain's DNS (cPanel → Zone Editor) add MX records for the sub-domain `reply.christnursingsolution.co.za`
+     pointing to Brevo's inbound servers (values on Brevo's "Inbound parsing" help page).
+   - Supabase → Edge Functions → Secrets: `BREVO_WEBHOOK_KEY` (any long random word) if not there yet.
+   - Settings → Institution → "Replies from applicants go to": `replies@reply.christnursingsolution.co.za` → Save →
+     "Connect to Brevo". From then on every email's Reply-To is that address, and replies (with attachments up to 5 MB)
+     appear on the applicant's application.

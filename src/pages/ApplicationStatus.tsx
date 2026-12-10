@@ -328,6 +328,56 @@ function Progress({ app, settings, onRefresh, payTarget }: { app: Tracked; setti
   );
 }
 
+interface ThreadItem { id: string; mine: boolean; body: string; subject: string | null; at: string; files: string[] }
+
+/** Messages between the applicant and the office (update 078). */
+function ApplicantMessages({ target }: { target: { p_token?: string; p_reference?: string; p_id_number?: string } }) {
+  const [items, setItems] = useState<ThreadItem[] | null>(null);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [sent, setSent] = useState(false);
+  useEffect(() => {
+    supabase.rpc("application_messages" as never, target as never).then(({ data, error }) => setItems(error ? null : ((data as ThreadItem[] | null) ?? [])));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target.p_token, target.p_reference, target.p_id_number]);
+  if (items === null) return null; // before database update 078
+  async function send() {
+    setBusy(true); setError(""); setSent(false);
+    const { data, error } = await supabase.rpc("post_application_message" as never, { p_body: text, ...target } as never);
+    setBusy(false);
+    if (error) return setError(friendlyError(error));
+    setItems((data as ThreadItem[] | null) ?? []);
+    setText(""); setSent(true);
+  }
+  return (
+    <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <h2 className="text-lg font-semibold text-brand-900">Messages</h2>
+      <p className="text-sm text-slate-600">Have a question about your application? Write to us here – we answer by email, and our answers also show here.</p>
+      {items.length > 0 && (
+        <div className="mt-4 max-h-96 space-y-3 overflow-y-auto">
+          {items.map((m) => (
+            <div key={m.id} className={cn("flex", m.mine ? "justify-end" : "justify-start")}>
+              <div className={cn("max-w-[85%] rounded-2xl px-4 py-2 text-sm", m.mine ? "bg-brand-700 text-white" : "bg-slate-100 text-slate-800")}>
+                <div className={cn("mb-1 text-[11px]", m.mine ? "text-brand-100" : "text-slate-500")}>{m.mine ? "You" : "Christ Nursing Solution Academy"} · {formatDate(m.at)}</div>
+                <div className="whitespace-pre-wrap break-words">{m.body.replace(/\r/g, "").split(/\nOn .{5,200}wrote:/)[0].trim()}</div>
+                {m.files.length > 0 && <div className="mt-1 text-xs opacity-80">Attached: {m.files.join(", ")}</div>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="mt-4 space-y-2">
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} maxLength={4000}
+          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none" placeholder="Type your message…" />
+        {error && <Alert>{error}</Alert>}
+        {sent && <Alert tone="green">Thank you – your message was sent to our office.</Alert>}
+        <Button variant="primary" onClick={send} loading={busy} disabled={text.trim().length < 2}>Send message</Button>
+      </div>
+    </section>
+  );
+}
+
 export default function ApplicationStatus() {
   const [params] = useSearchParams();
   const token = params.get("t");
@@ -375,6 +425,7 @@ export default function ApplicationStatus() {
           <>
             <div className="mb-4 empty:hidden"><PaymentReturnNotice /></div>
             <Progress app={app} settings={settings} onRefresh={refresh} payTarget={token ? { token } : { reference: app.reference_number, id_number: idNumber }} />
+            <ApplicantMessages target={token ? { p_token: token } : { p_reference: app.reference_number, p_id_number: idNumber }} />
             <div className="mt-6 text-center">
               <Button variant="outline" onClick={refresh} loading={busy}>Refresh</Button>
             </div>

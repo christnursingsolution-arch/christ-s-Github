@@ -162,7 +162,9 @@ async function sendEmail(apiKey: string, from: { email: string; name: string }, 
   if (!toEmail) return { ok: false, error: `Not a valid email address: "${String(to.email ?? "").slice(0, 80)}"` };
   const fromEmail = cleanEmail(from.email);
   if (!fromEmail) return { ok: false, error: "The EMAIL_FROM secret is not a valid email address – fix it in Supabase → Edge Functions → Secrets." };
-  const reply = cleanEmail(replyTo);
+  // Update 078: replies from applicants / learners go to the system's inbox address when it is set up.
+  const inboxAddress = (await mailSettings()).inbox;
+  const reply = (inboxAddress && toEmail.toLowerCase() !== inboxAddress.toLowerCase() ? inboxAddress : null) ?? cleanEmail(replyTo);
   const copyTo = await emailCopyTo();
   const bcc = copyTo && copyTo.toLowerCase() !== toEmail.toLowerCase() ? [{ email: copyTo }] : undefined;
   // Brevo is sometimes briefly overloaded (429 / 502 / 503 / 504, or the connection drops):
@@ -202,7 +204,7 @@ async function sendEmail(apiKey: string, from: { email: string; name: string }, 
     if (!res.ok) return { ok: false, error: emailError(res.status, await res.text()) };
     const messageId = ((await res.json().catch(() => ({}))) as { messageId?: string }).messageId ?? null;
     await keepCopy(toEmail, (subject || "Message").replace(/\s+/g, " ").trim().slice(0, 250), html, messageId);
-    return { ok: true, error: null };
+    return { ok: true, error: null, messageId };
   } catch (e) {
     return { ok: false, error: `Could not reach Brevo: ${(e as Error).message}`.slice(0, 300) };
   }
@@ -214,16 +216,22 @@ async function sendEmail(apiKey: string, from: { email: string; name: string }, 
 // ------------------------------------------------------------------
 let copyDb: ReturnType<typeof createClient> | null = null;
 const copyClient = () => (copyDb ??= createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } }));
-let copyToCache: { value: string | null; at: number } | null = null;
-async function emailCopyTo(): Promise<string | null> {
-  if (copyToCache && Date.now() - copyToCache.at < 60_000) return copyToCache.value;
+let settingsCache: { copyTo: string | null; inbox: string | null; at: number } | null = null;
+async function mailSettings() {
+  if (settingsCache && Date.now() - settingsCache.at < 60_000) return settingsCache;
+  let copyTo: string | null = null;
+  let inbox: string | null = null;
   try {
-    const { data } = await copyClient().from("institution_settings").select("email_copy_to").maybeSingle();
-    copyToCache = { value: cleanEmail((data as { email_copy_to?: string } | null)?.email_copy_to ?? null), at: Date.now() };
-  } catch {
-    copyToCache = { value: null, at: Date.now() };
-  }
-  return copyToCache.value;
+    const { data } = await copyClient().from("institution_settings").select("*").maybeSingle();
+    const d = (data ?? {}) as { email_copy_to?: string; reply_inbox?: string };
+    copyTo = cleanEmail(d.email_copy_to ?? null);
+    inbox = cleanEmail(d.reply_inbox ?? null);
+  } catch { /* keep the defaults */ }
+  settingsCache = { copyTo, inbox, at: Date.now() };
+  return settingsCache;
+}
+async function emailCopyTo(): Promise<string | null> {
+  return (await mailSettings()).copyTo;
 }
 async function keepCopy(to: string, subject: string, html: string, messageId: string | null) {
   try {
@@ -874,6 +882,67 @@ async function handleBrevoEvents(req: Request) {
   return new Response(JSON.stringify({ received: events.length, matched }), { status: 200, headers: { "Content-Type": "application/json" } });
 }
 
+/**
+ * Incoming emails (update 078). Applicants' and learners' replies to our emails
+ * arrive at the inbox address (institution_settings.reply_inbox). Brevo's
+ * "inbound parsing" posts them here:
+ *   <SUPABASE_URL>/functions/v1/<function name>?brevo=inbound&key=<BREVO_WEBHOOK_KEY>
+ * Each email is kept in inbox_messages, on the matching application / learner.
+ */
+async function handleBrevoInbound(req: Request) {
+  const expected = (Deno.env.get("BREVO_WEBHOOK_KEY") ?? "").trim();
+  const given = new URL(req.url).searchParams.get("key") ?? "";
+  if (!expected || given.length !== expected.length || given !== expected) return new Response("Not allowed", { status: 403 });
+  const body = await req.json().catch(() => null) as any;
+  const items: any[] = Array.isArray(body?.items) ? body.items : Array.isArray(body) ? body : body ? [body] : [];
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  const apiKey = Deno.env.get("BREVO_API_KEY") ?? "";
+  const pick = (o: any, ...keys: string[]) => { for (const k of keys) if (o && o[k] != null) return o[k]; return null; };
+  const addr = (v: any) => (typeof v === "string" ? v : pick(v, "Address", "address", "email")) as string | null;
+  let kept = 0;
+  for (const it of items.slice(0, 50)) {
+    const fromObj = pick(it, "From", "from");
+    const fromEmail = cleanEmail(addr(Array.isArray(fromObj) ? fromObj[0] : fromObj));
+    const fromName = String(pick(Array.isArray(fromObj) ? fromObj[0] : fromObj, "Name", "name") ?? "").slice(0, 120) || null;
+    const subject = String(pick(it, "Subject", "subject") ?? "").slice(0, 300);
+    const text = String(pick(it, "ExtractedMarkdownMessage", "RawTextBody", "text") ?? "").slice(0, 20000);
+    const html = String(pick(it, "RawHtmlBody", "html") ?? "").slice(0, 200000) || null;
+    const messageId = String(pick(it, "MessageId", "messageId") ?? "").slice(0, 300) || null;
+    const toList = pick(it, "To", "to");
+    const toEmail = cleanEmail(addr(Array.isArray(toList) ? toList[0] : toList));
+    if (messageId) {
+      const { data: dup } = await db.from("inbox_messages").select("id").eq("message_id", messageId).maybeSingle();
+      if (dup) continue;
+    }
+    const { data: m } = await db.rpc("match_inbox_sender", { _email: fromEmail, _text: `${subject}\n${text}`.slice(0, 5000) });
+    const match = (Array.isArray(m) ? m[0] : m) ?? {};
+    // Attachments (up to 5 MB each) are kept with the message.
+    const files: { name: string; path: string; size: number; type: string }[] = [];
+    for (const a of ((pick(it, "Attachments", "attachments") ?? []) as any[]).slice(0, 10)) {
+      const token = pick(a, "DownloadToken", "downloadToken");
+      const name = String(pick(a, "Name", "name") ?? "file").replace(/[^\w.\- ]+/g, "_").slice(0, 100);
+      const size = Number(pick(a, "ContentLength", "size") ?? 0);
+      if (!token || !apiKey || size > 5 * 1024 * 1024) continue;
+      try {
+        const r = await fetch(`https://api.brevo.com/v3/inbound/attachments/${encodeURIComponent(String(token))}`, { headers: { "api-key": apiKey } });
+        if (!r.ok) continue;
+        const bytes = new Uint8Array(await r.arrayBuffer());
+        const path = `inbox/${match.application_id ?? match.student_id ?? "unmatched"}/${Date.now()}-${name}`;
+        const type = String(pick(a, "ContentType", "contentType") ?? "application/octet-stream");
+        const up = await db.storage.from("application-files").upload(path, bytes, { contentType: type, upsert: false });
+        if (!up.error) files.push({ name, path, size: bytes.length, type });
+      } catch { /* skip this attachment */ }
+    }
+    const { error } = await db.from("inbox_messages").insert({
+      application_id: match.application_id ?? null, student_id: match.student_id ?? null,
+      direction: "in", via: "email", from_email: fromEmail, from_name: fromName, to_email: toEmail,
+      subject, body_text: text, body_html: html, attachments: files, message_id: messageId,
+    });
+    if (!error) kept++;
+  }
+  return new Response(JSON.stringify({ received: items.length, kept }), { status: 200, headers: { "Content-Type": "application/json" } });
+}
+
 /** Start an online payment: returns the PayFast address and the form fields to post. */
 async function startPayfast(req: Request, input: Record<string, unknown>) {
   const cfg = payfastConfig();
@@ -976,6 +1045,7 @@ Deno.serve(async (req) => {
     }
     // Brevo tells us what happened to an email (delivered, opened, clicked, bounced…).
     if (new URL(req.url).searchParams.get("brevo") === "events") return await handleBrevoEvents(req);
+    if (new URL(req.url).searchParams.get("brevo") === "inbound") return await handleBrevoInbound(req);
     const input = await req.json().catch(() => ({}));
     const { application_id, force, run } = input as { application_id?: unknown; force?: unknown; run?: unknown };
     if (run === "payfast-start") return await startPayfast(req, input as Record<string, unknown>);
@@ -1744,6 +1814,72 @@ Deno.serve(async (req) => {
     let app: Record<string, any> | null = null;
     let studentMode = false;
     let resend = false;
+    // ------------------------------------------------------------------
+    // Answer an applicant / learner from the system (update 078)
+    // ------------------------------------------------------------------
+    if (run === "inbox-reply") {
+      if (!(await callerIsAdmin())) return json({ error: "Only administrators can answer messages." }, 403);
+      const inp = input as { application_id?: unknown; student_id?: unknown; to_email?: unknown; body?: unknown; subject?: unknown };
+      const text = typeof inp.body === "string" ? inp.body.trim().slice(0, 8000) : "";
+      if (text.length < 2) return json({ error: "Type your answer first." }, 400);
+      const uuid = (v: unknown) => (typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
+      const appId = uuid(inp.application_id);
+      const stId = uuid(inp.student_id);
+      const [{ data: ap }, { data: st }, { data: settings }] = await Promise.all([
+        appId ? db.from("applications").select("*").eq("id", appId).maybeSingle() : Promise.resolve({ data: null }),
+        stId ? db.from("students").select("*").eq("id", stId).maybeSingle() : Promise.resolve({ data: null }),
+        db.from("institution_settings").select("*").maybeSingle(),
+      ]);
+      const person: any = ap ?? st;
+      const to = cleanEmail(person?.email ?? (typeof inp.to_email === "string" ? inp.to_email : null));
+      if (!to) return json({ error: "There is no email address to answer to." }, 400);
+      const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
+      const ref = ap?.reference_number ?? st?.student_number ?? "";
+      const subject = (typeof inp.subject === "string" && inp.subject.trim()) ? inp.subject.trim().slice(0, 200)
+        : `Message from ${institution}${ref ? ` (${ref})` : ""}`;
+      const track = ap?.tracking_token ? `${applySite}/applicationstatus?t=${ap.tracking_token}` : null;
+      const html = layout(institution, logoUrl, `<p>Dear ${esc(person?.first_names || "applicant")},</p>
+        ${box(esc(text).replace(/\n/g, "<br>"))}
+        <p style="font-size:13px;color:#475569">You can answer by replying to this email${track ? " or on your application page" : ""}.</p>
+        ${track ? button(track, "Open my application") : ""}`,
+        `${esc(institution)}${ref ? ` · ${esc(ref)}` : ""}`);
+      const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution }, { email: to, name: person?.first_names ?? "" }, settings?.contact_email ?? null, subject, html);
+      await db.from("email_log").insert({ application_id: ap?.id ?? null, student_id: st?.id ?? ap?.student_id ?? null, email_type: "message", to_email: to, subject, success: r.ok, error: r.error });
+      if (!r.ok) return json({ error: r.error }, 502);
+      const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+      const { data: who } = await db.auth.getUser(token).catch(() => ({ data: { user: null } }));
+      await db.from("inbox_messages").insert({
+        application_id: ap?.id ?? null, student_id: st?.id ?? ap?.student_id ?? null, direction: "out", via: "email",
+        from_email: fromEmail, to_email: to, subject, body_text: text, message_id: (r as { messageId?: string | null }).messageId ?? null,
+        sent_by: who?.user?.id ?? null, read_at: new Date().toISOString(),
+      });
+      return json({ sent: to });
+    }
+
+    // Connect Brevo's inbound parsing to this function (Management, once).
+    if (run === "inbox-setup") {
+      if (!(await callerIsManagement())) return json({ error: "Only Management can set this up." }, 403);
+      const key = (Deno.env.get("BREVO_WEBHOOK_KEY") ?? "").trim();
+      if (!key) return json({ error: "Add the BREVO_WEBHOOK_KEY secret in Supabase → Edge Functions → Secrets first (any long random word)." }, 400);
+      const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
+      const inbox = cleanEmail(settings?.reply_inbox ?? null);
+      if (!inbox) return json({ error: "Fill in “Replies from applicants go to” in Settings first, then save." }, 400);
+      const domain = inbox.split("@")[1];
+      const fn = typeof (input as { fn?: unknown }).fn === "string" && /^[A-Za-z0-9_-]{1,64}$/.test((input as { fn: string }).fn) ? (input as { fn: string }).fn : "Application-email";
+      const url = `${(Deno.env.get("SUPABASE_URL") ?? "").replace(/\/$/, "")}/functions/v1/${fn}?brevo=inbound&key=${encodeURIComponent(key)}`;
+      const res = await fetch("https://api.brevo.com/v3/webhooks", {
+        method: "POST",
+        headers: { "api-key": apiKey, "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ type: "inbound", events: ["inboundEmailProcessed"], url, domain, description: "CNS-IMS: replies from applicants" }),
+      });
+      const out = await res.text();
+      if (!res.ok) {
+        if (/exist/i.test(out)) return json({ sent: `Already connected for ${domain}.` });
+        return json({ error: `Brevo ${res.status}: ${out.slice(0, 300)}` }, 502);
+      }
+      return json({ sent: `Connected: emails to ${domain} now arrive in the system.` });
+    }
+
     if (run === "student-enrolled") {
       if (!(await callerIsAdmin())) return json({ error: "Only administrators can send this email." }, 403);
       const sid = (input as { student_id?: unknown }).student_id;

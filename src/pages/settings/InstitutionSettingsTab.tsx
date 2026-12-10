@@ -2,12 +2,12 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, Card, CardHeader, Field, Input, Spinner, Textarea } from "@/components/ui";
 import { useInstitutionSettings } from "@/hooks/useReferenceData";
-import { supabase } from "@/lib/supabase";
+import { EMAIL_FUNCTION, sendLoginEmail, supabase } from "@/lib/supabase";
 import type { InstitutionSettings } from "@/lib/types";
 import { friendlyError } from "@/lib/utils";
 import { signatureUrl } from "@/pages/EnrolmentLetter";
 
-const TEXT_FIELDS = ["institution_name", "contact_phone", "contact_email", "bank_name", "account_name", "account_number", "branch_code", "account_type", "payment_instructions", "physical_address", "accreditation_number", "company_registration_number", "uif_reference_number", "paye_reference_number", "letter_contact_name", "letter_signatory", "letter_website", "email_copy_to"] as const;
+const TEXT_FIELDS = ["institution_name", "contact_phone", "contact_email", "bank_name", "account_name", "account_number", "branch_code", "account_type", "payment_instructions", "physical_address", "accreditation_number", "company_registration_number", "uif_reference_number", "paye_reference_number", "letter_contact_name", "letter_signatory", "letter_website", "email_copy_to", "reply_inbox"] as const;
 type Values = Record<(typeof TEXT_FIELDS)[number], string> & { require_fee_before_enrolment: boolean; minimum_attendance_percent: string; payment_window_start_day: string; payment_due_day: string; late_penalty_percent: string; payment_reminders_enabled: boolean; default_pass_mark_percent: string; payfast_enabled: boolean; gate_block_overdue: boolean; birthday_wishes_enabled: boolean; birthday_wishes_staff: boolean; birthday_sms_enabled: boolean; birthday_message: string };
 
 export default function InstitutionSettingsTab() {
@@ -90,6 +90,14 @@ export default function InstitutionSettingsTab() {
           {settings.data && "email_copy_to" in settings.data && (
             <Field label="Send a copy of every email to" className="sm:col-span-3" hint="Optional. Every email the system sends to learners and applicants is also sent (as BCC) to this address, e.g. admin@christnursingsolution.co.za, so it is in your own mailbox. Leave empty for no copies. You can always open the exact email in the system with “View email”.">
               <Input type="email" value={values.email_copy_to} onChange={set("email_copy_to")} placeholder="admin@christnursingsolution.co.za" />
+            </Field>
+          )}
+          {settings.data && "reply_inbox" in settings.data && (
+            <Field label="Replies from applicants go to" className="sm:col-span-3" hint="When applicants or learners press “Reply” on any email from the system, their answer goes to this address and appears in the system (on their application and under Admissions → New messages) – not in Gmail. Use an address on a sub-domain set up in Brevo, e.g. replies@reply.christnursingsolution.co.za (see the README). Leave empty to keep replies going to the office email.">
+              <div className="flex flex-wrap gap-2">
+                <Input type="email" className="max-w-md" value={values.reply_inbox} onChange={set("reply_inbox")} placeholder="replies@reply.christnursingsolution.co.za" />
+                <ConnectInbox />
+              </div>
             </Field>
           )}
           <Field label="Physical address" className="sm:col-span-2" hint="Printed on invoices."><Input value={values.physical_address} onChange={set("physical_address")} /></Field>
@@ -288,6 +296,22 @@ function SignatureUpload({ path }: { path: string | null }) {
         {url && <Button type="button" size="sm" variant="ghost" onClick={remove}>Remove</Button>}
       </div>
       {error && <div className="mt-2"><Alert>{error}</Alert></div>}
+    </div>
+  );
+}
+
+/** Connects Brevo's inbound parsing to the email function (Management, once – after saving the address). */
+function ConnectInbox() {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; message: string } | null>(null);
+  return (
+    <div className="flex flex-col gap-1">
+      <Button type="button" variant="outline" loading={busy} onClick={async () => {
+        setBusy(true); setMsg(null);
+        const r = await sendLoginEmail({ run: "inbox-setup", fn: EMAIL_FUNCTION });
+        setBusy(false); setMsg(r);
+      }}>Connect to Brevo</Button>
+      {msg && <span className={msg.ok ? "text-xs text-brand-700" : "text-xs text-red-700"}>{msg.message}</span>}
     </div>
   );
 }

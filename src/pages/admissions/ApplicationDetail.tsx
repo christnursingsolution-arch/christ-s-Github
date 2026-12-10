@@ -13,6 +13,7 @@ import { useGroups, useInstitutionSettings, useQualifications } from "@/hooks/us
 import { useOnboardingDocuments } from "@/pages/settings/OnboardingTab";
 import { BursaryPanel } from "@/components/BursaryPanel";
 import { LearnerTick } from "@/components/BulkDelete";
+import { InboxThread } from "@/components/InboxThread";
 import { EmailDelivery, ViewSentEmail, type EmailDeliveryInfo } from "@/components/EmailDelivery";
 import { managementDelete, notifyApplicant, sendApplicantEmail, supabase } from "@/lib/supabase";
 import type { ActionRequest, Application, ApplicationStatus } from "@/lib/types";
@@ -567,6 +568,8 @@ export default function ApplicationDetail() {
               </ul>
             </Card>
           )}
+
+          <InboxThread applicationId={a.id} studentId={a.student_id} email={a.email} title="Messages from the applicant" />
 
           <Card>
             <CardHeader title="Emails to applicant" description={a.email ? `Sent automatically to ${a.email}` : "No email address on this application"}
