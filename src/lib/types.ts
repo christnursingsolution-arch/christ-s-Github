@@ -57,6 +57,7 @@ export interface LearnerGroup {
   class_end_time: string | null;
   class_days: string | null;
   venue_address: string | null;
+  dates_on_hold?: boolean;
 }
 
 export interface Student extends LearnerDemographics {

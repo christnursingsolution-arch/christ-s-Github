@@ -161,6 +161,7 @@ export default function ApplicationDetail() {
   const groupStart = (gid: string) => {
     const g = groups.data?.find((x) => x.id === gid);
     if (!g) return undefined;
+    if (g.dates_on_hold) return "Dates on hold – the applicant sees “To be confirmed” (change under Settings → Classes).";
     return g.start_date ? `Starts ${formatDate(g.start_date)}${g.orientation_date ? ` · orientation ${formatDate(g.orientation_date)}` : " · no orientation date set yet"}` : "No start date set for this class yet.";
   };
 

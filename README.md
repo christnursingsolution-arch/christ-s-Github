@@ -648,3 +648,10 @@ Run `supabase/migrations/20261210000076_tracking_page_views.sql` in the Supabase
 On an application's page, the "Emails to applicant" card now shows:
 - **Emails opened** – how many of our emails they opened and when (needs update 070 and the Brevo webhook).
 - **"Track my application" page** – how many times they opened it, when last, and whether from the email link or by typing their reference + ID. Staff visits are not counted; repeat visits within 10 minutes count once.
+
+### Update 077 – hold a class's dates ("To be confirmed")
+
+Run `supabase/migrations/20261211000077_hold_class_dates.sql`, then deploy the email function again.
+Settings → Classes → edit a class → tick **"Dates on hold"**. While ticked, applicants and learners in that class
+see "To be confirmed" for the start and orientation dates in emails, on their application page and on the
+enrolment letter. The dates can still be filled in for planning. Classes starting in 2027 (or named 2027) start on hold.

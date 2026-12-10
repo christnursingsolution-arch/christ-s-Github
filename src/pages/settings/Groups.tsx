@@ -23,12 +23,14 @@ export default function Groups() {
   const [values, setValues] = useState<Values>(EMPTY);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [hold, setHold] = useState(false);
   const qualMap = lookup(quals.data);
   const facMap = lookup(facilitators.data);
 
   function open(g: LearnerGroup | "new") {
     setError("");
     setEditing(g);
+    setHold(g === "new" ? true : Boolean(g.dates_on_hold));
     setValues(g === "new" ? EMPTY : (Object.fromEntries(FIELDS.map((k) => {
       const v = (g[k] as string | null) ?? "";
       return [k, TIMES.includes(k) ? v.slice(0, 5) : v];
@@ -39,7 +41,8 @@ export default function Groups() {
     e.preventDefault();
     setSaving(true);
     setError("");
-    const payload = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim() || null]));
+    const payload: Record<string, unknown> = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim() || null]));
+    if ("dates_on_hold" in (groups.data?.[0] ?? { dates_on_hold: true })) payload.dates_on_hold = hold;
     const { error } = editing === "new"
       ? await supabase.from("learner_groups").insert(payload as never)
       : await supabase.from("learner_groups").update(payload as never).eq("id", (editing as LearnerGroup).id);
@@ -80,6 +83,13 @@ export default function Groups() {
             <div className="border-t border-slate-100 pt-3 text-sm font-semibold text-brand-900 sm:col-span-2 lg:col-span-3">
               Joining details <span className="font-normal text-slate-500">– sent to applicants when they are approved for this class</span>
             </div>
+            <label className="flex items-start gap-3 rounded-xl border border-gold-300 bg-gold-50 p-3 text-sm sm:col-span-2 lg:col-span-3">
+              <input type="checkbox" className="mt-1 h-4 w-4" checked={hold} onChange={(e) => setHold(e.target.checked)} />
+              <span>
+                <strong>Dates on hold – not yet shared with applicants</strong>
+                <span className="block text-xs text-slate-600">While ticked, applicants and learners in this class see “To be confirmed” for the starting date and orientation (emails, their application page and the enrolment letter). You can still fill in the dates below for planning. Untick when the dates are final.</span>
+              </span>
+            </label>
             <Field label="Orientation date"><Input type="date" value={values.orientation_date} onChange={set("orientation_date")} /></Field>
             <Field label="Orientation time"><Input type="time" value={values.orientation_time} onChange={set("orientation_time")} /></Field>
             <Field label="Class days"><Input value={values.class_days} onChange={set("class_days")} placeholder="e.g. Monday to Friday" /></Field>
@@ -112,6 +122,7 @@ export default function Groups() {
                     <Badge>{MODE_LABELS[g.learning_mode]}</Badge>
                     <Badge tone="blue">{facMap.get(g.facilitator_id ?? "")?.full_name ?? "No facilitator"}</Badge>
                     {(g.start_date || g.end_date) && <Badge tone="gold">{formatDate(g.start_date)} – {formatDate(g.end_date)}</Badge>}
+                    {g.dates_on_hold && <Badge tone="gold">Dates on hold</Badge>}
                     {g.orientation_date ? <Badge tone="blue">Orientation {formatDate(g.orientation_date)}</Badge> : <Badge tone="red">No orientation date</Badge>}
                   </div>
                 </div>

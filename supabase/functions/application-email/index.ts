@@ -349,7 +349,9 @@ async function loadContext(db: Db, app: Record<string, any>) {
     db.from("onboarding_documents").select("*").eq("is_active", true).order("sort_order").order("title"),
   ]);
   const groupId = app.group_id ?? student?.group_id ?? null;
-  const { data: group } = groupId ? await db.from("learner_groups").select("*").eq("id", groupId).maybeSingle() : { data: null };
+  const { data: rawGroup } = groupId ? await db.from("learner_groups").select("*").eq("id", groupId).maybeSingle() : { data: null };
+  // Update 077: while a class's dates are on hold, applicants see "To be confirmed".
+  const group = rawGroup?.dates_on_hold ? { ...rawGroup, start_date: null, end_date: null, orientation_date: null, orientation_time: null } : rawGroup;
   const fileNames: string[] = (files ?? []).map((f: { name: string }) => f.name);
   const lead = Number(settings?.onboarding_lead_business_days ?? 5);
   const deadline = group?.start_date ? businessDaysBefore(group.start_date, lead) : null;
