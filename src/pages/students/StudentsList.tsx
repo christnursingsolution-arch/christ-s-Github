@@ -17,8 +17,9 @@ export default function StudentsList() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<StudentStatus | "">("");
   // "Current learners" or the learners who are no longer students (file kept).
-  const [view, setView] = useState<"current" | "left">("current");
+  const [view, setView] = useState<"current" | "left" | "courses">("current");
   const [qualificationId, setQualificationId] = useState("");
+  const [groupId, setGroupId] = useState("");
   const [messages, setMessages] = useState<"" | "paused" | "on">("");
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState("");
@@ -40,6 +41,20 @@ export default function StudentsList() {
   });
   const quals = useQualifications();
   const groups = useGroups();
+  // Extra (second) courses, update 036 – a learner is counted in each course they are doing.
+  const extraCourses = useQuery({
+    queryKey: ["student_courses", "active"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("student_courses" as never).select("student_id, qualification_id, group_id").eq("status", "active");
+      if (error) return [] as { student_id: string; qualification_id: string | null; group_id: string | null }[];
+      return data as unknown as { student_id: string; qualification_id: string | null; group_id: string | null }[];
+    },
+  });
+  const extraByStudent = useMemo(() => {
+    const m = new Map<string, { qualification_id: string | null; group_id: string | null }[]>();
+    for (const c of extraCourses.data ?? []) m.set(c.student_id, [...(m.get(c.student_id) ?? []), c]);
+    return m;
+  }, [extraCourses.data]);
   const qualMap = lookup(quals.data);
   const groupMap = lookup(groups.data);
 
@@ -48,7 +63,11 @@ export default function StudentsList() {
     return (students.data ?? []).filter((s) => {
       if (view === "left" ? s.status !== "withdrawn" : s.status === "withdrawn") return false;
       if (status && s.status !== status) return false;
-      if (qualificationId && s.qualification_id !== qualificationId) return false;
+      const extra = extraByStudent.get(s.id) ?? [];
+      if (qualificationId === "none" && (s.qualification_id || extra.length)) return false;
+      if (qualificationId && qualificationId !== "none" && s.qualification_id !== qualificationId && !extra.some((c) => c.qualification_id === qualificationId)) return false;
+      if (groupId === "none" && s.group_id) return false;
+      if (groupId && groupId !== "none" && s.group_id !== groupId && !extra.some((c) => c.group_id === groupId)) return false;
       if (messages === "paused" && !s.messages_paused) return false;
       if (messages === "on" && s.messages_paused) return false;
       if (portal === "none" && s.user_id) return false;
@@ -57,7 +76,7 @@ export default function StudentsList() {
       return [s.student_number, s.first_names, s.surname, s.id_number, s.email, s.phone]
         .some((v) => v?.toLowerCase().includes(term));
     });
-  }, [students.data, search, status, qualificationId, messages, portal, view]);
+  }, [students.data, search, status, qualificationId, groupId, messages, portal, view, extraByStudent]);
   const leftCount = (students.data ?? []).filter((s) => s.status === "withdrawn").length;
   // Update 055 run? (the column is there)
   const canPause = isAdmin && (students.data ?? []).some((s) => s.messages_paused !== undefined);
@@ -125,13 +144,32 @@ export default function StudentsList() {
       />
 
       <div className="mb-4 flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 sm:w-fit">
-        {([["current", "Current learners"], ["left", `No longer a student${leftCount ? ` (${leftCount})` : ""}`]] as const).map(([v, label]) => (
-          <button key={v} onClick={() => { setView(v); setStatus(""); }} className={`rounded-lg px-4 py-1.5 text-sm font-medium ${view === v ? "bg-brand-800 text-white" : "text-slate-600 hover:bg-brand-50"}`}>{label}</button>
+        {([["current", "Current learners"], ["courses", "By course"], ["left", `No longer a student${leftCount ? ` (${leftCount})` : ""}`]] as const).map(([v, label]) => (
+          <button key={v} onClick={() => { setView(v); setStatus(""); if (v !== "current") { setQualificationId(""); setGroupId(""); } }} className={`rounded-lg px-4 py-1.5 text-sm font-medium ${view === v ? "bg-brand-800 text-white" : "text-slate-600 hover:bg-brand-50"}`}>{label}</button>
         ))}
       </div>
       {view === "left" && <div className="mb-4"><Alert tone="gold">Learners who left. Their files, payments, marks and history are kept, but they have no access to the student portal. They may apply again online with the same details; when enrolled again, their old file (with its history) is used and portal access returns.</Alert></div>}
 
+      {view === "courses" ? (
+        students.isLoading ? <Spinner label="Loading learners…" /> : (
+          <CoursesOverview
+            students={(students.data ?? []).filter((x) => x.status !== "withdrawn")}
+            extraByStudent={extraByStudent}
+            quals={quals.data ?? []}
+            groups={groups.data ?? []}
+            open={(q, g) => { setQualificationId(q); setGroupId(g); setView("current"); setStatus(""); }}
+          />
+        )
+      ) : (
       <Card>
+        {(qualificationId || groupId) && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-brand-100 bg-brand-50/60 px-4 py-2 text-sm text-brand-900">
+            Showing: <strong>{qualificationId === "none" ? "No course" : qualMap.get(qualificationId)?.title ?? "All courses"}</strong>
+            {groupId && <> · <strong>{groupId === "none" ? "Not in a class" : groupMap.get(groupId)?.name}</strong></>}
+            <button onClick={() => { setQualificationId(""); setGroupId(""); }} className="ml-2 text-xs text-brand-700 underline">Show all</button>
+            <button onClick={() => setView("courses")} className="text-xs text-brand-700 underline">Back to courses</button>
+          </div>
+        )}
         <div className={`grid gap-3 border-b border-slate-100 p-4 ${canPause ? "md:grid-cols-[1fr_160px_220px_170px_170px]" : "md:grid-cols-[1fr_160px_220px_170px]"}`}>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -141,8 +179,9 @@ export default function StudentsList() {
             <option value="">All statuses</option>
             {Object.entries(STATUS_LABELS).filter(([v]) => (view === "left") === (v === "withdrawn")).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </Select>
-          <Select value={qualificationId} onChange={(e) => setQualificationId(e.target.value)}>
+          <Select value={qualificationId} onChange={(e) => { setQualificationId(e.target.value); setGroupId(""); }}>
             <option value="">All qualifications</option>
+            <option value="none">No course chosen</option>
             {quals.data?.map((q) => <option key={q.id} value={q.id}>{q.title}</option>)}
           </Select>
           {isAdmin && (
@@ -257,6 +296,83 @@ export default function StudentsList() {
           </div>
         )}
       </Card>
+      )}
+    </div>
+  );
+}
+
+type Counts = { total: number; pending: number; active: number; completed: number };
+const emptyCounts = (): Counts => ({ total: 0, pending: 0, active: 0, completed: 0 });
+function add(c: Counts, st: StudentStatus) {
+  c.total++;
+  if (st === "pending" || st === "active" || st === "completed") c[st]++;
+}
+
+/** Learners per course, and per class inside each course. */
+function CoursesOverview({ students, extraByStudent, quals, groups, open }: {
+  students: Student[];
+  extraByStudent: Map<string, { qualification_id: string | null; group_id: string | null }[]>;
+  quals: { id: string; title: string }[];
+  groups: { id: string; name: string; qualification_id?: string | null; start_date?: string | null }[];
+  open: (qualificationId: string, groupId: string) => void;
+}) {
+  const courses = useMemo(() => {
+    const map = new Map<string, { counts: Counts; classes: Map<string, Counts> }>();
+    const bump = (q: string, g: string, st: StudentStatus) => {
+      const e = map.get(q) ?? { counts: emptyCounts(), classes: new Map() };
+      add(e.counts, st);
+      const c = e.classes.get(g) ?? emptyCounts();
+      add(c, st);
+      e.classes.set(g, c);
+      map.set(q, e);
+    };
+    for (const s of students) {
+      bump(s.qualification_id ?? "none", s.group_id ?? "none", s.status);
+      for (const x of extraByStudent.get(s.id) ?? []) if (x.qualification_id && x.qualification_id !== s.qualification_id) bump(x.qualification_id, x.group_id ?? "none", s.status);
+    }
+    const title = (id: string) => (id === "none" ? "No course chosen" : quals.find((q) => q.id === id)?.title ?? "Unknown course");
+    return [...map.entries()].map(([id, v]) => ({ id, title: title(id), ...v }))
+      .sort((a, b) => (a.id === "none" ? 1 : b.id === "none" ? -1 : b.counts.total - a.counts.total || a.title.localeCompare(b.title)));
+  }, [students, extraByStudent, quals]);
+  const groupName = (id: string) => (id === "none" ? "Not in a class yet" : groups.find((g) => g.id === id)?.name ?? "Unknown class");
+
+  if (!courses.length) return <Card><EmptyState icon={<Users className="h-6 w-6" />} title="No learners yet" description="Registered learners are counted here per course." /></Card>;
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-slate-600">
+        {students.length} current learner{students.length === 1 ? "" : "s"} in {courses.filter((c) => c.id !== "none").length} course{courses.length === 1 ? "" : "s"}.
+        A learner doing two courses is counted in both. Click a course or class to see its learners.
+      </p>
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {courses.map((c) => (
+          <Card key={c.id} className="flex flex-col">
+            <button onClick={() => open(c.id, "")} className="flex items-start justify-between gap-3 border-b border-slate-100 p-4 text-left hover:bg-brand-50/60">
+              <span>
+                <span className="block font-semibold text-brand-900">{c.title}</span>
+                <span className="mt-1 flex flex-wrap gap-1.5 text-[11px]">
+                  {c.counts.active > 0 && <span className="rounded-full bg-brand-100 px-2 py-0.5 text-brand-800">{c.counts.active} active</span>}
+                  {c.counts.pending > 0 && <span className="rounded-full bg-gold-100 px-2 py-0.5 text-gold-800">{c.counts.pending} pending</span>}
+                  {c.counts.completed > 0 && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-blue-800">{c.counts.completed} completed</span>}
+                </span>
+              </span>
+              <span className="text-right">
+                <span className="block text-3xl font-bold leading-none text-brand-800">{c.counts.total}</span>
+                <span className="text-xs text-slate-500">learner{c.counts.total === 1 ? "" : "s"}</span>
+              </span>
+            </button>
+            <ul className="flex-1 divide-y divide-slate-100 text-sm">
+              {[...c.classes.entries()].sort((a, b) => (a[0] === "none" ? 1 : b[0] === "none" ? -1 : groupName(a[0]).localeCompare(groupName(b[0])))).map(([gid, n]) => (
+                <li key={gid}>
+                  <button onClick={() => open(c.id, gid)} className="flex w-full items-center justify-between gap-2 px-4 py-2 text-left hover:bg-brand-50/60">
+                    <span className={gid === "none" ? "italic text-slate-500" : "text-slate-700"}>{groupName(gid)}</span>
+                    <span className="font-semibold text-slate-800">{n.total}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        ))}
+      </div>
     </div>
   );
 }
