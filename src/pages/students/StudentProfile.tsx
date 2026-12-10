@@ -118,6 +118,28 @@ export function DocumentChecklist({ studentId, documents, editable, ownerName }:
     }
   }
 
+  // One file (e.g. one PDF with the ID, matric and proof of address in it) for several documents.
+  async function uploadToMany(docs: StudentDocument[], file: File): Promise<boolean> {
+    if (!docs.length) return false;
+    setError("");
+    if (file.size > MAX_FILE_MB * 1024 * 1024) { setError(`Files must be smaller than ${MAX_FILE_MB} MB.`); return false; }
+    try {
+      const ext = file.name.split(".").pop()?.toLowerCase() || "bin";
+      const path = `${studentId}/documents/${docs.length === 1 ? docs[0].document_type_id : "combined"}-${Date.now()}.${ext}`;
+      const { error: upErr } = await supabase.storage.from(STUDENT_FILES_BUCKET).upload(path, file);
+      if (upErr) throw upErr;
+      const { error } = await supabase.from("student_documents")
+        .update({ file_path: path, status: "received", received_at: new Date().toISOString() })
+        .in("id", docs.map((d) => d.id));
+      if (error) throw error;
+      refresh();
+      return true;
+    } catch (err) {
+      setError(friendlyError(err));
+      return false;
+    }
+  }
+
   const received = documents.filter((d) => d.status === "received").length;
   const pct = documents.length ? Math.round((received / documents.length) * 100) : 0;
 
@@ -133,7 +155,7 @@ export function DocumentChecklist({ studentId, documents, editable, ownerName }:
           <div className="h-full rounded-full bg-gradient-to-r from-brand-500 to-gold-400 transition-all" style={{ width: `${pct}%` }} />
         </div>
       </div>
-      {editable && documents.length > 0 && <BulkDocumentUpload documents={documents} maxMb={MAX_FILE_MB} upload={upload} />}
+      {editable && documents.length > 0 && <BulkDocumentUpload documents={documents} maxMb={MAX_FILE_MB} upload={uploadToMany} />}
       {error && <div className="px-5 pt-4"><Alert>{error}</Alert></div>}
       <ul className="divide-y divide-slate-100 p-2">
         {documents.map((doc) => (

@@ -1,7 +1,7 @@
 import { useState, type DragEvent } from "react";
 import { unzipSync } from "fflate";
 import { FolderUp, Trash2, Upload } from "lucide-react";
-import { Alert, Button, Select } from "@/components/ui";
+import { Alert, Button } from "@/components/ui";
 import type { StudentDocument } from "@/lib/types";
 
 /**
@@ -9,7 +9,7 @@ import type { StudentDocument } from "@/lib/types";
  * from "Google Drive" in the Windows file picker (Google Drive for desktop), or a ZIP
  * downloaded from drive.google.com. Each file is matched to a document by its name.
  */
-type Item = { key: string; file: File; docId: string };
+type Item = { key: string; file: File; docIds: string[] };
 
 const OK_EXT = /\.(pdf|jpe?g|png|heic|webp|docx?)$/i;
 const MIME: Record<string, string> = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", doc: "application/msword", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
@@ -65,7 +65,8 @@ async function expand(files: File[]): Promise<{ files: File[]; skipped: string[]
 export function BulkDocumentUpload({ documents, maxMb, upload }: {
   documents: StudentDocument[];
   maxMb: number;
-  upload: (doc: StudentDocument, file: File) => Promise<boolean>;
+  /** Upload one file and link it to one or more checklist documents. */
+  upload: (docs: StudentDocument[], file: File) => Promise<boolean>;
 }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
@@ -82,12 +83,12 @@ export function BulkDocumentUpload({ documents, maxMb, upload }: {
       const tooBig = files.filter((f) => f.size > maxMb * 1024 * 1024).map((f) => f.name);
       const fresh = files.filter((f) => f.size <= maxMb * 1024 * 1024);
       setItems((cur) => {
-        const taken = new Set(cur.map((i) => i.docId));
+        const taken = new Set(cur.flatMap((i) => i.docIds));
         return [...cur, ...fresh.map((file, i) => {
           let docId = guessDocument(file.name, documents);
           if (docId && taken.has(docId)) docId = "";
           if (docId) taken.add(docId);
-          return { key: `${Date.now()}-${i}-${file.name}`, file, docId };
+          return { key: `${Date.now()}-${i}-${file.name}`, file, docIds: docId ? [docId] : [] };
         })];
       });
       setNote([
@@ -104,9 +105,12 @@ export function BulkDocumentUpload({ documents, maxMb, upload }: {
     void add(e.dataTransfer.files);
   }
 
-  const dup = new Set(items.map((i) => i.docId).filter((id, i, all) => id && all.indexOf(id) !== i));
-  const ready = items.filter((i) => i.docId);
-  const replacing = ready.filter((i) => documents.find((d) => d.id === i.docId)?.file_path).length;
+  const allIds = items.flatMap((i) => i.docIds);
+  const dup = new Set(allIds.filter((id, i) => allIds.indexOf(id) !== i));
+  const ready = items.filter((i) => i.docIds.length);
+  const replacing = ready.flatMap((i) => i.docIds).filter((id) => documents.find((d) => d.id === id)?.file_path).length;
+  const setDocs = (key: string, ids: string[]) => setItems((cur) => cur.map((x) => (x.key === key ? { ...x, docIds: ids } : x)));
+  const docName = (id: string) => documents.find((d) => d.id === id)?.document_types?.name ?? "Document";
 
   async function uploadAll() {
     if (!ready.length || dup.size) return;
@@ -115,13 +119,13 @@ export function BulkDocumentUpload({ documents, maxMb, upload }: {
     let ok = 0;
     const failed: string[] = [];
     for (const [n, it] of ready.entries()) {
-      const doc = documents.find((d) => d.id === it.docId)!;
-      if (await upload(doc, it.file)) ok++; else failed.push(it.file.name);
+      const docs = it.docIds.map((id) => documents.find((d) => d.id === id)!).filter(Boolean);
+      if (await upload(docs, it.file)) ok += docs.length; else failed.push(it.file.name);
       setBusy({ done: n + 1, total: ready.length });
     }
     setBusy(null);
-    setItems((cur) => cur.filter((i) => !i.docId || failed.includes(i.file.name)));
-    setResult({ ok: !failed.length, text: `${ok} document${ok === 1 ? "" : "s"} uploaded and marked Received.${failed.length ? ` Not uploaded: ${failed.join(", ")}.` : ""}` });
+    setItems((cur) => cur.filter((i) => !i.docIds.length || failed.includes(i.file.name)));
+    setResult({ ok: !failed.length, text: `${ok} document${ok === 1 ? "" : "s"} marked Received with the uploaded file${ready.length === 1 ? "" : "s"}.${failed.length ? ` Not uploaded: ${failed.join(", ")}.` : ""}` });
   }
 
   if (!open) return (
@@ -140,6 +144,7 @@ export function BulkDocumentUpload({ documents, maxMb, upload }: {
         <li><strong>From your computer:</strong> click below and select all the learner's files (hold <kbd>Ctrl</kbd> to pick several).</li>
         <li><strong>From Google Drive:</strong> if Google Drive is installed on this computer, choose <em>Google Drive</em> in the window that opens. Otherwise open drive.google.com, select the learner's files → ⋮ → <em>Download</em> (Drive makes one ZIP file), then pick that ZIP here.</li>
         <li>Each file is matched to a document by its name (e.g. “ID”, “matric”, “proof of address”). Check the list and change it where needed.</li>
+        <li><strong>One PDF with several documents in it?</strong> Tick every document that is in that file – the same file is then linked to each of them.</li>
       </ul>
       <label
         onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={onDrop}
@@ -154,20 +159,32 @@ export function BulkDocumentUpload({ documents, maxMb, upload }: {
       {items.length > 0 && (
         <ul className="mt-3 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
           {items.map((it) => (
-            <li key={it.key} className="flex flex-wrap items-center gap-2 px-3 py-2">
-              <span className="min-w-0 flex-1 truncate text-xs text-slate-700" title={it.file.name}>{it.file.name}</span>
-              <Select className={`h-8 w-48 text-xs ${!it.docId || dup.has(it.docId) ? "border-red-400" : ""}`} value={it.docId}
-                onChange={(e) => setItems((cur) => cur.map((x) => (x.key === it.key ? { ...x, docId: e.target.value } : x)))}>
-                <option value="">– Choose the document –</option>
-                {documents.map((d) => <option key={d.id} value={d.id}>{d.document_types?.name}{d.file_path ? " (has a file)" : ""}</option>)}
-              </Select>
-              <button className="text-slate-400 hover:text-red-600" title="Remove from the list" onClick={() => setItems((cur) => cur.filter((x) => x.key !== it.key))}><Trash2 className="h-4 w-4" /></button>
+            <li key={it.key} className="px-3 py-2">
+              <div className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate text-xs font-medium text-slate-800" title={it.file.name}>{it.file.name}</span>
+                <button className="text-slate-400 hover:text-red-600" title="Remove from the list" onClick={() => setItems((cur) => cur.filter((x) => x.key !== it.key))}><Trash2 className="h-4 w-4" /></button>
+              </div>
+              <div className="mt-1 text-[11px] text-slate-500">Documents in this file:</div>
+              <div className={`mt-1 grid gap-x-3 gap-y-1 rounded-lg border p-2 sm:grid-cols-2 ${!it.docIds.length ? "border-red-300" : "border-slate-200"}`}>
+                {documents.map((d) => {
+                  const on = it.docIds.includes(d.id);
+                  const elsewhere = !on && items.some((x) => x.key !== it.key && x.docIds.includes(d.id));
+                  return (
+                    <label key={d.id} className={`flex cursor-pointer items-center gap-2 text-xs ${elsewhere ? "text-slate-400" : "text-slate-700"} ${on && dup.has(d.id) ? "font-semibold text-red-600" : ""}`}>
+                      <input type="checkbox" className="h-4 w-4 accent-brand-700" checked={on}
+                        onChange={() => setDocs(it.key, on ? it.docIds.filter((x) => x !== d.id) : [...it.docIds, d.id])} />
+                      {d.document_types?.name}{d.file_path ? " (has a file)" : ""}{elsewhere ? " – in another file" : ""}
+                    </label>
+                  );
+                })}
+              </div>
+              {it.docIds.length > 1 && <div className="mt-1 text-[11px] text-brand-700">This one file will be used for: {it.docIds.map(docName).join(", ")}.</div>}
             </li>
           ))}
         </ul>
       )}
-      {dup.size > 0 && <p className="mt-2 text-xs text-red-600">Two files are set to the same document. Each document takes one file – change or remove one of them.</p>}
-      {items.some((i) => !i.docId) && <p className="mt-2 text-xs text-slate-500">Files without a document chosen are not uploaded.</p>}
+      {dup.size > 0 && <p className="mt-2 text-xs text-red-600">A document is ticked in two files. Each document takes one file – untick it in one of them.</p>}
+      {items.some((i) => !i.docIds.length) && <p className="mt-2 text-xs text-slate-500">Files without a document chosen are not uploaded.</p>}
       {items.length > 0 && (
         <div className="mt-3 flex items-center gap-3">
           <Button size="sm" onClick={uploadAll} loading={Boolean(busy)} disabled={!ready.length || dup.size > 0}>
