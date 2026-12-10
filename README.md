@@ -621,3 +621,11 @@ Student Management → **Email portal login link**, and press **Start sending po
 Redeploy `application-email`. A learner added by hand in Student Management gets **no** email automatically. On the learner's file,
 **Emails sent** shows every email to the learner and about their application, with Delivered / Opened
 (from the Brevo webhook), and a **Send acceptance email** button to send it (again).
+
+## Upload many documents at once (learner file)
+
+On a learner's file, **Document checklist → Upload many documents at once (computer / Google Drive)**.
+Pick several scanned files (or choose *Google Drive* in the Windows file window when Google Drive for
+desktop is installed), drag them in, or pick the ZIP that drive.google.com makes when you download
+several files. Each file is matched to a document by its name (ID, photo, proof of address, matric …);
+check the list, then **Upload** – each document is marked Received.

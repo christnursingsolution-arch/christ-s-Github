@@ -17,6 +17,7 @@ import { BursaryPanel } from "@/components/BursaryPanel";
 import { LearnerItemsPanel } from "@/components/inventory/LearnerItemsPanel";
 import { InvoicesPanel } from "@/components/InvoicesPanel";
 import { EmailHistory } from "@/components/EmailDelivery";
+import { BulkDocumentUpload } from "@/components/BulkDocumentUpload";
 import { useAuth } from "@/hooks/useAuth";
 import { useFacilitators, useGroups, useQualifications } from "@/hooks/useReferenceData";
 import { managementDelete, sendLoginEmail, STUDENT_FILES_BUCKET, supabase } from "@/lib/supabase";
@@ -93,9 +94,9 @@ export function DocumentChecklist({ studentId, documents, editable, ownerName }:
     refresh();
   }
 
-  async function upload(doc: StudentDocument, file: File) {
+  async function upload(doc: StudentDocument, file: File): Promise<boolean> {
     setError("");
-    if (file.size > MAX_FILE_MB * 1024 * 1024) return setError(`Files must be smaller than ${MAX_FILE_MB} MB.`);
+    if (file.size > MAX_FILE_MB * 1024 * 1024) { setError(`Files must be smaller than ${MAX_FILE_MB} MB.`); return false; }
     setUploadingId(doc.id);
     try {
       const ext = file.name.split(".").pop()?.toLowerCase() || "bin";
@@ -108,8 +109,10 @@ export function DocumentChecklist({ studentId, documents, editable, ownerName }:
         .eq("id", doc.id);
       if (error) throw error;
       refresh();
+      return true;
     } catch (err) {
       setError(friendlyError(err));
+      return false;
     } finally {
       setUploadingId(null);
     }
@@ -130,6 +133,7 @@ export function DocumentChecklist({ studentId, documents, editable, ownerName }:
           <div className="h-full rounded-full bg-gradient-to-r from-brand-500 to-gold-400 transition-all" style={{ width: `${pct}%` }} />
         </div>
       </div>
+      {editable && documents.length > 0 && <BulkDocumentUpload documents={documents} maxMb={MAX_FILE_MB} upload={upload} />}
       {error && <div className="px-5 pt-4"><Alert>{error}</Alert></div>}
       <ul className="divide-y divide-slate-100 p-2">
         {documents.map((doc) => (
