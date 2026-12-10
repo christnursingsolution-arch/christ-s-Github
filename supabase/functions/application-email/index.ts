@@ -258,6 +258,7 @@ function smsError(status: number, body: string) {
   if (status === 402 || /credit/i.test(body)) return "Not enough SMS credits in Brevo – buy SMS credits in Brevo.";
   if (/unrecognised IP|authorised_ips/i.test(body)) return "Brevo blocked the server's IP address. In Brevo go to Security → Authorised IPs and switch off the IP blocking.";
   if (status === 401) return "Brevo did not accept the API key.";
+  if (/not yet activated|request activation/i.test(body)) return "SMS is not activated on your Brevo account yet. Ask Brevo support to activate SMS sending (Brevo → Help → Contact us), or switch the automatic SMS off under Communication → SMS. The email was still sent.";
   return `${status} ${body}`.slice(0, 500);
 }
 
