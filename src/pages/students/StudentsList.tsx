@@ -166,6 +166,11 @@ export default function StudentsList() {
           <div className="flex flex-wrap items-center gap-2 border-b border-brand-100 bg-brand-50/60 px-4 py-2 text-sm text-brand-900">
             Showing: <strong>{qualificationId === "none" ? "No course" : qualMap.get(qualificationId)?.title ?? "All courses"}</strong>
             {groupId && <> · <strong>{groupId === "none" ? "Not in a class" : groupMap.get(groupId)?.name}</strong></>}
+            <span className="rounded-full bg-brand-800 px-3 py-0.5 text-sm font-bold text-white">{filtered.length} learner{filtered.length === 1 ? "" : "s"}</span>
+            {(["active", "pending", "completed"] as const).map((st) => {
+              const n = filtered.filter((x) => x.status === st).length;
+              return n ? <span key={st} className="text-xs text-slate-600">{n} {STATUS_LABELS[st].toLowerCase()}</span> : null;
+            })}
             <button onClick={() => { setQualificationId(""); setGroupId(""); }} className="ml-2 text-xs text-brand-700 underline">Show all</button>
             <button onClick={() => setView("courses")} className="text-xs text-brand-700 underline">Back to courses</button>
           </div>
