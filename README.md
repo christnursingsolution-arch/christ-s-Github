@@ -629,3 +629,8 @@ Pick several scanned files (or choose *Google Drive* in the Windows file window 
 desktop is installed), drag them in, or pick the ZIP that drive.google.com makes when you download
 several files. Each file is matched to a document by its name (ID, photo, proof of address, matric …);
 check the list, then **Upload** – each document is marked Received.
+
+## Checklist without "Portfolio of Evidence" and "Student agreement" (update 074)
+
+Run `supabase/migrations/20261210000074_remove_poe_agreement_documents.sql`. Both are taken off every
+learner's document checklist (kept only where a file was already uploaded) and new learners don't get them.
