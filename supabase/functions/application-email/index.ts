@@ -152,6 +152,7 @@ function emailError(status: number, body: string) {
   if (/sender/i.test(m)) hint = " – check the EMAIL_FROM secret is a sender you verified in Brevo (Senders, domains & IPs).";
   else if (/key|unauthori[sz]ed/i.test(m) || status === 401) hint = " – Brevo did not accept the API key (BREVO_API_KEY).";
   else if (/unrecognised IP|authorised_ips/i.test(m)) hint = " – in Brevo go to Security → Authorised IPs and switch off the IP blocking.";
+  else if ([429, 500, 502, 503, 504].includes(status)) hint = " – Brevo (the email service) was busy for a moment. Nothing is wrong on our side: wait a minute and press send again.";
   else if (/not.*activated|suspend|blocked/i.test(m)) hint = " – the Brevo account needs attention: log in to Brevo and check the messages there.";
   return `Brevo ${status}: ${m}${hint}`.slice(0, 600);
 }
@@ -164,7 +165,21 @@ async function sendEmail(apiKey: string, from: { email: string; name: string }, 
   const reply = cleanEmail(replyTo);
   const copyTo = await emailCopyTo();
   const bcc = copyTo && copyTo.toLowerCase() !== toEmail.toLowerCase() ? [{ email: copyTo }] : undefined;
-  const send = (withReply: boolean) => fetch("https://api.brevo.com/v3/smtp/email", {
+  // Brevo is sometimes briefly overloaded (429 / 502 / 503 / 504, or the connection drops):
+  // wait a moment and try again, up to 3 times, before giving up.
+  const send = async (withReply: boolean) => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const r = await sendOnce(withReply);
+        if (attempt >= 3 || ![429, 500, 502, 503, 504].includes(r.status)) return r;
+        await r.text().catch(() => "");
+      } catch (e) {
+        if (attempt >= 3) throw e;
+      }
+      await new Promise((ok) => setTimeout(ok, attempt * 2000));
+    }
+  };
+  const sendOnce = (withReply: boolean) => fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
     headers: { "api-key": apiKey, "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({
