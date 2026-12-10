@@ -1087,6 +1087,22 @@ Deno.serve(async (req) => {
       return (roles ?? []).some((r: { role: string }) => r.role === "super_admin");
     }
 
+    /** The signed-in staff member's name for "Kind regards" – from their staff file, else their login profile. */
+    async function callerName(): Promise<{ id: string | null; name: string }> {
+      const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+      const { data: who } = token ? await db.auth.getUser(token).catch(() => ({ data: { user: null } })) : { data: { user: null } };
+      const id = who?.user?.id ?? null;
+      if (!id) return { id, name: "" };
+      const [{ data: sm }, { data: pr }] = await Promise.all([
+        db.from("staff_members").select("first_names, surname").eq("user_id", id).maybeSingle(),
+        db.from("profiles").select("full_name").eq("id", id).maybeSingle(),
+      ]);
+      const staffName = sm ? `${sm.first_names ?? ""} ${sm.surname ?? ""}`.replace(/\s+/g, " ").trim() : "";
+      return { id, name: staffName || String(pr?.full_name ?? "").trim() };
+    }
+    const signOff = (name: string, institution: string, contact = "") =>
+      `<p style="margin-top:20px;color:#334155;font-size:14px">Kind regards<br>${name ? `<strong>${esc(name)}</strong><br>` : ""}${esc(institution)}${contact ? `<br><span style="color:#64748b;font-size:13px">${contact}</span>` : ""}</p>`;
+
     // Only the main address is used, even if SITE_URL was saved with a page on the end
     // (e.g. https://example.vercel.app/admissions -> https://example.vercel.app).
     // The address used in every email button. It never depends on one setting being right:
@@ -1866,15 +1882,13 @@ Deno.serve(async (req) => {
       const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
       const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
       const contact = [settings?.contact_phone, settings?.contact_email].filter(Boolean).map((x: string) => esc(x)).join(" · ");
-      const html = layout(institution, logoUrl, `<div style="white-space:pre-wrap">${esc(text)}</div>
-        <p style="margin-top:20px;color:#475569;font-size:13px">Kind regards<br><strong>${esc(institution)}</strong>${contact ? `<br>${contact}` : ""}</p>`,
+      const me = await callerName();
+      const html = layout(institution, logoUrl, `<div style="white-space:pre-wrap">${esc(text)}</div>${signOff(me.name, institution, contact)}`,
         esc(institution));
       const headers: Record<string, string> = inReplyTo ? { "In-Reply-To": inReplyTo, References: inReplyTo } : {};
       const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
         { email: toList[0], name: "" }, settings?.contact_email ?? null, subject, html,
         { cc: [...toList.slice(1), ...ccList], attachment, headers });
-      const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-      const { data: who } = await db.auth.getUser(token).catch(() => ({ data: { user: null } }));
       const { data: m } = await db.rpc("match_inbox_sender", { _email: toList[0], _text: subject });
       const match = (Array.isArray(m) ? m[0] : m) ?? {};
       await db.from("email_log").insert({ application_id: match.application_id ?? null, student_id: match.student_id ?? null, email_type: "email", to_email: toList.join(", "), subject, success: r.ok, error: r.error });
@@ -1883,7 +1897,7 @@ Deno.serve(async (req) => {
         application_id: match.application_id ?? null, student_id: match.student_id ?? null, direction: "out", via: "email",
         from_email: fromEmail, to_email: toList[0], cc: [...toList.slice(1), ...ccList].join(", ") || null, subject, body_text: text,
         attachments: files, message_id: (r as { messageId?: string | null }).messageId ?? null, in_reply_to: inReplyTo,
-        sent_by: who?.user?.id ?? null, read_at: new Date().toISOString(),
+        sent_by: me.id, read_at: new Date().toISOString(),
       });
       return json({ sent: toList.join(", ") });
     }
@@ -1912,20 +1926,20 @@ Deno.serve(async (req) => {
       const subject = (typeof inp.subject === "string" && inp.subject.trim()) ? inp.subject.trim().slice(0, 200)
         : `Message from ${institution}${ref ? ` (${ref})` : ""}`;
       const track = ap?.tracking_token ? `${applySite}/applicationstatus?t=${ap.tracking_token}` : null;
+      const me = await callerName();
       const html = layout(institution, logoUrl, `<p>Dear ${esc(person?.first_names || "applicant")},</p>
         ${box(esc(text).replace(/\n/g, "<br>"))}
+        ${signOff(me.name, institution)}
         <p style="font-size:13px;color:#475569">You can answer by replying to this email${track ? " or on your application page" : ""}.</p>
         ${track ? button(track, "Open my application") : ""}`,
         `${esc(institution)}${ref ? ` · ${esc(ref)}` : ""}`);
       const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution }, { email: to, name: person?.first_names ?? "" }, settings?.contact_email ?? null, subject, html);
       await db.from("email_log").insert({ application_id: ap?.id ?? null, student_id: st?.id ?? ap?.student_id ?? null, email_type: "message", to_email: to, subject, success: r.ok, error: r.error });
       if (!r.ok) return json({ error: r.error }, 502);
-      const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-      const { data: who } = await db.auth.getUser(token).catch(() => ({ data: { user: null } }));
       await db.from("inbox_messages").insert({
         application_id: ap?.id ?? null, student_id: st?.id ?? ap?.student_id ?? null, direction: "out", via: "email",
         from_email: fromEmail, to_email: to, subject, body_text: text, message_id: (r as { messageId?: string | null }).messageId ?? null,
-        sent_by: who?.user?.id ?? null, read_at: new Date().toISOString(),
+        sent_by: me.id, read_at: new Date().toISOString(),
       });
       return json({ sent: to });
     }

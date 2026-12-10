@@ -111,7 +111,7 @@ function Compose({ onClose, onSent, to: toInit = "", subject: subInit = "", repl
       )}
       <Field label="Subject"><Input value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
       <Field label={reply ? "Your reply" : "Message"}>
-        <Textarea rows={reply ? 4 : 8} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Type your message… (your name and the academy's details are added at the bottom)" />
+        <Textarea rows={reply ? 4 : 8} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Type your message… (“Kind regards”, your name and surname and the academy’s details are added at the bottom)" />
       </Field>
       <AttachButton att={att} />
       {result && <Alert tone={result.ok ? "green" : "red"}>{result.message}</Alert>}
