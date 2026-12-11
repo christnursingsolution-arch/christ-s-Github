@@ -2,12 +2,13 @@ import { useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ChevronsLeft, ChevronsRight, LogOut, Menu, X } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
-import { NAV_ITEMS } from "@/lib/navigation";
+import { HUBS, NAV_ITEMS, SECTIONS, hubTabs, navItemFor, type HubKey, type NavItem } from "@/lib/navigation";
 import { useQualifications } from "@/hooks/useReferenceData";
 import { useNavBadges } from "@/hooks/useNavBadges";
 import { cn, ROLE_LABELS } from "@/lib/utils";
 import { Logo } from "./Logo";
 import { NotificationBell } from "./NotificationBell";
+import { GlobalSearch } from "./GlobalSearch";
 
 export function AppLayout() {
   const { profile, primaryRole, hasRole, signOut, session } = useAuth();
@@ -24,8 +25,22 @@ export function AppLayout() {
     const parts = location.pathname.split("/").filter(Boolean);
     navigate(parts.length > 1 ? `/${parts.slice(0, -1).join("/")}` : "/");
   }
-  const items = NAV_ITEMS.filter((item) => hasRole(...item.roles));
-  const badges = useNavBadges().data ?? {};
+  const current = navItemFor(location.pathname);
+  const rawBadges = useNavBadges().data ?? {};
+  // A joined page's menu item opens its first tab this person may see, and adds up its tabs' counters.
+  const hubOf = (item: NavItem) => (Object.keys(HUBS) as HubKey[]).find((h) => HUBS[h].menuKey === item.key);
+  const items = NAV_ITEMS.filter((item) => !item.inHub && hasRole(...item.roles))
+    .map((item) => {
+      const hub = hubOf(item);
+      if (!hub) return { item, path: item.path, hub: undefined as HubKey | undefined };
+      const tabs = hubTabs(hub, hasRole);
+      return tabs.length ? { item, path: tabs[0].path, hub } : null;
+    })
+    .filter(Boolean) as { item: NavItem; path: string; hub?: HubKey }[];
+  const badges: Record<string, number> = { ...rawBadges };
+  for (const h of Object.keys(HUBS) as HubKey[]) {
+    badges[HUBS[h].menuKey] = hubTabs(h, hasRole).reduce((n, t) => n + (rawBadges[t.key] ?? 0), 0);
+  }
   const name = profile?.full_name || session?.user.email || "User";
   const initials = name.split(/[\s@]/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
 
@@ -45,37 +60,55 @@ export function AppLayout() {
           </button>
         )}
       </div>
-      <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-4">
-        {items.map((item) => (
-          <NavLink
-            key={item.key}
-            to={item.path}
-            end={item.path === "/"}
-            onClick={() => setMobileOpen(false)}
-            title={!isMobile && collapsed ? item.label : undefined}
-            className={({ isActive }) =>
-              cn(
-                "group flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition",
-                isActive ? "bg-gold-400 font-semibold text-brand-950 shadow" : "text-brand-100 hover:bg-white/10 hover:text-white",
-              )
-            }
-          >
-            <item.icon className="h-[18px] w-[18px] shrink-0" />
-            {(isMobile || !collapsed) && (
-              <>
-                <span className="flex-1 truncate">{item.label}</span>
-                {(badges[item.key] ?? 0) > 0 && (
-                  <span className="rounded-full bg-gold-400 px-2 text-xs font-bold text-brand-950 group-[.bg-gold-400]:bg-brand-900 group-[.bg-gold-400]:text-white">{badges[item.key]}</span>
-                )}
-                {item.phase !== "live" && (
-                  <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-brand-200 group-[.bg-gold-400]:bg-brand-900/15 group-[.bg-gold-400]:text-brand-900">
-                    Soon
-                  </span>
-                )}
-              </>
-            )}
-          </NavLink>
-        ))}
+      <nav className="flex-1 overflow-y-auto px-3 py-3">
+        {SECTIONS.map((section) => {
+          const inSection = items.filter((x) => x.item.section === section);
+          if (!inSection.length) return null;
+          const open = isMobile || !collapsed;
+          return (
+            <div key={section} className="mb-2">
+              {open ? (
+                <div className="px-3 pb-1 pt-2 text-[10px] font-bold uppercase tracking-[0.14em] text-brand-300">{section}</div>
+              ) : (
+                <div className="mx-3 my-2 border-t border-white/10" />
+              )}
+              <div className="space-y-0.5">
+                {inSection.map(({ item, path, hub }) => {
+                  const active = hub ? current?.inHub === hub || current?.key === item.key : current?.key === item.key;
+                  return (
+                    <NavLink
+                      key={item.key}
+                      to={path}
+                      end={path === "/"}
+                      onClick={() => setMobileOpen(false)}
+                      title={!isMobile && collapsed ? item.label : undefined}
+                      className={cn(
+                        "group flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition",
+                        active ? "bg-gold-400 font-semibold text-brand-950 shadow" : "text-brand-100 hover:bg-white/10 hover:text-white",
+                      )}
+                    >
+                      <item.icon className="h-[18px] w-[18px] shrink-0" />
+                      {open && (
+                        <>
+                          <span className="flex-1 truncate">{item.label}</span>
+                          {(badges[item.key] ?? 0) > 0 && (
+                            <span className={cn("rounded-full px-2 text-xs font-bold", active ? "bg-brand-900 text-white" : "bg-gold-400 text-brand-950")}>{badges[item.key]}</span>
+                          )}
+                          {item.tag && (
+                            <span className={cn("rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide", active ? "bg-brand-900/15 text-brand-900" : "bg-gold-400/90 text-brand-950")}>{item.tag}</span>
+                          )}
+                          {item.phase !== "live" && (
+                            <span className={cn("rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide", active ? "bg-brand-900/15 text-brand-900" : "bg-gold-400/90 text-brand-950")}>Soon</span>
+                          )}
+                        </>
+                      )}
+                    </NavLink>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
       </nav>
       {!isMobile && (
         <button
@@ -88,7 +121,10 @@ export function AppLayout() {
     </aside>
   );
 
-  const current = NAV_ITEMS.find((i) => (i.path === "/" ? location.pathname === "/" : location.pathname.startsWith(i.path)));
+  const hub = current?.inHub;
+  const tabs = hub ? hubTabs(hub, hasRole) : [];
+  const menuItem = hub ? NAV_ITEMS.find((i) => i.key === HUBS[hub].menuKey) : current;
+  const section = menuItem?.section;
 
   return (
     <div className="flex h-screen overflow-hidden bg-slate-50 print:block print:h-auto print:overflow-visible print:bg-white">
@@ -111,10 +147,11 @@ export function AppLayout() {
               </button>
             )}
             <div>
-              <div className="text-xs font-semibold uppercase tracking-wider text-gold-600">CNS-IMS</div>
-              <div className="text-sm font-semibold text-brand-900">{current?.label ?? "Institutional Management System"}</div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-gold-600">CNS-IMS{section ? ` · ${section}` : ""}</div>
+              <div className="text-sm font-semibold text-brand-900">{hub ? HUBS[hub].title : current?.label ?? "Institutional Management System"}</div>
             </div>
           </div>
+          {hasRole("super_admin", "admin", "facilitator") && <GlobalSearch />}
           <div className="flex items-center gap-3">
             <NotificationBell />
             <div className="hidden text-right sm:block">
@@ -128,6 +165,23 @@ export function AppLayout() {
           </div>
         </header>
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 print:overflow-visible print:p-0">
+          {hub && tabs.length > 0 && (
+            <div className="mb-6 print:hidden">
+              <div className="text-xs font-bold uppercase tracking-wider text-gold-600">CNS-IMS · {section} · {HUBS[hub].title}</div>
+              <h1 className="mt-0.5 text-2xl font-bold text-brand-900">{HUBS[hub].title}</h1>
+              <p className="mt-0.5 text-sm text-slate-500">{HUBS[hub].description}</p>
+              {tabs.length > 1 && <div className="mt-3 flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1">
+                {tabs.map((t) => (
+                  <NavLink key={t.key} to={t.path} end
+                    className={cn("flex items-center gap-1.5 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium transition",
+                      current?.key === t.key ? "bg-brand-800 text-white shadow" : "text-slate-600 hover:bg-brand-50")}>
+                    {t.label}
+                    {(rawBadges[t.key] ?? 0) > 0 && <span className="rounded-full bg-gold-400 px-1.5 text-xs font-bold text-brand-950">{rawBadges[t.key]}</span>}
+                  </NavLink>
+                ))}
+              </div>}
+            </div>
+          )}
           <Outlet />
         </main>
       </div>

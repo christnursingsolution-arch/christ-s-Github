@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, Field, Input, Select, Spinner } from "@/components/ui";
@@ -23,8 +23,10 @@ type Values = Record<(typeof TEXT)[number] | (typeof NUM)[number] | (typeof PART
 const EMPTY = { ...Object.fromEntries([...TEXT, ...NUM, ...PARTS.map((p) => p.key), "accreditation_number"].map((k) => [k, ""])), course_type: "qcto" } as Values;
 const toCredits = (hours: number | null | undefined) => (hours == null ? "" : String(Math.round((hours / HOURS_PER_CREDIT) * 10) / 10));
 
-export default function Qualifications() {
+/** editId: open this course's form straight away (from the Courses & fees list). */
+export default function Qualifications({ editId, onEditOpened }: { editId?: string | null; onEditOpened?: () => void } = {}) {
   const quals = useQualifications();
+  const formRef = useRef<HTMLDivElement>(null);
   const settings = useInstitutionSettings();
   const missingBank = !settings.isLoading && !settings.data?.account_number;
   const queryClient = useQueryClient();
@@ -53,6 +55,16 @@ export default function Qualifications() {
       accreditation_number: accNo(q.id),
     });
   }
+
+  useEffect(() => {
+    if (!editId || !quals.data) return;
+    const q = editId === "new" ? "new" : quals.data.find((x) => x.id === editId);
+    if (!q) return;
+    open(q);
+    onEditOpened?.();
+    setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editId, quals.data]);
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -111,7 +123,7 @@ export default function Qualifications() {
   const set = (k: keyof Values) => (e: { target: { value: string } }) => setValues((v) => ({ ...v, [k]: e.target.value }));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" ref={formRef}>
       {editing && (
         <Card>
           <CardHeader title={editing === "new" ? "Add course" : "Edit course"} />

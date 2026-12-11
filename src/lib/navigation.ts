@@ -15,94 +15,149 @@ export interface NavItem {
   phase: "live" | 2 | 3 | 4 | 5 | 6;
   summary: string;
   planned: string[];
+  /** Sidebar section (design: TODAY, LEARNERS, TEACHING …). */
+  section?: Section;
+  /** Shown inside a joined page's tabs instead of on its own in the menu. */
+  inHub?: HubKey;
+  /** Small tag next to the menu item, e.g. JOINED / ONE LIST. */
+  tag?: string;
 }
+
+export type Section = "TODAY" | "LEARNERS" | "TEACHING" | "MONEY & STOCK" | "TALK" | "ACADEMY" | "OVERSIGHT" | "SETTINGS";
+export const SECTIONS: Section[] = ["TODAY", "LEARNERS", "TEACHING", "MONEY & STOCK", "TALK", "ACADEMY", "OVERSIGHT", "SETTINGS"];
+export type HubKey = "home" | "calendar" | "stock" | "talk";
 
 const ADMIN: AppRole[] = ["super_admin", "admin"];
 const STAFF: AppRole[] = ["super_admin", "admin", "facilitator"];
 const MGMT: AppRole[] = ["super_admin"];
 const MARKERS: AppRole[] = ["super_admin", "facilitator"];
 
-// The 16 CNS-IMS modules, in menu order.
+const ALL_STAFF: AppRole[] = ["super_admin", "admin", "facilitator", "staff"];
+
+// Menu order, grouped into sections. Pages marked inHub are reached through the tabs of a joined page.
 export const NAV_ITEMS: NavItem[] = [
-  { key: "my-file", label: "My Home", path: "/my-file", icon: House, roles: ["student"], phase: "live",
+  // TODAY
+  { key: "dashboard", label: "Today", path: "/", icon: LayoutDashboard, roles: STAFF, phase: "live", section: "TODAY",
+    summary: "The whole academy today: what needs action, this week's classes and new learners.", planned: [] },
+  { key: "home", label: "My Home", path: "/my-home", icon: House, roles: [...ALL_STAFF, "student"], phase: "live", section: "TODAY", tag: "JOINED",
+    summary: "Your own day: classes, tasks, attendance, payments and links.", planned: [] },
+  { key: "my-home", label: "My Home", path: "/my-home", icon: House, roles: ALL_STAFF, phase: "live", inHub: "home",
+    summary: "Your own day in one place.", planned: [] },
+  { key: "my-file", label: "My Home", path: "/my-file", icon: House, roles: ["student"], phase: "live", inHub: "home",
     summary: "Your learner portal: notices, next class, attendance, fees and your learner file.", planned: [] },
-  { key: "my-classes", label: "My Classes", path: "/my-classes", icon: CalendarRange, roles: ["student"], phase: "live",
+  { key: "my-classes", label: "My Classes", path: "/my-classes", icon: CalendarRange, roles: ["student"], phase: "live", inHub: "home",
     summary: "Online classes with the link to join, your timetable and class history.", planned: [] },
-  { key: "my-attendance", label: "My Attendance", path: "/my-attendance", icon: UserRoundCheck, roles: ["student"], phase: "live",
+  { key: "my-attendance", label: "My Attendance", path: "/my-attendance", icon: UserRoundCheck, roles: ["student"], phase: "live", inHub: "home",
     summary: "Your registers. Give the reason for an absence with proof.", planned: [] },
-  { key: "my-payments", label: "My Payments", path: "/my-payments", icon: WalletIcon, roles: ["student"], phase: "live",
+  { key: "my-payments", label: "My Payments", path: "/my-payments", icon: WalletIcon, roles: ["student"], phase: "live", inHub: "home",
     summary: "Your fees, payments, invoices and how to pay.", planned: [] },
-  { key: "my-portal", label: "My Staff Portal", path: "/my-portal", icon: BriefcaseBusiness, roles: ["admin", "facilitator", "staff"], phase: "live",
+  { key: "my-portal", label: "My Staff Portal", path: "/my-portal", icon: BriefcaseBusiness, roles: ["admin", "facilitator", "staff"], phase: "live", inHub: "home",
     summary: "Your own staff portal: messages, work, register and payslips.", planned: [] },
-  { key: "dashboard", label: "Dashboard", path: "/", icon: LayoutDashboard, roles: STAFF, phase: "live",
-    summary: "Institutional overview.", planned: [] },
-  { key: "students", label: "Student Management", path: "/students", icon: Users, roles: STAFF, phase: "live",
-    summary: "Digital learner files with automatic student numbers.", planned: [] },
-  { key: "admissions", label: "Admissions & Registration", path: "/admissions", icon: UserPlus, roles: ADMIN, phase: "live",
+  // LEARNERS
+  { key: "admissions", label: "Admissions", path: "/admissions", icon: UserPlus, roles: ADMIN, phase: "live", section: "LEARNERS",
     summary: "Applications, acceptance and enrolment.",
     planned: ["Online application form", "Application review and approval", "Acceptance letters", "Convert approved applicant to learner", "Registration fee capture", "Pending applications report"] },
-  { key: "academics", label: "Academic Management", path: "/academics", icon: BookOpen, roles: ADMIN, phase: "live",
-    summary: "Qualifications, modules and learning outcomes.",
-    planned: ["Knowledge (KM), Practical (PM) and Work Experience (WM) modules", "Study units and learning outcomes", "Record topics covered with date and evidence", "Learner progress per module", "Academic progress reports"] },
-  { key: "qcto", label: "QCTO Compliance", path: "/qcto", icon: ShieldCheck, roles: MGMT, phase: "live",
-    summary: "Evidence for QCTO monitoring and verification.",
-    planned: ["KM, PM and WEM progress per learner", "Portfolio of Evidence tracking", "Internal moderation records", "Learner feedback and evaluations", "Workplace exposure records", "Reports by qualification, cohort and learner"] },
-  { key: "attendance", label: "Attendance Management", path: "/attendance", icon: CalendarCheck, roles: STAFF, phase: "live",
-    summary: "Daily registers and notional hours.",
-    planned: ["Daily registers by class and group", "Arrival and departure times", "Automatic hour calculation", "Accumulated hours towards the 1,350 notional hours", "Facilitator attendance", "Monthly and absentee reports"] },
-  { key: "assessments", label: "Assessment Management", path: "/assessments", icon: ClipboardCheck, roles: MARKERS, phase: "live",
-    summary: "Marks, competence and moderation.",
-    planned: ["Assessment schedules", "Facilitators capture marks directly", "Competent / Not Yet Competent results", "Assessment attempts and re-assessments", "Moderation status", "Management access to all records"] },
-  { key: "finance", label: "Financial Management", path: "/finance", icon: Wallet, roles: MGMT, phase: "live",
-    summary: "Student accounts, payments and balances.",
-    planned: ["Student accounts opened automatically", "Registration and monthly tuition fees", "Invoices and automatic receipts", "Payment allocation and history", "Outstanding balances and overdue reminders", "Discounts, sponsorships and financial reports"] },
-  { key: "facilitators", label: "Facilitator & Staff", path: "/facilitators", icon: UserCheck, roles: MGMT, phase: "live",
-    summary: "Staff profiles, contracts and allocations.",
-    planned: ["Staff profiles and qualifications", "Employment contracts", "Module and group allocations", "Assessment responsibilities", "Staff attendance and performance records"] },
-  { key: "staff-inbox", label: "Staff Inbox", path: "/staff-inbox", icon: MessagesSquare, roles: MGMT, phase: "live",
-    summary: "Messages from staff and work they uploaded.", planned: [] },
-  { key: "timetables", label: "Timetable Management", path: "/timetables", icon: CalendarDays, roles: STAFF, phase: "live",
-    summary: "Programme, class and facilitator schedules.",
-    planned: ["Programme and module timetables", "Facilitator schedules", "Classroom and group allocation", "Assessment and practical training dates"] },
-  { key: "online-classes", label: "Online Classes", path: "/online-classes", icon: Video, roles: STAFF, phase: "live",
-    summary: "Schedule classes on Teams, Google Meet or Zoom; learners are notified. Full history.", planned: [] },
-  { key: "notices", label: "Notices to Learners", path: "/notices", icon: Megaphone, roles: STAFF, phase: "live",
-    summary: "Notices on the learners' portal, for everyone or one class.", planned: [] },
-  { key: "practical", label: "Practical Training", path: "/practical", icon: HeartPulse, roles: STAFF, phase: "live",
-    summary: "Workplace placement and practical evidence.",
-    planned: ["Workplace placements", "Supervisor details", "Logbooks and practical hours", "Practical assessment evidence"] },
-  { key: "documents", label: "Document Management", path: "/documents", icon: FileText, roles: ADMIN, phase: "live",
+  { key: "students", label: "Learner files", path: "/students", icon: Users, roles: STAFF, phase: "live", section: "LEARNERS",
+    summary: "Digital learner files with automatic student numbers.", planned: [] },
+  { key: "documents", label: "Documents", path: "/documents", icon: FileText, roles: ADMIN, phase: "live", section: "LEARNERS",
     summary: "Institution-wide view of learner documents.",
     planned: ["Upload documents to each learner file", "Outstanding documents across all learners", "Document reminders", "Document type configuration"] },
-  { key: "website", label: "Website", path: "/website", icon: Globe, roles: MGMT, phase: "live",
-    summary: "Your public website: courses, adverts, news and enquiries.", planned: [] },
-  { key: "graduation", label: "Graduation Management", path: "/graduation", icon: GraduationCap, roles: MGMT, phase: 6,
-    summary: "Eligibility, fees and certificates.",
-    planned: ["Graduation eligibility check", "Outstanding academic and financial requirements", "Graduation fees and attendance", "Certificate numbers, preparation and collection", "Replacement certificate requests"] },
-  { key: "inventory", label: "Inventory", path: "/inventory", icon: Boxes, roles: MGMT, phase: "live",
+  // TEACHING
+  { key: "calendar", label: "Class calendar", path: "/timetables", icon: CalendarDays, roles: STAFF, phase: "live", section: "TEACHING", tag: "JOINED",
+    summary: "Timetables, online classes and class dates in one place.", planned: [] },
+  { key: "timetables", label: "Timetables", path: "/timetables", icon: CalendarDays, roles: STAFF, phase: "live", inHub: "calendar",
+    summary: "Programme, class and facilitator schedules.",
+    planned: ["Programme and module timetables", "Facilitator schedules", "Classroom and group allocation", "Assessment and practical training dates"] },
+  { key: "online-classes", label: "Online Classes", path: "/online-classes", icon: Video, roles: STAFF, phase: "live", inHub: "calendar",
+    summary: "Schedule classes on Teams, Google Meet or Zoom; learners are notified. Full history.", planned: [] },
+  { key: "attendance", label: "Attendance", path: "/attendance", icon: CalendarCheck, roles: STAFF, phase: "live", section: "TEACHING",
+    summary: "Daily registers and notional hours.",
+    planned: ["Daily registers by class and group", "Arrival and departure times", "Automatic hour calculation", "Accumulated hours towards the 1,350 notional hours", "Facilitator attendance", "Monthly and absentee reports"] },
+  { key: "assessments", label: "Assessment", path: "/assessments", icon: ClipboardCheck, roles: MARKERS, phase: "live", section: "TEACHING",
+    summary: "Marks, competence and moderation.",
+    planned: ["Assessment schedules", "Facilitators capture marks directly", "Competent / Not Yet Competent results", "Assessment attempts and re-assessments", "Moderation status", "Management access to all records"] },
+  { key: "practical", label: "Practical Training", path: "/practical", icon: HeartPulse, roles: STAFF, phase: "live", section: "TEACHING",
+    summary: "Workplace placement and practical evidence.",
+    planned: ["Workplace placements", "Supervisor details", "Logbooks and practical hours", "Practical assessment evidence"] },
+  { key: "academics", label: "Curriculum", path: "/academics", icon: BookOpen, roles: ADMIN, phase: "live", section: "TEACHING",
+    summary: "Qualifications, modules and learning outcomes.",
+    planned: ["Knowledge (KM), Practical (PM) and Work Experience (WM) modules", "Study units and learning outcomes", "Record topics covered with date and evidence", "Learner progress per module", "Academic progress reports"] },
+  // MONEY & STOCK
+  { key: "finance", label: "Finance", path: "/finance", icon: Wallet, roles: MGMT, phase: "live", section: "MONEY & STOCK",
+    summary: "Student accounts, payments and balances.",
+    planned: ["Student accounts opened automatically", "Registration and monthly tuition fees", "Invoices and automatic receipts", "Payment allocation and history", "Outstanding balances and overdue reminders", "Discounts, sponsorships and financial reports"] },
+  { key: "stock", label: "Inventory & uniforms", path: "/inventory", icon: Boxes, roles: ADMIN, phase: "live", section: "MONEY & STOCK", tag: "JOINED",
+    summary: "One stock list. Uniform orders, handing out and charges.", planned: [] },
+  { key: "inventory", label: "Stock", path: "/inventory", icon: Boxes, roles: MGMT, phase: "live", inHub: "stock",
     summary: "Learning materials, equipment, consumables and uniform stock.", planned: [] },
-  { key: "stock-desk", label: "Stock desk", path: "/stock-desk", icon: PackageOpen, roles: ["admin"], phase: "live",
+  { key: "stock-desk", label: "Stock desk", path: "/stock-desk", icon: PackageOpen, roles: ["admin"], phase: "live", inHub: "stock",
     summary: "Hand out books and equipment, take them back and record consumables used.", planned: [] },
-  { key: "uniforms", label: "Uniforms", path: "/uniforms", icon: Shirt, roles: ADMIN, phase: "live",
+  { key: "uniforms", label: "Uniform orders", path: "/uniforms", icon: Shirt, roles: ADMIN, phase: "live", inHub: "stock",
     summary: "Learner uniform orders, sizes and collection.", planned: [] },
-  { key: "reports", label: "Reports & Analytics", path: "/reports", icon: BarChart3, roles: ADMIN, phase: "live",
-    summary: "Learners, admissions, attendance, results and money – with charts, Excel and PDF.", planned: [] },
-  { key: "communication", label: "Communication", path: "/communication", icon: Megaphone, roles: MGMT, phase: "live",
+  // TALK
+  { key: "talk", label: "Communication", path: "/talk", icon: Megaphone, roles: ["super_admin", "admin", "facilitator", "student"], phase: "live", section: "TALK", tag: "JOINED",
+    summary: "Every message to learners and applicants, from one place.", planned: [] },
+  { key: "talk-new", label: "New", path: "/talk", icon: Megaphone, roles: STAFF, phase: "live", inHub: "talk",
+    summary: "One message to learners: portal notice, email or message. Sent history of every channel.", planned: [] },
+  { key: "notices", label: "Notices", path: "/notices", icon: Megaphone, roles: STAFF, phase: "live", inHub: "talk",
+    summary: "Notices on the learners' portal, for everyone or one class.", planned: [] },
+  { key: "mailbox", label: "Email", path: "/mailbox", icon: Mail, roles: ADMIN, phase: "live", inHub: "talk",
+    summary: "The academy's email inside the system: write to anyone, read and answer incoming emails.", planned: [] },
+  { key: "messages", label: "Messages", path: "/messages", icon: MessageCircle, roles: ["super_admin", "admin", "facilitator", "student"], phase: "live", inHub: "talk",
+    summary: "Private chat: Management, administrators, facilitators and learners.", planned: [] },
+  { key: "applicant-messages", label: "Applicants", path: "/applicant-messages", icon: MessagesSquare, roles: ADMIN, phase: "live", inHub: "talk",
+    summary: "Messages from applicants and learners (email and the tracking page), to answer.", planned: [] },
+  { key: "communication", label: "SMS", path: "/communication", icon: Megaphone, roles: MGMT, phase: "live", inHub: "talk",
     summary: "SMS to learners, applicants and staff, and the automatic SMS.",
     planned: ["Registration confirmations", "Outstanding document and payment reminders", "Assessment and timetable announcements", "Attendance warnings", "Graduation and completion notices", "Email and WhatsApp integration"] },
-  { key: "mailbox", label: "Email", path: "/mailbox", icon: Mail, roles: ADMIN, phase: "live",
-    summary: "The academy's email inside the system: write to anyone, read and answer incoming emails.", planned: [] },
-  { key: "messages", label: "Messages", path: "/messages", icon: MessageCircle, roles: ["super_admin", "admin", "facilitator", "student"], phase: "live",
-    summary: "Private chat: Management, administrators, facilitators and learners.", planned: [] },
-  { key: "approvals", label: "Approvals", path: "/approvals", icon: CheckCheck, roles: MGMT, phase: "live",
+  { key: "staff-inbox", label: "Staff Inbox", path: "/staff-inbox", icon: MessagesSquare, roles: MGMT, phase: "live", section: "TALK",
+    summary: "Messages from staff and work they uploaded.", planned: [] },
+  // ACADEMY
+  { key: "facilitators", label: "Staff", path: "/facilitators", icon: UserCheck, roles: MGMT, phase: "live", section: "ACADEMY",
+    summary: "Staff profiles, contracts and allocations.",
+    planned: ["Staff profiles and qualifications", "Employment contracts", "Module and group allocations", "Assessment responsibilities", "Staff attendance and performance records"] },
+  { key: "qcto", label: "QCTO Compliance", path: "/qcto", icon: ShieldCheck, roles: MGMT, phase: "live", section: "ACADEMY",
+    summary: "Evidence for QCTO monitoring and verification.",
+    planned: ["KM, PM and WEM progress per learner", "Portfolio of Evidence tracking", "Internal moderation records", "Learner feedback and evaluations", "Workplace exposure records", "Reports by qualification, cohort and learner"] },
+  { key: "website", label: "Website", path: "/website", icon: Globe, roles: MGMT, phase: "live", section: "ACADEMY",
+    summary: "Your public website: courses, adverts, news and enquiries.", planned: [] },
+  { key: "graduation", label: "Graduation", path: "/graduation", icon: GraduationCap, roles: MGMT, phase: 6, section: "ACADEMY",
+    summary: "Eligibility, fees and certificates.",
+    planned: ["Graduation eligibility check", "Outstanding academic and financial requirements", "Graduation fees and attendance", "Certificate numbers, preparation and collection", "Replacement certificate requests"] },
+  // OVERSIGHT
+  { key: "reports", label: "Reports", path: "/reports", icon: BarChart3, roles: ADMIN, phase: "live", section: "OVERSIGHT",
+    summary: "Learners, admissions, attendance, results and money – with charts, Excel and PDF.", planned: [] },
+  { key: "approvals", label: "Approvals", path: "/approvals", icon: CheckCheck, roles: MGMT, phase: "live", section: "OVERSIGHT",
     summary: "Payments, deregistrations and deletions waiting for management approval.", planned: [] },
-  { key: "gate", label: "Gate", path: "/gate", icon: ScanLine, roles: ["super_admin", "admin", "staff"], phase: "live",
+  { key: "gate", label: "Gate", path: "/gate", icon: ScanLine, roles: ["super_admin", "admin", "staff"], phase: "live", section: "OVERSIGHT",
     summary: "Scan student cards at the entrance.", planned: [] },
-  { key: "history", label: "History", path: "/history", icon: History, roles: MGMT, phase: "live",
+  { key: "history", label: "History", path: "/history", icon: History, roles: MGMT, phase: "live", section: "OVERSIGHT",
     summary: "Who printed or downloaded what, and when.", planned: [] },
-  { key: "settings", label: "System Settings", path: "/settings", icon: Settings, roles: MGMT, phase: "live",
+  // SETTINGS
+  { key: "courses", label: "Courses & fees", path: "/courses", icon: BookOpen, roles: MGMT, phase: "live", section: "SETTINGS", tag: "ONE LIST",
+    summary: "One course list for the whole system: fees, accreditation, curriculum and website.", planned: [] },
+  { key: "settings", label: "System Settings", path: "/settings", icon: Settings, roles: MGMT, phase: "live", section: "SETTINGS",
     summary: "Users, roles, qualifications and groups.", planned: [] },
 ];
+
+/** A joined page: one menu item, the old pages as its tabs. */
+export const HUBS: Record<HubKey, { title: string; description: string; menuKey: string }> = {
+  home: { title: "My Home", description: "Your own classes, attendance, payments and tasks as tabs on one page.", menuKey: "home" },
+  calendar: { title: "Class calendar", description: "Timetables and online classes – when each class is taught.", menuKey: "calendar" },
+  stock: { title: "Inventory & uniforms", description: "One stock list. Uniform orders, handing out and charges.", menuKey: "stock" },
+  talk: { title: "Communication centre", description: "Every message to learners and applicants, from one place.", menuKey: "talk" },
+};
+
+/** The tabs of a joined page that someone with these roles may open. */
+export function hubTabs(hub: HubKey, can: (...r: AppRole[]) => boolean) {
+  return NAV_ITEMS.filter((i) => i.inHub === hub && can(...i.roles));
+}
+
+/** Which page an address belongs to (longest matching path wins). */
+export function navItemFor(pathname: string) {
+  const matches = NAV_ITEMS.filter((i) => (i.path === "/" ? pathname === "/" : pathname === i.path || pathname.startsWith(i.path + "/")));
+  return matches.sort((a, b) => Number(Boolean(b.inHub)) - Number(Boolean(a.inHub)) || b.path.length - a.path.length)[0];
+}
 
 export const PHASE_NAMES: Record<number, string> = {
   3: "Phase 3b · Assessments, Timetables & Staff",

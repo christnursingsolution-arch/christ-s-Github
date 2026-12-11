@@ -44,6 +44,9 @@ import { CoursePage, PostPage, PublicHome, VisitorHome } from "@/pages/website/P
 import WebsiteAdmin from "@/pages/website/WebsiteAdmin";
 import Communication from "@/pages/communication/Communication";
 import Mailbox from "@/pages/mailbox/Mailbox";
+import Talk, { ApplicantMessages } from "@/pages/communication/Talk";
+import MyHome from "@/pages/MyHome";
+import Courses from "@/pages/settings/Courses";
 import History from "@/pages/history/History";
 import CardCheck from "@/pages/CardCheck";
 import Gate from "@/pages/gate/Gate";
@@ -165,6 +168,10 @@ export default function App() {
               <Route path="finance" element={<RequireRole roles={MGMT}><Finance /></RequireRole>} />
               <Route path="website" element={<RequireRole roles={MGMT}><WebsiteAdmin /></RequireRole>} />
               <Route path="communication" element={<RequireRole roles={MGMT}><Communication /></RequireRole>} />
+              <Route path="talk" element={<RequireRole roles={STAFF}><Talk /></RequireRole>} />
+              <Route path="applicant-messages" element={<RequireRole roles={ADMIN}><ApplicantMessages /></RequireRole>} />
+              <Route path="my-home" element={<RequireRole roles={["super_admin", "admin", "facilitator", "staff"]}><MyHome /></RequireRole>} />
+              <Route path="courses" element={<RequireRole roles={MGMT}><Courses /></RequireRole>} />
               <Route path="mailbox" element={<RequireRole roles={ADMIN}><Mailbox /></RequireRole>} />
               <Route path="history" element={<RequireRole roles={MGMT}><History /></RequireRole>} />
               <Route path="settings" element={<RequireRole roles={MGMT}><Settings /></RequireRole>} />

@@ -248,10 +248,10 @@ function EventForm({ event, venues, defaults, onDone }: { event: TimetableEvent 
 // ---------------------------------------------------------------------
 // Email the timetable to a class
 // ---------------------------------------------------------------------
-interface PickStudent { id: string; first_names: string; surname: string; student_number: string | null; email: string | null; group_id: string | null }
+export interface PickStudent { id: string; first_names: string; surname: string; student_number: string | null; email: string | null; group_id: string | null }
 
 /** Search learners already in the system and pick them one by one. */
-function StudentPicker({ picked, setPicked }: { picked: PickStudent[]; setPicked: (p: PickStudent[]) => void }) {
+export function StudentPicker({ picked, setPicked }: { picked: PickStudent[]; setPicked: (p: PickStudent[]) => void }) {
   const [term, setTerm] = useState("");
   const all = useQuery({
     queryKey: ["timetable-student-picker"],
@@ -282,7 +282,7 @@ function StudentPicker({ picked, setPicked }: { picked: PickStudent[]; setPicked
           ))}
         </ul>
       )}
-      {t && !matches.length && !all.isLoading && <p className="text-xs text-slate-500">No learner found – you can type their email address in the box below instead.</p>}
+      {t && !matches.length && !all.isLoading && <p className="text-xs text-slate-500">No learner found.</p>}
       {picked.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {picked.map((x) => (

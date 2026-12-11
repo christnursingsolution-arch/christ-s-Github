@@ -689,3 +689,16 @@ Settings → Institution → "The academy's mailboxes": list the addresses (comm
   which mailbox each email came to, with a filter per mailbox.
 - Sending: on the Email page choose "From". Needs the domain authenticated in Brevo. Answers go back to that mailbox
   (and through its forwarder into the system).
+
+## New layout: Today, My Home and joined pages (no database update)
+
+The menu is grouped into sections (Today, Learners, Teaching, Money & stock, Talk, Academy, Oversight, Settings).
+Nothing was deleted and no data changes – every old page still works at its old address; some are now tabs of a joined page:
+
+- **Today** (`/`): number cards, the *Needs action* list, this week's classes, recently enrolled.
+- **My Home** (JOINED): staff `/my-home` + My staff portal; learners My Home, My Classes, My Attendance, My Payments.
+- **Class calendar** (JOINED): Timetables + Online classes.
+- **Inventory & uniforms** (JOINED): Stock (Management) or Stock desk (administrators) + Uniform orders.
+- **Communication** (JOINED): New (choose who, then how: portal notice, email, message – with one sent history), Notices, Email, Messages, Applicants, SMS.
+- **Courses & fees** (ONE LIST, `/courses`): every course with fee, accreditation, curriculum, website and the 5 steps before it can open.
+- Search box at the top: learners, applications and staff.

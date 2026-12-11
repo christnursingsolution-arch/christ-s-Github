@@ -452,14 +452,13 @@ function DocumentsCard({ docs, warnDays }: { docs: ComplianceDocument[]; warnDay
 // ---------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------
-export default function Compliance() {
+/** Overall QCTO readiness – also shown on the Today page. */
+export function useComplianceReadiness() {
   const settings = useInstitutionSettings();
   const quals = useQualifications();
   const docs = useComplianceDocuments();
   const accs = useCourseAccreditations();
   const warnDays = settings.data?.compliance_warning_days ?? 60;
-  usePrintLog({ type: "compliance_report", id: null, label: "QCTO compliance checklist" });
-
   const counts = useMemo(() => {
     const st = settings.data;
     const items: ComplianceStatus[] = [];
@@ -473,6 +472,16 @@ export default function Compliance() {
     const n = (s: ComplianceStatus) => items.filter((i) => i === s).length;
     return { valid: n("valid"), expiring: n("expiring"), expired: n("expired"), missing: n("missing"), total: items.filter((i) => i !== "optional").length };
   }, [settings.data, quals.data, accs.data, docs.data, warnDays]);
+  const pct = counts.total ? Math.round((counts.valid / counts.total) * 100) : 0;
+  return { counts, pct, warnDays, settings, docs, loading: docs.isLoading || settings.isLoading || quals.isLoading };
+}
+
+export default function Compliance() {
+  const { counts, warnDays, settings, docs } = useComplianceReadiness();
+  const quals = useQualifications();
+  const accs = useCourseAccreditations();
+  usePrintLog({ type: "compliance_report", id: null, label: "QCTO compliance checklist" });
+  void quals; void accs;
 
   if (docs.isLoading || settings.isLoading) return <Spinner label="Loading compliance…" />;
   if (docs.error) {
