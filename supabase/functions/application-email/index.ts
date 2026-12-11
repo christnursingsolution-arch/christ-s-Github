@@ -2015,11 +2015,22 @@ Deno.serve(async (req) => {
       if (st.messages_paused && (input as { force?: unknown }).force !== true) return json({ skipped: "Messages are paused for this learner (existing learner)." });
       const { data: ap } = await db.from("applications").select("id").eq("student_id", st.id).order("created_at", { ascending: false }).limit(1);
       const appId = st.application_id ?? ap?.[0]?.id ?? null;
+      // Which email: the same ones applicants get (learners registered by hand).
+      const opt = input as { email_status?: unknown; reason?: unknown; requirements?: unknown; due?: unknown; fee_owing?: unknown };
+      const wanted = ["submitted", "under_review", "provisionally_accepted", "approved", "rejected", "enrolled"].includes(String(opt.email_status)) ? String(opt.email_status) : "enrolled";
+      const txt = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "") || null;
+      const due = typeof opt.due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(opt.due) ? opt.due : null;
+      const fee = Math.max(0, Math.min(1_000_000, Number(opt.fee_owing) || 0));
+      if (wanted === "provisionally_accepted" && !txt(opt.requirements, 3000)) return json({ error: "Type what is still needed (one item per line)." }, 400);
+      if (wanted === "rejected" && !txt(opt.reason, 1000)) return json({ error: "Type the reason." }, 400);
       app = {
+        ...st,
         id: appId ?? st.id, application_id: appId, student_id: st.id,
         first_names: st.first_names, surname: st.surname, email: st.email, phone: st.phone,
         qualification_id: st.qualification_id, group_id: st.group_id, reference_number: st.student_number,
-        status: "enrolled", last_emailed_status: null,
+        status: wanted, last_emailed_status: null, tracking_token: null,
+        provisional_reason: txt(opt.reason, 1000), provisional_requirements: txt(opt.requirements, 3000), provisional_due: due,
+        decision_reason: txt(opt.reason, 1000), registration_fee_due: fee,
       };
       studentMode = true;
       resend = true;
@@ -2108,7 +2119,7 @@ Deno.serve(async (req) => {
               ["Address", [app.address_line1, app.address_line2, app.city, app.province, app.postal_code].filter(Boolean).join(", ")]]],
             ["Emergency contact", [["Name", app.emergency_contact_name], ["Relationship", app.emergency_contact_relationship], ["Phone", app.emergency_contact_phone]]],
             ["Education", [["Highest grade passed", app.highest_grade], ["School", app.school_name]]],
-            ["Documents received", docsReceived.length ? docsReceived.map((d: string) => ["✔", d] as [string, unknown]) : [["", "No documents were received – please send them to our office."]]],
+            ...(studentMode ? [] : [["Documents received", docsReceived.length ? docsReceived.map((d: string) => ["✔", d] as [string, unknown]) : [["", "No documents were received – please send them to our office."]]]] as [string, [string, unknown][]][]),
           ])}
           ${owing > 0 ? `<p>Our records show the registration fee is still to be confirmed. If you have not paid yet, please pay using one of the options below:</p>${bankDetails}` : ""}
           <p>We will review your application and let you know the outcome by email.</p>`;
@@ -2142,7 +2153,7 @@ Deno.serve(async (req) => {
           ${classDetails(ctx)}
           ${settings?.uniform_info ? `<p style="margin-bottom:4px"><strong>Compulsory uniform</strong></p>${box(esc(settings.uniform_info).replace(/\n/g, "<br>"))}` : ""}
           ${ctx.docs.length ? `<p style="margin-bottom:4px"><strong>Documents to read, sign and return</strong></p>
-            <p style="margin-top:0">Please download, read and sign the documents below and upload the signed copies on your application page${ctx.deadline ? ` by <strong>${esc(fmtDate(ctx.deadline))}</strong> (${lead} business days before classes start)` : ` at least ${lead} business days before classes start`}. You will receive reminders until we have received them.</p>
+            <p style="margin-top:0">Please download, read and sign the documents below and ${trackUrl ? "upload the signed copies on your application page" : "bring or send the signed copies to our office"}${ctx.deadline ? ` by <strong>${esc(fmtDate(ctx.deadline))}</strong> (${lead} business days before classes start)` : ` at least ${lead} business days before classes start`}. You will receive reminders until we have received them.</p>
             ${docLinks(ctx.docs, ctx.fileNames)}` : ""}
           ${trackUrl ? button(trackUrl, "View class details & upload documents") : ""}
           ${owing > 0 ? `<p>To complete your registration, please also pay the outstanding registration fee:</p>${bankDetails}` : ""}

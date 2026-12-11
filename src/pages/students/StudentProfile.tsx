@@ -3,7 +3,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Bell, BellOff, Camera, Download, FileText, IdCard, KeyRound, Mail, MessageCircle, Pencil, Trash2, Upload, UserMinus, UserPlus, UserRound } from "lucide-react";
-import { Alert, Badge, Button, Card, CardHeader, PageHeader, Select, Spinner } from "@/components/ui";
+import { Alert, Badge, Button, Card, CardHeader, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { DocumentStatusBadge, StudentStatusBadge } from "@/components/StatusBadges";
 import { PaymentsPanel } from "@/components/PaymentsPanel";
 import { CoursesPanel, sendStudentAction, useStudentCourses } from "@/components/CoursesPanel";
@@ -622,20 +622,81 @@ function AcceptanceEmailButton({ student }: { student: Student }) {
       (<Link to={`/admissions/${fromApplication.data.id}`} className="text-brand-700 hover:underline">{fromApplication.data.reference_number}</Link>).
     </p>
   );
-  if (!student.email) return <p className="text-xs text-slate-500">No email address on this learner's file, so no acceptance email can be sent.</p>;
+  if (!student.email) return <p className="text-xs text-slate-500">No email address on this learner's file, so no emails can be sent.</p>;
+  return <LearnerStatusEmail student={student} onSent={() => queryClient.invalidateQueries({ queryKey: ["email_log_student", student.id] })} busy={busy} setBusy={setBusy} msg={msg} setMsg={setMsg} />;
+}
+
+const LEARNER_EMAILS: [string, string, string][] = [
+  ["enrolled", "Accepted and enrolled", "Congratulations, student number, class details and enrolment letter."],
+  ["provisionally_accepted", "Provisionally accepted", "What is still needed and by when."],
+  ["approved", "Approved – next steps", "Class details, documents to sign, uniform and the registration fee."],
+  ["submitted", "Registration received", "Thank you – we received the registration and it is in process."],
+  ["under_review", "Being reviewed", "The registration is being reviewed."],
+  ["rejected", "Not successful", "With the reason."],
+];
+
+/** Send a learner registered by hand the same emails applicants get. */
+function LearnerStatusEmail({ student, onSent, busy, setBusy, msg, setMsg }: {
+  student: Student; onSent: () => void; busy: boolean; setBusy: (b: boolean) => void;
+  msg: { ok: boolean; text: string } | null; setMsg: (m: { ok: boolean; text: string } | null) => void;
+}) {
+  const [kind, setKind] = useState("enrolled");
+  const [reason, setReason] = useState("");
+  const [requirements, setRequirements] = useState("");
+  const [due, setDue] = useState("");
+  const [fee, setFee] = useState("");
+  const label = LEARNER_EMAILS.find((k) => k[0] === kind)?.[1] ?? "";
   async function send() {
     const paused = Boolean((student as { messages_paused?: boolean }).messages_paused);
-    if (!confirm(`${paused ? "Messages are paused for this learner (existing learner). " : ""}Send the "accepted and enrolled" email to ${student.email}?`)) return;
+    if (!confirm(`${paused ? "Messages are paused for this learner (existing learner). " : ""}Send the "${label}" email to ${student.email}?`)) return;
     setBusy(true); setMsg(null);
-    const r = await sendLoginEmail({ run: "student-enrolled", student_id: student.id, force: paused });
+    const r = await sendLoginEmail({
+      run: "student-enrolled", student_id: student.id, force: paused, email_status: kind,
+      ...(reason.trim() ? { reason: reason.trim() } : {}), ...(requirements.trim() ? { requirements: requirements.trim() } : {}),
+      ...(due ? { due } : {}), ...(Number(fee) > 0 ? { fee_owing: Number(fee) } : {}),
+    });
     setBusy(false);
-    setMsg({ ok: r.ok, text: r.ok ? `Acceptance email sent to ${student.email}.` : /student_id is required|application_id is required/.test(r.message) ? "Redeploy the email function (Application-email) first, then try again." : r.message });
-    queryClient.invalidateQueries({ queryKey: ["email_log_student", student.id] });
+    setMsg({ ok: r.ok, text: r.ok ? `"${label}" email sent to ${student.email}.` : /student_id is required|application_id is required/.test(r.message) ? "Redeploy the email function (Application-email) first, then try again." : r.message });
+    if (r.ok) { setReason(""); setRequirements(""); setDue(""); setFee(""); }
+    onSent();
   }
+  const needsFee = kind === "provisionally_accepted" || kind === "approved" || kind === "submitted";
   return (
-    <div className="flex flex-wrap items-center gap-3 text-sm">
-      <Button size="sm" variant="outline" loading={busy} onClick={send}><Mail className="h-4 w-4" /> Send acceptance email</Button>
-      {msg && <span className={msg.ok ? "text-brand-700" : "text-red-600"}>{msg.text}</span>}
+    <div className="w-full space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
+      <div className="font-medium text-slate-700">Send this learner an email</div>
+      <div className="grid gap-1.5">
+        {LEARNER_EMAILS.map(([v, t, d]) => (
+          <label key={v} className={cn("flex cursor-pointer items-start gap-2 rounded-lg px-2 py-1", kind === v && "bg-white ring-1 ring-brand-200")}>
+            <input type="radio" name={`learner-email-${student.id}`} className="mt-1" checked={kind === v} onChange={() => { setKind(v); setMsg(null); }} />
+            <span><strong>{t}</strong> <span className="text-xs text-slate-500">– {d}</span></span>
+          </label>
+        ))}
+      </div>
+      {kind === "provisionally_accepted" && (
+        <>
+          <label className="block"><span className="text-xs font-medium text-slate-600">Why provisionally (optional)</span>
+            <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Your Grade 12 results are still outstanding." /></label>
+          <label className="block"><span className="text-xs font-medium text-slate-600">What is still needed – one item per line *</span>
+            <Textarea rows={3} value={requirements} onChange={(e) => setRequirements(e.target.value)} placeholder={"Certified copy of ID\nGrade 12 certificate"} /></label>
+          <label className="block"><span className="text-xs font-medium text-slate-600">Needed by (optional)</span>
+            <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} className="max-w-xs" /></label>
+        </>
+      )}
+      {kind === "rejected" && (
+        <label className="block"><span className="text-xs font-medium text-slate-600">Reason (sent to the learner) *</span>
+          <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. A Grade 12 certificate is required for this programme." /></label>
+      )}
+      {needsFee && (
+        <label className="block"><span className="text-xs font-medium text-slate-600">Registration fee still owing (optional, R)</span>
+          <Input type="number" min="0" step="0.01" value={fee} onChange={(e) => setFee(e.target.value)} placeholder="0 = paid / leave out" className="max-w-xs" /></label>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button size="sm" variant="primary" loading={busy} onClick={send}
+          disabled={(kind === "provisionally_accepted" && !requirements.trim()) || (kind === "rejected" && !reason.trim())}>
+          <Mail className="h-4 w-4" /> Send “{label}” email
+        </Button>
+        {msg && <span className={msg.ok ? "text-brand-700" : "text-red-600"}>{msg.text}</span>}
+      </div>
     </div>
   );
 }

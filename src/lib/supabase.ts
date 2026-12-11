@@ -115,7 +115,7 @@ export async function notifyApplicant(applicationId: string) {
 export async function sendLoginEmail(body:
   | { run: "access-approved"; user_id: string }
   | { run: "login-details"; user_id?: string; staff_id?: string; student_id?: string; role?: string; key?: string }
-  | { run: "student-enrolled"; student_id: string; force?: boolean }
+  | { run: "student-enrolled"; student_id: string; force?: boolean; email_status?: string; reason?: string; requirements?: string; due?: string; fee_owing?: number }
   | { run: "inbox-reply"; application_id?: string | null; student_id?: string | null; body: string }
   | { run: "inbox-setup"; fn: string }
   | { run: "mail-send"; to: string; cc?: string; subject: string; body: string; attachments?: { path: string; name: string }[]; reply_to_id?: string | null; from?: string },
