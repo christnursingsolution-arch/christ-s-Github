@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, ArchiveRestore, ArrowLeft, Inbox, Mail, Paperclip, PenSquare, Reply, Search, Send, X } from "lucide-react";
 import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, Spinner, Textarea } from "@/components/ui";
 import { sendLoginEmail, supabase } from "@/lib/supabase";
+import { useInstitutionSettings } from "@/hooks/useReferenceData";
 import { cn, formatDateTime } from "@/lib/utils";
 
 interface Mail {
@@ -22,8 +23,17 @@ interface Mail {
   attachments: { name: string; path: string; size: number; type: string }[] | null;
   read_at: string | null;
   archived?: boolean;
+  mailbox?: string | null;
   created_at: string;
 }
+
+/** The academy's mailboxes from Settings (update 080). */
+function useMailboxes() {
+  const settings = useInstitutionSettings();
+  const raw = (settings.data as { mailboxes?: string | null } | null | undefined)?.mailboxes ?? "";
+  return [...new Set(raw.split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)))];
+}
+const short = (box: string) => box.split("@")[0] + "@";
 
 type Folder = "inbox" | "unread" | "sent" | "archived";
 const contactOf = (m: Mail) => ((m.direction === "in" ? m.from_email : m.to_email) ?? "").trim().toLowerCase() || "(unknown)";
@@ -79,7 +89,10 @@ function AttachButton({ att }: { att: ReturnType<typeof useAttachments> }) {
   );
 }
 
-function Compose({ onClose, onSent, to: toInit = "", subject: subInit = "", replyToId }: { onClose?: () => void; onSent: () => void; to?: string; subject?: string; replyToId?: string | null }) {
+function Compose({ onClose, onSent, to: toInit = "", subject: subInit = "", replyToId, from: fromInit = "" }: { onClose?: () => void; onSent: () => void; to?: string; subject?: string; replyToId?: string | null; from?: string }) {
+  const boxes = useMailboxes();
+  const [from, setFrom] = useState(fromInit);
+  useEffect(() => { setFrom(fromInit && boxes.includes(fromInit) ? fromInit : boxes[0] ?? ""); }, [fromInit, boxes.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   const [to, setTo] = useState(toInit);
   const [cc, setCc] = useState("");
   const [showCc, setShowCc] = useState(false);
@@ -91,7 +104,7 @@ function Compose({ onClose, onSent, to: toInit = "", subject: subInit = "", repl
   useEffect(() => { setTo(toInit); setSubject(subInit); setResult(null); }, [toInit, subInit]);
   async function send() {
     setBusy(true); setResult(null);
-    const r = await sendLoginEmail({ run: "mail-send", to, cc, subject, body, attachments: att.files.map(({ path, name }) => ({ path, name })), reply_to_id: replyToId ?? null });
+    const r = await sendLoginEmail({ run: "mail-send", to, cc, subject, body, attachments: att.files.map(({ path, name }) => ({ path, name })), reply_to_id: replyToId ?? null, ...(from ? { from } : {}) });
     setBusy(false);
     setResult(r);
     if (r.ok) { setBody(""); att.clear(); onSent(); }
@@ -99,6 +112,13 @@ function Compose({ onClose, onSent, to: toInit = "", subject: subInit = "", repl
   const reply = Boolean(replyToId);
   return (
     <div className="space-y-3">
+      {boxes.length > 0 && (
+        <Field label="From">
+          <select value={from} onChange={(e) => setFrom(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">
+            {boxes.map((b) => <option key={b} value={b}>{b}</option>)}
+          </select>
+        </Field>
+      )}
       {!reply && (
         <>
           <Field label="To" hint="One or more email addresses, separated by commas.">
@@ -139,6 +159,8 @@ function Original({ html }: { html: string }) {
 export default function Mailbox() {
   const queryClient = useQueryClient();
   const [folder, setFolder] = useState<Folder>("inbox");
+  const boxes = useMailboxes();
+  const [box, setBox] = useState("");
   const [search, setSearch] = useState("");
   const [current, setCurrent] = useState<string | null>(null);
   const [composing, setComposing] = useState(false);
@@ -156,7 +178,10 @@ export default function Mailbox() {
 
   const conversations = useMemo(() => {
     const map = new Map<string, Mail[]>();
-    for (const m of mail.data ?? []) map.set(contactOf(m), [...(map.get(contactOf(m)) ?? []), m]);
+    for (const m of mail.data ?? []) {
+      if (box && (m.mailbox ?? "") !== box) continue;
+      map.set(contactOf(m), [...(map.get(contactOf(m)) ?? []), m]);
+    }
     const term = search.trim().toLowerCase();
     return [...map.entries()].map(([contact, msgs]) => {
       const last = msgs[0];
@@ -169,6 +194,7 @@ export default function Mailbox() {
         hasOut: msgs.some((m) => m.direction === "out"),
         applicationId: msgs.find((m) => m.application_id)?.application_id ?? null,
         studentId: msgs.find((m) => m.student_id)?.student_id ?? null,
+        mailbox: msgs.find((m) => m.mailbox)?.mailbox ?? null,
       };
     }).filter((c) => {
       if (folder === "archived" ? !c.archived : c.archived) return false;
@@ -178,7 +204,7 @@ export default function Mailbox() {
       if (!term) return true;
       return [c.contact, c.name, ...c.msgs.map((m) => m.subject), ...c.msgs.map((m) => m.body_text)].some((v) => v?.toLowerCase().includes(term));
     });
-  }, [mail.data, folder, search]);
+  }, [mail.data, folder, search, box]);
 
   const totalUnread = (mail.data ?? []).filter((m) => m.direction === "in" && !m.read_at && !m.archived).length;
   const conv = conversations.find((c) => c.contact === current) ?? null;
@@ -224,6 +250,15 @@ export default function Mailbox() {
                 <button key={f} onClick={() => { setFolder(f); setCurrent(null); }} className={cn("rounded-lg px-3 py-1 text-sm font-medium", folder === f ? "bg-brand-800 text-white" : "text-slate-600 hover:bg-brand-50")}>{label}</button>
               ))}
             </div>
+            {boxes.length > 0 && (
+              <div className="flex flex-wrap gap-1 text-xs">
+                {["", ...boxes].map((b) => (
+                  <button key={b || "all"} onClick={() => { setBox(b); setCurrent(null); }} className={cn("rounded-full border px-2.5 py-0.5", box === b ? "border-brand-700 bg-brand-50 font-semibold text-brand-800" : "border-slate-200 text-slate-600 hover:bg-slate-50")}>
+                    {b ? short(b) : "All mailboxes"}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <Input className="pl-9" placeholder="Search name, email or text" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -245,7 +280,10 @@ export default function Mailbox() {
                       {c.unread > 0 && <span className="ml-auto rounded-full bg-gold-500 px-1.5 text-[11px] font-bold text-white">{c.unread}</span>}
                     </div>
                     <div className="truncate text-xs text-slate-500">{cleanBody(c.last.body_text).slice(0, 90)}</div>
-                    {(c.applicationId || c.studentId) && <span className="mt-1 inline-block"><Badge tone="green">{c.studentId ? "Learner" : "Applicant"}</Badge></span>}
+                    <span className="mt-1 flex flex-wrap gap-1">
+                      {c.mailbox && <Badge tone="slate">{short(c.mailbox)}</Badge>}
+                      {(c.applicationId || c.studentId) && <Badge tone="green">{c.studentId ? "Learner" : "Applicant"}</Badge>}
+                    </span>
                   </button>
                 </li>
               ))}
@@ -286,7 +324,7 @@ export default function Mailbox() {
                   <div key={m.id} className={cn("rounded-xl border p-4 text-sm", m.direction === "out" ? "ml-6 border-brand-200 bg-brand-50" : "mr-6 border-slate-200 bg-white")}>
                     <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                       <span>
-                        {m.direction === "out" ? <>You → {m.to_email}{m.cc ? `, ${m.cc}` : ""}</> : <><strong className="text-slate-700">{m.from_name || m.from_email}</strong>{m.via === "page" ? " · on their application page" : ""}</>}
+                        {m.direction === "out" ? <>{m.mailbox ? `${m.mailbox} ` : "You "}→ {m.to_email}{m.cc ? `, ${m.cc}` : ""}</> : <><strong className="text-slate-700">{m.from_name || m.from_email}</strong>{m.via === "page" ? " · on their application page" : ""}{m.mailbox ? ` → ${m.mailbox}` : ""}</>}
                       </span>
                       <span>{formatDateTime(m.created_at)}</span>
                     </div>
@@ -307,7 +345,7 @@ export default function Mailbox() {
               </div>
               <div className="border-t border-slate-100 p-5">
                 <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-brand-900"><Reply className="h-4 w-4" /> Reply to {conv.name || conv.contact}</div>
-                <Compose to={conv.contact} subject={subjectRe((lastIn ?? conv.last).subject)} replyToId={lastIn?.id ?? null} onSent={refresh} />
+                <Compose to={conv.contact} subject={subjectRe((lastIn ?? conv.last).subject)} replyToId={lastIn?.id ?? null} from={(lastIn ?? conv.last).mailbox ?? conv.mailbox ?? ""} onSent={refresh} />
               </div>
             </Card>
           ) : (

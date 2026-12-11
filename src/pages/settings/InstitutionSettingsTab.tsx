@@ -7,7 +7,7 @@ import type { InstitutionSettings } from "@/lib/types";
 import { friendlyError } from "@/lib/utils";
 import { signatureUrl } from "@/pages/EnrolmentLetter";
 
-const TEXT_FIELDS = ["institution_name", "contact_phone", "contact_email", "bank_name", "account_name", "account_number", "branch_code", "account_type", "payment_instructions", "physical_address", "accreditation_number", "company_registration_number", "uif_reference_number", "paye_reference_number", "letter_contact_name", "letter_signatory", "letter_website", "email_copy_to", "reply_inbox"] as const;
+const TEXT_FIELDS = ["institution_name", "contact_phone", "contact_email", "bank_name", "account_name", "account_number", "branch_code", "account_type", "payment_instructions", "physical_address", "accreditation_number", "company_registration_number", "uif_reference_number", "paye_reference_number", "letter_contact_name", "letter_signatory", "letter_website", "email_copy_to", "reply_inbox", "mailboxes"] as const;
 type Values = Record<(typeof TEXT_FIELDS)[number], string> & { require_fee_before_enrolment: boolean; minimum_attendance_percent: string; payment_window_start_day: string; payment_due_day: string; late_penalty_percent: string; payment_reminders_enabled: boolean; default_pass_mark_percent: string; payfast_enabled: boolean; gate_block_overdue: boolean; birthday_wishes_enabled: boolean; birthday_wishes_staff: boolean; birthday_sms_enabled: boolean; birthday_message: string };
 
 export default function InstitutionSettingsTab() {
@@ -98,6 +98,11 @@ export default function InstitutionSettingsTab() {
                 <Input type="email" className="max-w-md" value={values.reply_inbox} onChange={set("reply_inbox")} placeholder="replies@reply.christnursingsolution.co.za" />
                 <ConnectInbox />
               </div>
+            </Field>
+          )}
+          {settings.data && "mailboxes" in settings.data && (
+            <Field label="The academy's mailboxes" className="sm:col-span-3" hint="The email addresses that are connected to the system, separated by commas – e.g. admin@christnursingsolution.co.za, info@christnursingsolution.co.za, payments@christnursingsolution.co.za. On the Email page you choose which one you send from, and incoming emails show which mailbox they were sent to. (Each one needs a forwarder to the system's inbox address – see the README.)">
+              <Input value={values.mailboxes} onChange={set("mailboxes")} placeholder="admin@christnursingsolution.co.za, info@christnursingsolution.co.za, payments@christnursingsolution.co.za" />
             </Field>
           )}
           <Field label="Physical address" className="sm:col-span-2" hint="Printed on invoices."><Input value={values.physical_address} onChange={set("physical_address")} /></Field>

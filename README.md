@@ -679,3 +679,13 @@ To receive *all* office email here: set up the reply inbox (update 078), then in
 admin@christnursingsolution.co.za to replies@reply.christnursingsolution.co.za (a copy stays in the normal mailbox).
 For emails to come *from* the academy's own address, authenticate the domain in Brevo (Senders, domains & IPs) and set
 EMAIL_FROM to that address.
+
+### Update 080 – admin@, info@ and payments@ connected to the system
+
+Run `supabase/migrations/20261211000080_system_mailboxes.sql`, deploy the email function again.
+Settings → Institution → "The academy's mailboxes": list the addresses (comma separated).
+- Receiving: in cPanel → Email → Forwarders, forward each address to the system's inbox address
+  (replies@reply.christnursingsolution.co.za, update 078). A copy stays in the normal mailbox. The Email page shows
+  which mailbox each email came to, with a filter per mailbox.
+- Sending: on the Email page choose "From". Needs the domain authenticated in Brevo. Answers go back to that mailbox
+  (and through its forwarder into the system).

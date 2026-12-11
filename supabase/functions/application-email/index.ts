@@ -157,7 +157,7 @@ function emailError(status: number, body: string) {
   return `Brevo ${status}: ${m}${hint}`.slice(0, 600);
 }
 
-type MailExtra = { cc?: string[]; attachment?: { name: string; content: string }[]; headers?: Record<string, string> };
+type MailExtra = { cc?: string[]; attachment?: { name: string; content: string }[]; headers?: Record<string, string>; keepReplyTo?: boolean };
 async function sendEmail(apiKey: string, from: { email: string; name: string }, to: { email: string; name: string }, replyTo: string | null, subject: string, html: string, extra: MailExtra = {}) {
   const toEmail = cleanEmail(to.email);
   if (!toEmail) return { ok: false, error: `Not a valid email address: "${String(to.email ?? "").slice(0, 80)}"` };
@@ -165,7 +165,7 @@ async function sendEmail(apiKey: string, from: { email: string; name: string }, 
   if (!fromEmail) return { ok: false, error: "The EMAIL_FROM secret is not a valid email address – fix it in Supabase → Edge Functions → Secrets." };
   // Update 078: replies from applicants / learners go to the system's inbox address when it is set up.
   const inboxAddress = (await mailSettings()).inbox;
-  const reply = (inboxAddress && toEmail.toLowerCase() !== inboxAddress.toLowerCase() ? inboxAddress : null) ?? cleanEmail(replyTo);
+  const reply = (!extra.keepReplyTo && inboxAddress && toEmail.toLowerCase() !== inboxAddress.toLowerCase() ? inboxAddress : null) ?? cleanEmail(replyTo);
   const copyTo = await emailCopyTo();
   const bcc = copyTo && copyTo.toLowerCase() !== toEmail.toLowerCase() ? [{ email: copyTo }] : undefined;
   // Brevo is sometimes briefly overloaded (429 / 502 / 503 / 504, or the connection drops):
@@ -220,19 +220,25 @@ async function sendEmail(apiKey: string, from: { email: string; name: string }, 
 // ------------------------------------------------------------------
 let copyDb: ReturnType<typeof createClient> | null = null;
 const copyClient = () => (copyDb ??= createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } }));
-let settingsCache: { copyTo: string | null; inbox: string | null; at: number } | null = null;
+let settingsCache: { copyTo: string | null; inbox: string | null; mailboxes: string[]; at: number } | null = null;
 async function mailSettings() {
   if (settingsCache && Date.now() - settingsCache.at < 60_000) return settingsCache;
   let copyTo: string | null = null;
   let inbox: string | null = null;
+  let mailboxes: string[] = [];
   try {
     const { data } = await copyClient().from("institution_settings").select("*").maybeSingle();
-    const d = (data ?? {}) as { email_copy_to?: string; reply_inbox?: string };
+    const d = (data ?? {}) as { email_copy_to?: string; reply_inbox?: string; mailboxes?: string };
     copyTo = cleanEmail(d.email_copy_to ?? null);
     inbox = cleanEmail(d.reply_inbox ?? null);
+    mailboxes = parseMailboxes(d.mailboxes);
   } catch { /* keep the defaults */ }
-  settingsCache = { copyTo, inbox, at: Date.now() };
+  settingsCache = { copyTo, inbox, mailboxes, at: Date.now() };
   return settingsCache;
+}
+/** "admin@x.co.za, info@x.co.za" -> ["admin@x.co.za", "info@x.co.za"] (update 080) */
+function parseMailboxes(raw: string | null | undefined): string[] {
+  return [...new Set(String(raw ?? "").split(/[,;\s]+/).map((x) => cleanEmail(x)?.toLowerCase()).filter(Boolean) as string[])];
 }
 async function emailCopyTo(): Promise<string | null> {
   return (await mailSettings()).copyTo;
@@ -943,10 +949,16 @@ async function handleBrevoInbound(req: Request) {
       direction: "in", via: "email", from_email: fromEmail, from_name: fromName, to_email: toEmail,
       subject, body_text: text, body_html: html, attachments: files, message_id: messageId,
     };
+    // Which of our mailboxes (admin@, info@, payments@ …) was it sent to? (update 080)
+    const ours = (await mailSettings()).mailboxes;
+    const seen = ["To", "Cc", "Recipients", "to", "cc", "recipients"].flatMap((k) => { const v = it?.[k]; return Array.isArray(v) ? v : v ? [v] : []; })
+      .map((v: any) => cleanEmail(addr(v))?.toLowerCase()).filter(Boolean) as string[];
+    const headerTo = String(pick(pick(it, "Headers", "headers") ?? {}, "X-Forwarded-To", "Delivered-To", "X-Original-To") ?? "").toLowerCase();
+    const mailbox = ours.find((b) => seen.includes(b) || headerTo.includes(b)) ?? null;
     const inReplyTo = String(pick(it, "InReplyTo", "inReplyTo") ?? "").slice(0, 300);
     const ccList = pick(it, "Cc", "cc");
     const cc = (Array.isArray(ccList) ? ccList : []).map(addr).filter(Boolean).join(", ").slice(0, 500);
-    let { error } = await db.from("inbox_messages").insert({ ...row, in_reply_to: inReplyTo || null, cc: cc || null });
+    let { error } = await db.from("inbox_messages").insert({ ...row, in_reply_to: inReplyTo || null, cc: cc || null, ...(mailbox ? { mailbox } : {}) });
     if (error && /column/i.test(error.message)) ({ error } = await db.from("inbox_messages").insert(row)); // before update 079
     if (!error) kept++;
   }
@@ -1845,7 +1857,12 @@ Deno.serve(async (req) => {
     // ------------------------------------------------------------------
     if (run === "mail-send") {
       if (!(await callerIsAdmin())) return json({ error: "Only administrators can send emails." }, 403);
-      const inp = input as { to?: unknown; cc?: unknown; subject?: unknown; body?: unknown; attachments?: unknown; reply_to_id?: unknown };
+      const inp = input as { to?: unknown; cc?: unknown; subject?: unknown; body?: unknown; attachments?: unknown; reply_to_id?: unknown; from?: unknown };
+      // Send from one of the academy's mailboxes (update 080), else the normal sender.
+      const ours = (await mailSettings()).mailboxes;
+      const wanted = typeof inp.from === "string" ? inp.from.trim().toLowerCase() : "";
+      if (wanted && !ours.includes(wanted)) return json({ error: "That “From” address is not one of the academy's mailboxes (Settings → Institution)." }, 400);
+      const sender = wanted || fromEmail;
       const list = (v: unknown) => String(typeof v === "string" ? v : "").split(/[,;\s]+/).map((x) => cleanEmail(x)).filter(Boolean) as string[];
       const toList = [...new Set(list(inp.to))];
       const ccList = [...new Set(list(inp.cc))].filter((x) => !toList.includes(x));
@@ -1886,16 +1903,17 @@ Deno.serve(async (req) => {
       const html = layout(institution, logoUrl, `<div style="white-space:pre-wrap">${esc(text)}</div>${signOff(me.name, institution, contact)}`,
         esc(institution));
       const headers: Record<string, string> = inReplyTo ? { "In-Reply-To": inReplyTo, References: inReplyTo } : {};
-      const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
-        { email: toList[0], name: "" }, settings?.contact_email ?? null, subject, html,
-        { cc: [...toList.slice(1), ...ccList], attachment, headers });
+      const r = await sendEmail(apiKey, { email: sender, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
+        { email: toList[0], name: "" }, wanted || (settings?.contact_email ?? null), subject, html,
+        { cc: [...toList.slice(1), ...ccList], attachment, headers, keepReplyTo: Boolean(wanted) });
       const { data: m } = await db.rpc("match_inbox_sender", { _email: toList[0], _text: subject });
       const match = (Array.isArray(m) ? m[0] : m) ?? {};
       await db.from("email_log").insert({ application_id: match.application_id ?? null, student_id: match.student_id ?? null, email_type: "email", to_email: toList.join(", "), subject, success: r.ok, error: r.error });
       if (!r.ok) return json({ error: r.error }, 502);
       await db.from("inbox_messages").insert({
         application_id: match.application_id ?? null, student_id: match.student_id ?? null, direction: "out", via: "email",
-        from_email: fromEmail, to_email: toList[0], cc: [...toList.slice(1), ...ccList].join(", ") || null, subject, body_text: text,
+        ...(wanted ? { mailbox: wanted } : {}),
+        from_email: sender, to_email: toList[0], cc: [...toList.slice(1), ...ccList].join(", ") || null, subject, body_text: text,
         attachments: files, message_id: (r as { messageId?: string | null }).messageId ?? null, in_reply_to: inReplyTo,
         sent_by: me.id, read_at: new Date().toISOString(),
       });
