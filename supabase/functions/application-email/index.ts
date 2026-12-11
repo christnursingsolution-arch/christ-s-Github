@@ -1006,7 +1006,7 @@ async function startPayfast(req: Request, input: Record<string, unknown>) {
     const amount = Math.round(Number(input.amount) * 100) / 100;
     if (!(outstanding > 0)) return out({ error: "You have nothing outstanding." }, 400);
     if (!(amount >= 10) || amount > outstanding) return out({ error: `Choose an amount between R10 and ${rand(outstanding)}.` }, 400);
-    rec = { kind: "tuition", student_id: st.id, amount, item_name: `Tuition – ${st.student_number}`.slice(0, 100) };
+    rec = { kind: "tuition", student_id: st.id, amount, item_name: `Tuition – ${st.first_names} ${st.surname}`.replace(/\s+/g, " ").trim().slice(0, 100) };
     back = `${site}/my-file`;
     person = { first: st.first_names, last: st.surname, email: st.email || who.user.email || null };
   } else if (input.kind === "registration_fee") {
@@ -1022,7 +1022,7 @@ async function startPayfast(req: Request, input: Record<string, unknown>) {
     const { data: paid } = await db.rpc("application_amount_paid", { _application_id: app.id });
     const owing = Math.round((Number(app.registration_fee_due) - Number(paid ?? 0)) * 100) / 100;
     if (!(owing > 0)) return out({ error: "The registration fee is already paid." }, 400);
-    rec = { kind: "registration_fee", application_id: app.id, student_id: app.student_id ?? null, amount: owing, item_name: `Registration fee – ${app.reference_number}`.slice(0, 100) };
+    rec = { kind: "registration_fee", application_id: app.id, student_id: app.student_id ?? null, amount: owing, item_name: `Registration fee – ${app.first_names} ${app.surname}`.replace(/\s+/g, " ").trim().slice(0, 100) };
     back = `${site}/applicationstatus?t=${app.tracking_token}`;
     person = { first: app.first_names, last: app.surname, email: app.email || null };
   } else {
@@ -1043,6 +1043,8 @@ async function startPayfast(req: Request, input: Record<string, unknown>) {
     ["email_address", person.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(person.email) ? person.email.slice(0, 100) : ""],
     ["m_payment_id", created.id],
     ["amount", Number(rec.amount).toFixed(2)],
+    // What the payer and PayFast see: the person's name, not our reference number. The payment is
+    // still matched to the right learner automatically by m_payment_id (our own record of the attempt).
     ["item_name", String(rec.item_name)],
     ["item_description", institution.slice(0, 255)],
   ].filter(([, v]) => String(v).trim() !== "") as [string, string][];
