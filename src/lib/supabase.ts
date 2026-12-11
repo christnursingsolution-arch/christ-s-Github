@@ -37,7 +37,7 @@ export function sendPayslipEmail(payslipId: string) {
 }
 
 /** Email a class's weekly or monthly timetable to its learners and / or facilitators (admins). */
-export async function sendTimetableEmail(body: { group_id: string; period: "week" | "month"; start: string; to_learners: boolean; to_facilitators: boolean; message: string }) {
+export async function sendTimetableEmail(body: { group_id: string; period: "week" | "month"; start: string; to_learners: boolean; to_facilitators: boolean; message: string; student_ids?: string[]; emails?: string }) {
   return invokeEmailFunction({ run: "timetable", ...body });
 }
 

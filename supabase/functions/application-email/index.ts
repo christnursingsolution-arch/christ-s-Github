@@ -1332,12 +1332,15 @@ Deno.serve(async (req) => {
     // ------------------------------------------------------------------
     if (run === "timetable") {
       if (!(await callerIsAdmin())) return json({ error: "Only administrators can send timetables." }, 403);
-      const t = input as { group_id?: unknown; period?: unknown; start?: unknown; to_learners?: unknown; to_facilitators?: unknown; message?: unknown };
+      const t = input as { group_id?: unknown; period?: unknown; start?: unknown; to_learners?: unknown; to_facilitators?: unknown; message?: unknown; student_ids?: unknown; emails?: unknown };
+      // Individual learners (picked from the system) and / or typed email addresses.
+      const pickedIds = (Array.isArray(t.student_ids) ? t.student_ids : []).filter((x) => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x)).slice(0, 200) as string[];
+      const typedEmails = [...new Set(String(typeof t.emails === "string" ? t.emails : "").split(/[,;\s]+/).map((x) => cleanEmail(x)).filter(Boolean) as string[])].slice(0, 50);
       const groupId = typeof t.group_id === "string" && /^[0-9a-f-]{36}$/i.test(t.group_id) ? t.group_id : null;
       const period = t.period === "month" ? "month" : "week";
       const startRaw = typeof t.start === "string" && /^\d{4}-\d{2}-\d{2}$/.test(t.start) ? t.start : null;
       if (!groupId || !startRaw) return json({ error: "group_id and start are required" }, 400);
-      if (!t.to_learners && !t.to_facilitators) return json({ error: "Choose learners and / or facilitators." }, 400);
+      if (!t.to_learners && !t.to_facilitators && !pickedIds.length && !typedEmails.length) return json({ error: "Choose who gets the timetable." }, 400);
       const message = typeof t.message === "string" ? t.message.trim().slice(0, 2000) : "";
 
       // Period: Monday–Sunday of that week, or the 1st to the last day of that month.
@@ -1402,26 +1405,43 @@ Deno.serve(async (req) => {
         for (const s of (sts ?? []) as any[]) if (s.email && !paused.has(s.id)) recipients.push({ email: s.email, name: `${s.first_names ?? ""} ${s.surname ?? ""}`.trim(), student_id: s.id });
       }
       if (t.to_facilitators) for (const id of facIds) { const p = profMap.get(id); if (p?.email) recipients.push({ email: p.email, name: p.full_name ?? "", student_id: null }); }
+      // Picked one by one: sent even if their automatic messages are paused (you chose them).
+      const noEmail: string[] = [];
+      if (pickedIds.length) {
+        const { data: sts } = await db.from("students").select("id, first_names, surname, email").in("id", pickedIds);
+        for (const s of (sts ?? []) as any[]) {
+          const name = `${s.first_names ?? ""} ${s.surname ?? ""}`.trim();
+          if (cleanEmail(s.email)) recipients.push({ email: cleanEmail(s.email)!, name, student_id: s.id }); else noEmail.push(name);
+        }
+      }
+      if (typedEmails.length) {
+        const { data: known } = await db.from("students").select("id, first_names, surname, email").in("email", typedEmails);
+        for (const e of typedEmails) {
+          const s = ((known ?? []) as any[]).find((k) => String(k.email ?? "").trim().toLowerCase() === e.toLowerCase());
+          recipients.push({ email: e, name: s ? `${s.first_names ?? ""} ${s.surname ?? ""}`.trim() : "", student_id: s?.id ?? null });
+        }
+      }
       const seen = new Set<string>();
       const list = recipients.filter((r) => { const k = r.email.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
-      if (!list.length) return json({ skipped: "Nobody to send to – the learners / facilitators of this class have no email addresses." });
+      if (!list.length) return json({ skipped: noEmail.length ? `No email address on file for: ${noEmail.join(", ")}.` : "Nobody to send to – the learners / facilitators of this class have no email addresses." });
 
       let sent = 0;
       let failed = 0;
       for (const r of list) {
-        const html = layout(institution, logoUrl, `<p>Dear ${esc(r.name.split(" ")[0] || (r.student_id ? "learner" : "colleague"))},</p>
+        const typed = !r.student_id && typedEmails.includes(r.email);
+        const html = layout(institution, logoUrl, `<p>Dear ${esc(r.name.split(" ")[0] || (r.student_id || typed ? "learner" : "colleague"))},</p>
           <p>Here is the timetable for <strong>${esc(group.name)}</strong> for the <strong>${esc(label)}</strong> (${esc(fmtDate(from))} – ${esc(fmtDate(to))}).</p>
           ${message ? box(esc(message).replace(/\n/g, "<br>")) : ""}
           ${table}
           <p>If anything changes we will let you know. Please contact the office if you have any questions.</p>
-          ${button(r.student_id ? `${portalSite("students")}/my-file` : `${portalSite("facilitator")}/timetables`, "Open CNS-IMS")}`,
+          ${typed ? "" : button(r.student_id ? `${portalSite("students")}/my-file` : `${portalSite("facilitator")}/timetables`, "Open CNS-IMS")}`,
           `${esc(institution)} · timetable`);
         const res = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution }, { email: r.email, name: r.name }, settings?.contact_email ?? null, subject, html);
         await db.from("email_log").insert({ application_id: null, student_id: r.student_id, email_type: "timetable", to_email: r.email, subject, success: res.ok, error: res.error });
         if (res.ok) sent++; else failed++;
       }
       if (!sent) return json({ error: "No emails could be sent", detail: `${failed} failed` }, 502);
-      return json({ sent: `${sent} email${sent === 1 ? "" : "s"}`, failed, total: list.length });
+      return json({ sent: `${sent} email${sent === 1 ? "" : "s"}${noEmail.length ? ` (no email address on file for: ${noEmail.join(", ")})` : ""}`, failed, total: list.length });
     }
 
     // ------------------------------------------------------------------

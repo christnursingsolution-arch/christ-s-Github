@@ -2,7 +2,7 @@ import { usePrintLog } from "@/lib/activity";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Flag, Pencil, Plus, Printer, Send, Trash2 } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Flag, Pencil, Plus, Printer, Search, Send, Trash2, X } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Spinner, Textarea, type BadgeTone } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
 import { lookup, useFacilitators, useGroups, useModules } from "@/hooks/useReferenceData";
@@ -248,9 +248,65 @@ function EventForm({ event, venues, defaults, onDone }: { event: TimetableEvent 
 // ---------------------------------------------------------------------
 // Email the timetable to a class
 // ---------------------------------------------------------------------
+interface PickStudent { id: string; first_names: string; surname: string; student_number: string | null; email: string | null; group_id: string | null }
+
+/** Search learners already in the system and pick them one by one. */
+function StudentPicker({ picked, setPicked }: { picked: PickStudent[]; setPicked: (p: PickStudent[]) => void }) {
+  const [term, setTerm] = useState("");
+  const all = useQuery({
+    queryKey: ["timetable-student-picker"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("students").select("id, first_names, surname, student_number, email, group_id, status").neq("status", "withdrawn").order("first_names");
+      if (error) throw error;
+      return data as unknown as PickStudent[];
+    },
+  });
+  const t = term.trim().toLowerCase();
+  const matches = !t ? [] : (all.data ?? []).filter((x) => !picked.some((p) => p.id === x.id)
+    && [`${x.first_names} ${x.surname}`, x.student_number, x.email].some((v) => v?.toLowerCase().includes(t))).slice(0, 8);
+  return (
+    <div className="space-y-2">
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <Input className="pl-9" value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Search a learner by name, student number or email…" />
+      </div>
+      {matches.length > 0 && (
+        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white text-sm">
+          {matches.map((x) => (
+            <li key={x.id}>
+              <button type="button" onClick={() => { setPicked([...picked, x]); setTerm(""); }} className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-brand-50">
+                <span><strong>{x.first_names} {x.surname}</strong> <span className="text-xs text-slate-500">{x.student_number}</span></span>
+                <span className={cn("text-xs", x.email ? "text-slate-500" : "text-red-600")}>{x.email || "no email on file"}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {t && !matches.length && !all.isLoading && <p className="text-xs text-slate-500">No learner found – you can type their email address in the box below instead.</p>}
+      {picked.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {picked.map((x) => (
+            <span key={x.id} className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs", x.email ? "bg-brand-100 text-brand-900" : "bg-red-100 text-red-800")}>
+              {x.first_names} {x.surname}{!x.email && " (no email)"}
+              <button type="button" onClick={() => setPicked(picked.filter((p) => p.id !== x.id))} aria-label="Remove"><X className="h-3 w-3" /></button>
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function SendForm({ defaults, onDone }: { defaults: { group_id: string; period: "week" | "month"; start: string }; onDone: () => void }) {
   const groups = useGroups();
   const [f, setF] = useState({ ...defaults, to_learners: true, to_facilitators: true, message: "" });
+  const [individual, setIndividual] = useState(false);
+  const [picked, setPicked] = useState<PickStudent[]>([]);
+  const [emails, setEmails] = useState("");
+  const typed = emails.split(/[,;\s]+/).map((x) => x.trim()).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+  const pickedWithEmail = picked.filter((p) => p.email);
+  // Picking a learner whose class is different: offer their own class.
+  const otherClass = individual && picked.length === 1 && picked[0].group_id && picked[0].group_id !== f.group_id ? picked[0].group_id : null;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "green" | "red" | "gold"; text: string } | null>(null);
   const from = f.period === "week" ? mondayOf(f.start) : monthStart(f.start);
@@ -259,12 +315,20 @@ function SendForm({ defaults, onDone }: { defaults: { group_id: string; period: 
 
   async function send(e: FormEvent) {
     e.preventDefault();
-    if (!f.to_learners && !f.to_facilitators) return setMsg({ tone: "red", text: "Tick learners and / or facilitators." });
-    const who = [f.to_learners && "learners", f.to_facilitators && "facilitators"].filter(Boolean).join(" and ");
-    if (!confirm(`Email the ${f.period === "week" ? "weekly" : "monthly"} timetable of ${group?.name ?? "this class"} (${formatDate(from)} – ${formatDate(to)}) to its ${who}?`)) return;
+    const people = individual ? pickedWithEmail.length + typed.length : 0;
+    const classWide = !individual && (f.to_learners || f.to_facilitators);
+    if (!classWide && !people) return setMsg({ tone: "red", text: individual ? "Pick a learner or type an email address." : "Tick learners and / or facilitators." });
+    const who = individual
+      ? [...pickedWithEmail.map((p) => `${p.first_names} ${p.surname}`), ...typed].join(", ")
+      : `its ${[f.to_learners && "learners", f.to_facilitators && "facilitators"].filter(Boolean).join(" and ")}`;
+    if (!confirm(`Email the ${f.period === "week" ? "weekly" : "monthly"} timetable of ${group?.name ?? "this class"} (${formatDate(from)} – ${formatDate(to)}) to ${who}?`)) return;
     setBusy(true);
     setMsg(null);
-    const r = await sendTimetableEmail({ group_id: f.group_id, period: f.period, start: f.start, to_learners: f.to_learners, to_facilitators: f.to_facilitators, message: f.message });
+    const r = await sendTimetableEmail({
+      group_id: f.group_id, period: f.period, start: f.start, message: f.message,
+      to_learners: !individual && f.to_learners, to_facilitators: !individual && f.to_facilitators,
+      ...(individual ? { student_ids: pickedWithEmail.map((p) => p.id), emails: typed.join(",") } : {}),
+    });
     setBusy(false);
     setMsg({ tone: r.ok ? "green" : "red", text: r.message });
   }
@@ -288,9 +352,30 @@ function SendForm({ defaults, onDone }: { defaults: { group_id: string; period: 
       </Field>
       <div>
         <div className="mb-2 text-sm font-medium text-slate-700">Send to</div>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.to_learners} onChange={(e) => setF((x) => ({ ...x, to_learners: e.target.checked }))} /> Learners of the class</label>
-        <label className="mt-1 flex items-center gap-2 text-sm"><input type="checkbox" checked={f.to_facilitators} onChange={(e) => setF((x) => ({ ...x, to_facilitators: e.target.checked }))} /> Its facilitators</label>
+        <label className="flex items-center gap-2 text-sm"><input type="radio" name="tt-who" checked={!individual} onChange={() => setIndividual(false)} /> The whole class</label>
+        {!individual && (
+          <div className="ml-6 mt-1 space-y-1">
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.to_learners} onChange={(e) => setF((x) => ({ ...x, to_learners: e.target.checked }))} /> Learners of the class</label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.to_facilitators} onChange={(e) => setF((x) => ({ ...x, to_facilitators: e.target.checked }))} /> Its facilitators</label>
+          </div>
+        )}
+        <label className="mt-2 flex items-center gap-2 text-sm"><input type="radio" name="tt-who" checked={individual} onChange={() => setIndividual(true)} /> Individual learners / email addresses</label>
       </div>
+      {individual && (
+        <div className="space-y-3 rounded-xl border border-brand-200 bg-white p-4 sm:col-span-2 lg:col-span-4">
+          <Field label="Learners in the system"><StudentPicker picked={picked} setPicked={setPicked} /></Field>
+          {otherClass && (
+            <Alert tone="gold">
+              {picked[0].first_names} is in another class ({groups.data?.find((g) => g.id === otherClass)?.name ?? "another class"}).{" "}
+              <button type="button" className="font-semibold underline" onClick={() => setF((x) => ({ ...x, group_id: otherClass }))}>Use their class's timetable</button>
+            </Alert>
+          )}
+          <Field label="Or type email addresses" hint="For someone not in the system yet. Separate several addresses with commas.">
+            <Input value={emails} onChange={(e) => setEmails(e.target.value)} placeholder="e.g. learner@gmail.com" />
+          </Field>
+          <p className="text-xs text-slate-500">They get the timetable of the class chosen above{group ? ` (${group.name})` : ""}. {pickedWithEmail.length + typed.length > 0 && <strong>{pickedWithEmail.length + typed.length} recipient{pickedWithEmail.length + typed.length === 1 ? "" : "s"}.</strong>}</p>
+        </div>
+      )}
       <Field label="Message (optional)" className="sm:col-span-2 lg:col-span-4">
         <Textarea rows={2} value={f.message} onChange={(e) => setF((x) => ({ ...x, message: e.target.value }))} placeholder="e.g. Please note there is no class on Wednesday because of the public holiday." />
       </Field>
