@@ -7,7 +7,7 @@ import type { InstitutionSettings } from "@/lib/types";
 import { friendlyError } from "@/lib/utils";
 import { signatureUrl } from "@/pages/EnrolmentLetter";
 
-const TEXT_FIELDS = ["institution_name", "contact_phone", "contact_email", "bank_name", "account_name", "account_number", "branch_code", "account_type", "payment_instructions", "physical_address", "accreditation_number", "company_registration_number", "uif_reference_number", "paye_reference_number", "letter_contact_name", "letter_signatory", "letter_website", "email_copy_to", "reply_inbox", "mailboxes"] as const;
+const TEXT_FIELDS = ["institution_name", "contact_phone", "contact_email", "bank_name", "account_name", "account_number", "branch_code", "account_type", "payment_instructions", "physical_address", "accreditation_number", "company_registration_number", "uif_reference_number", "paye_reference_number", "letter_contact_name", "letter_signatory", "letter_website", "email_copy_to", "reply_inbox", "mailboxes", "stationery_list"] as const;
 type Values = Record<(typeof TEXT_FIELDS)[number], string> & { require_fee_before_enrolment: boolean; minimum_attendance_percent: string; payment_window_start_day: string; payment_due_day: string; late_penalty_percent: string; payment_reminders_enabled: boolean; default_pass_mark_percent: string; payfast_enabled: boolean; gate_block_overdue: boolean; birthday_wishes_enabled: boolean; birthday_wishes_staff: boolean; birthday_sms_enabled: boolean; birthday_message: string };
 
 export default function InstitutionSettingsTab() {
@@ -98,6 +98,11 @@ export default function InstitutionSettingsTab() {
                 <Input type="email" className="max-w-md" value={values.reply_inbox} onChange={set("reply_inbox")} placeholder="replies@reply.christnursingsolution.co.za" />
                 <ConnectInbox />
               </div>
+            </Field>
+          )}
+          {settings.data && "stationery_list" in settings.data && (
+            <Field label="Stationery & documents learners must bring" className="sm:col-span-3" hint="One item per line. Put * in front to make it bold (e.g. *Copy of ID). Sent with the “Send stationery reminder” button on each learner file.">
+              <Textarea rows={8} value={values.stationery_list} onChange={set("stationery_list")} />
             </Field>
           )}
           {settings.data && "mailboxes" in settings.data && (

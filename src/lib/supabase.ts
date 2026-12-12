@@ -118,6 +118,7 @@ export async function sendLoginEmail(body:
   | { run: "student-enrolled"; student_id: string; force?: boolean; email_status?: string; reason?: string; requirements?: string; due?: string; fee_owing?: number }
   | { run: "inbox-reply"; application_id?: string | null; student_id?: string | null; body: string }
   | { run: "inbox-setup"; fn: string }
+  | { run: "learner-reminder"; student_id: string; kind: "uniform" | "stationery" }
   | { run: "mail-send"; to: string; cc?: string; subject: string; body: string; attachments?: { path: string; name: string }[]; reply_to_id?: string | null; from?: string },
 ): Promise<{ ok: boolean; message: string; status?: string }> {
   try {

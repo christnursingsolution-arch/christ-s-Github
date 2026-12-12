@@ -290,6 +290,8 @@ export interface InstitutionSettings {
   hold_portal_details?: boolean;
   email_copy_to?: string | null;
   reply_inbox?: string | null;
+  /** Update 081: stationery & documents list, one item per line (* = bold). */
+  stationery_list?: string | null;
   mailboxes?: string | null;
   institution_name: string;
   contact_phone: string | null;

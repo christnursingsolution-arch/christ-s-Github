@@ -280,8 +280,10 @@ async function sendSms(db: Db, apiKey: string, app: Record<string, any>, type: s
   if (!sender || !to) return;
   const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
   const flag = type === "payment-reminder" ? "sms_payment_reminders" : type === "reminder" ? "sms_document_reminders"
+    : type === "uniform_reminder" || type === "stationery_reminder" ? "sms_learner_reminders"
     : type === "birthday" ? "birthday_sms_enabled" : "sms_application_updates";
   if ((settings as Record<string, unknown> | null)?.[flag] === false) return;
+  if (flag === "sms_learner_reminders" && (settings as Record<string, unknown> | null)?.[flag] !== true) return;
   const r = await brevoSms(apiKey, sender, to, text);
   await db.from("email_log").insert({
     application_id: app.id, student_id: app.student_id, email_type: `sms:${type}`, to_email: to,
@@ -304,6 +306,8 @@ const WHATSAPP_TEMPLATES: Record<string, string> = {
   rejected: "cns_application_unsuccessful",
   enrolled: "cns_application_enrolled",
   reminder: "cns_documents_reminder",
+  uniform_reminder: "cns_uniform_reminder",
+  stationery_reminder: "cns_stationery_reminder",
 };
 
 /** WhatsApp does not allow new lines, tabs or empty values in template fields. */
@@ -326,7 +330,8 @@ async function sendWhatsApp(db: Db, app: Record<string, any>, type: string, fiel
   if (!token || !phoneId || !template || !to) return;
   try {
     const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
-    const flag = type === "reminder" ? "whatsapp_document_reminders" : "whatsapp_application_updates";
+    const flag = type === "reminder" ? "whatsapp_document_reminders"
+      : type === "uniform_reminder" || type === "stationery_reminder" ? "whatsapp_learner_reminders" : "whatsapp_application_updates";
     // Off until update 066 is run and the switch is on.
     if ((settings as Record<string, unknown> | null)?.[flag] !== true) return;
     if (app.student_id) {
@@ -1292,6 +1297,80 @@ Deno.serve(async (req) => {
       await db.from("email_log").insert({ application_id: null, student_id: o.student_id, email_type: `uniform-${o.status}`, to_email: s.email, subject, success: r.ok, error: r.error });
       if (!r.ok) return json({ error: "Email provider rejected the message", detail: r.error }, 502);
       return json({ sent: s.email });
+    }
+
+    // ------------------------------------------------------------------
+    // Uniform / stationery reminder to one learner (administrators). The email
+    // always goes; SMS and WhatsApp only when they are switched on.
+    // ------------------------------------------------------------------
+    if (run === "learner-reminder") {
+      if (!(await callerIsAdmin())) return json({ error: "Only administrators can send reminders." }, 403);
+      const inp = input as { student_id?: unknown; kind?: unknown };
+      const kind = inp.kind === "uniform" || inp.kind === "stationery" ? inp.kind : null;
+      if (!kind) return json({ error: "kind must be uniform or stationery" }, 400);
+      if (typeof inp.student_id !== "string" || !/^[0-9a-f-]{36}$/i.test(inp.student_id)) return json({ error: "student_id is required" }, 400);
+      const { data: st } = await db.from("students").select("*").eq("id", inp.student_id).maybeSingle();
+      if (!st) return json({ error: "Learner not found" }, 404);
+      if (!st.email) return json({ error: "This learner has no email address on their file." }, 400);
+      const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
+      const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
+      const contactPhone: string = settings?.contact_phone ?? "";
+      const first = String(st.first_names ?? "").trim().split(/\s+/)[0] || "learner";
+      let subject: string;
+      let inner: string;
+      let smsText: string;
+      if (kind === "uniform") {
+        const [{ data: items }, { data: orders }] = await Promise.all([
+          db.from("uniform_items").select("*").eq("active", true).order("sort_order").order("name"),
+          db.from("uniform_orders").select("item_id, item_name, status").eq("student_id", st.id).neq("status", "cancelled"),
+        ]);
+        const qual = st.qualification_id as string | null;
+        const forMe = ((items ?? []) as any[]).filter((i) => {
+          const list = (i.qualification_ids ?? []) as string[];
+          if (i.audience === "only") return !!qual && list.includes(qual);
+          if (i.audience === "except") return !qual || !list.includes(qual);
+          return true;
+        });
+        const ordered = new Set(((orders ?? []) as any[]).map((o) => o.item_id ?? o.item_name));
+        const rows = forMe.map((i) => {
+          const extra = Object.entries((i.size_prices ?? {}) as Record<string, number>).map(([sz, p]) => `${sz}: ${rand(Number(p))}`).join(", ");
+          const bits = [
+            i.colours?.length ? `Colours: ${i.colours.join(", ")}` : "",
+            i.sizes?.length ? `Sizes: ${i.sizes.join(", ")}` : "",
+          ].filter(Boolean).join(" · ");
+          const done = ordered.has(i.id) || ordered.has(i.name);
+          return `<tr><td style="padding:6px 8px;border-bottom:1px solid #e2e8f0"><strong>${esc(i.name)}</strong>${done ? ' <span style="color:#15803d">(already ordered)</span>' : ""}${bits ? `<br><span style="font-size:12px;color:#64748b">${esc(bits)}</span>` : ""}${i.order_note ? `<br><span style="font-size:12px;color:#b91c1c">${esc(i.order_note)}</span>` : ""}</td><td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:right;white-space:nowrap">${esc(rand(Number(i.price)))}${extra ? `<br><span style="font-size:11px;color:#64748b">${esc(extra)}</span>` : ""}</td></tr>`;
+        }).join("");
+        subject = `Reminder: please order your uniform – ${institution}`;
+        inner = `<p>Dear ${esc(first)},</p>
+          <p>This is a friendly reminder to <strong>order and pay for your uniform</strong> before classes start. Learners must wear the full uniform in class and during practical training.</p>
+          ${rows ? `<table style="width:100%;border-collapse:collapse;font-size:14px;margin:12px 0">${rows}</table>` : ""}
+          <p>To order: tell the office which item, size${forMe.some((i) => i.colours?.length) ? ", colour" : ""} and quantity you need, and send your proof of payment. Please use your student number <strong>${esc(st.student_number ?? "")}</strong> as the payment reference.</p>
+          ${settings?.account_number ? box(`<strong>Banking details</strong><br>${esc(settings.bank_name ?? "")}<br>Account name: ${esc(settings.account_name ?? "")}<br>Account number: ${esc(settings.account_number)}${settings.branch_code ? `<br>Branch code: ${esc(settings.branch_code)}` : ""}`) : ""}
+          <p>Once your order is placed you will get an email with a link to track it.</p>`;
+        smsText = `${institution}: Hi ${first}, a reminder to order and pay for your uniform before classes start. The items, sizes and prices were emailed to you.${contactPhone ? ` Questions: ${contactPhone}` : ""}`;
+      } else {
+        const lines = String(settings?.stationery_list ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        if (!lines.length) return json({ error: "The stationery list is empty – fill it in under System Settings → Institution." }, 400);
+        const li = lines.map((l) => l.startsWith("*") ? `<li><strong>${esc(l.slice(1).trim())}</strong></li>` : `<li>${esc(l)}</li>`).join("");
+        subject = `Reminder: stationery and documents to bring – ${institution}`;
+        inner = `<p>Dear ${esc(first)},</p>
+          <p>This is a friendly reminder of the <strong>stationery and documents</strong> every learner needs. Please have them with you from the first day of class.</p>
+          ${box(`<strong>Learner stationery &amp; document requirements</strong><ul style="margin:8px 0 0;padding-left:20px;line-height:1.7">${li}</ul>`)}`;
+        smsText = `${institution}: Hi ${first}, a reminder to bring your stationery and documents (incl. updated CV and copy of ID) from the first day of class. The full list was emailed to you.${contactPhone ? ` Questions: ${contactPhone}` : ""}`;
+      }
+      const contact = [settings?.contact_phone, settings?.contact_email].filter(Boolean).map((x: string) => esc(x)).join(" · ");
+      const me = await callerName();
+      const html = layout(institution, logoUrl, inner + signOff(me.name, institution, contact), `${esc(institution)} · ${kind === "uniform" ? "uniforms" : "stationery"}`);
+      const type = `${kind}_reminder`;
+      const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution }, { email: st.email, name: st.first_names ?? "" }, settings?.contact_email ?? null, subject, html);
+      await db.from("email_log").insert({ application_id: null, student_id: st.id, email_type: type, to_email: st.email, subject, success: r.ok, error: r.error });
+      if (!r.ok) return json({ error: "Email provider rejected the message", detail: r.error }, 502);
+      // Extra channels – only when switched on; a problem there never stops the email.
+      const person = { id: null, student_id: st.id, phone: st.phone, alternative_phone: st.alternative_phone };
+      await sendSms(db, apiKey, person, type, smsText).catch(() => {});
+      await sendWhatsApp(db, person, type, [first]).catch(() => {});
+      return json({ sent: st.email });
     }
 
     if (run === "staff-message") {

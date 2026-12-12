@@ -23,7 +23,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useFacilitators, useGroups, useQualifications } from "@/hooks/useReferenceData";
 import { managementDelete, sendLoginEmail, STUDENT_FILES_BUCKET, supabase } from "@/lib/supabase";
 import type { DocumentStatus, Profile, Student, StudentDocument } from "@/lib/types";
-import { cn, DOC_STATUS_LABELS, formatDate, friendlyError, fullName, MODE_LABELS, isBirthdayToday } from "@/lib/utils";
+import { cn, DOC_STATUS_LABELS, formatDate, formatDateTime, friendlyError, fullName, MODE_LABELS, isBirthdayToday } from "@/lib/utils";
 
 const MAX_FILE_MB = 10;
 
@@ -594,11 +594,62 @@ export default function StudentProfile() {
           {isAdmin && <InvoicesPanel studentId={s.id} editable />}
           {isAdmin && <PortalAccess student={s} />}
           {isAdmin && <InboxThread studentId={s.id} email={s.email} title="Messages from the learner" />}
+          {isAdmin && <LearnerReminders student={s} />}
           {isAdmin && <EmailHistory studentId={s.id} action={<AcceptanceEmailButton student={s} />} />}
           <p className="px-1 text-xs text-slate-400">Created {formatDate(s.created_at)} · Last updated {formatDate(s.updated_at)}</p>
         </div>
       </div>
     </div>
+  );
+}
+
+/** One-click reminders: the email is written by the system; SMS / WhatsApp go too when they are switched on. */
+function LearnerReminders({ student }: { student: Student }) {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState<"" | "uniform" | "stationery">("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const last = useQuery({
+    queryKey: ["learner-reminders", student.id],
+    queryFn: async () => {
+      const { data } = await supabase.from("email_log").select("email_type, created_at, success")
+        .eq("student_id", student.id).in("email_type", ["uniform_reminder", "stationery_reminder"]).eq("success", true)
+        .order("created_at", { ascending: false }).limit(20);
+      const rows = (data ?? []) as { email_type: string; created_at: string }[];
+      return { uniform: rows.find((r) => r.email_type === "uniform_reminder")?.created_at ?? null, stationery: rows.find((r) => r.email_type === "stationery_reminder")?.created_at ?? null };
+    },
+  });
+  async function send(kind: "uniform" | "stationery") {
+    const what = kind === "uniform" ? "uniform reminder" : "stationery reminder";
+    if (!confirm(`Send the ${what} to ${student.email}?`)) return;
+    setBusy(kind); setMsg(null);
+    const r = await sendLoginEmail({ run: "learner-reminder", student_id: student.id, kind });
+    setBusy("");
+    setMsg({ ok: r.ok, text: r.ok ? `The ${what} was sent to ${student.email}.` : /kind must be|Unknown run|not found/i.test(r.message) ? "Deploy the latest email function (Application-email) first, then try again." : r.message });
+    void queryClient.invalidateQueries({ queryKey: ["learner-reminders", student.id] });
+    void queryClient.invalidateQueries({ queryKey: ["email_log_student", student.id] });
+  }
+  const row = (kind: "uniform" | "stationery", title: string, about: string) => (
+    <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+      <div className="min-w-0">
+        <div className="text-sm font-medium text-slate-800">{title}</div>
+        <div className="text-xs text-slate-500">{about}</div>
+        <div className="text-xs text-slate-400">{last.data?.[kind] ? `Last sent ${formatDateTime(last.data[kind]!)}` : "Not sent yet"}</div>
+      </div>
+      <Button size="sm" variant={kind === "uniform" ? "gold" : "outline"} loading={busy === kind} disabled={!student.email || Boolean(busy)} onClick={() => send(kind)}>
+        <Mail className="h-4 w-4" /> {kind === "uniform" ? "Send uniform reminder" : "Send stationery reminder"}
+      </Button>
+    </div>
+  );
+  return (
+    <Card>
+      <CardHeader title="Reminders" description="The message is ready – just press send. By email (and SMS / WhatsApp once those are switched on under Communication)." />
+      {!student.email && <p className="px-5 pb-2 text-sm text-red-600">No email address on this learner's file.</p>}
+      <div className="divide-y divide-slate-100">
+        {row("uniform", "Uniform", "The uniforms for their course with sizes and prices, how to order and the banking details.")}
+        {row("stationery", "Stationery & documents", "The stationery list from System Settings → Institution (2 A4 files, pens… CV and copy of ID).")}
+      </div>
+      {msg && <p className={cn("px-5 pb-4 text-sm", msg.ok ? "text-brand-700" : "text-red-600")}>{msg.text}</p>}
+    </Card>
   );
 }
 

@@ -702,3 +702,10 @@ Nothing was deleted and no data changes – every old page still works at its ol
 - **Communication** (JOINED): New (choose who, then how: portal notice, email, message – with one sent history), Notices, Email, Messages, Applicants, SMS.
 - **Courses & fees** (ONE LIST, `/courses`): every course with fee, accreditation, curriculum, website and the 5 steps before it can open.
 - Search box at the top: learners, applications and staff.
+
+## Update 081: uniform and stationery reminders
+
+Run `supabase/migrations/20261212000081_learner_reminders.sql`, then deploy the `Application-email` function.
+
+- Each learner file has a **Reminders** card: **Send uniform reminder** (the uniforms for their course with sizes, prices, how to order and the banking details) and **Send stationery reminder** (the list in System Settings → Institution; one item per line, `*` in front = bold).
+- Email always. SMS only when *Communication → Automatic SMS → Uniform & stationery reminders* is ticked; WhatsApp only when connected and the templates `cns_uniform_reminder` / `cns_stationery_reminder` are approved.
