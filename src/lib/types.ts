@@ -939,6 +939,8 @@ export interface UniformItem {
   qualification_ids: string[];
   size_prices: Record<string, number>;
   personalised: boolean;
+  /** Update 082: who wears it. */
+  gender?: "all" | "female" | "male";
   created_at: string;
   updated_at: string;
 }

@@ -709,3 +709,7 @@ Run `supabase/migrations/20261212000081_learner_reminders.sql`, then deploy the 
 
 - Each learner file has a **Reminders** card: **Send uniform reminder** (the uniforms for their course with sizes, prices, how to order and the banking details) and **Send stationery reminder** (the list in System Settings → Institution; one item per line, `*` in front = bold).
 - Email always. SMS only when *Communication → Automatic SMS → Uniform & stationery reminders* is ticked; WhatsApp only when connected and the templates `cns_uniform_reminder` / `cns_stationery_reminder` are approved.
+
+## Update 082: uniforms by gender
+
+Run `supabase/migrations/20261212000082_uniform_gender.sql`. Each uniform has **Who wears it** (Everyone / Female / Male). The uniform reminder sends each learner the uniforms for their gender (from their registration) – e.g. female scrubs + female jacket – plus the ones for everyone. The scrubs are added again if missing and switched on (R650).

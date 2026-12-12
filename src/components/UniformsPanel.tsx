@@ -101,7 +101,7 @@ function useCourseIds(student: UniformLearner) {
   });
 }
 
-export type UniformLearner = Pick<Student, "id" | "first_names" | "surname" | "student_number" | "qualification_id" | "phone" | "email">;
+export type UniformLearner = Pick<Student, "id" | "first_names" | "surname" | "student_number" | "qualification_id" | "phone" | "email"> & { gender?: string | null };
 
 const today = () => new Date().toISOString().slice(0, 10);
 const MAX_POP_MB = 10;
@@ -139,7 +139,15 @@ export function UniformOrderForm({ student, onDone }: { student: UniformLearner;
   const [saving, setSaving] = useState(false);
 
   const courseIds = courses.data ?? [];
-  const available = useMemo(() => (items.data ?? []).filter((i) => i.active && Number(i.price) > 0 && itemAllowed(i, courseIds)), [items.data, courseIds]);
+  // The learner's own gender first (from their registration); the others stay orderable, marked.
+  const g = (student.gender ?? "").trim().toLowerCase();
+  const myGender = g.startsWith("f") ? "female" : g.startsWith("m") ? "male" : null;
+  const itemGender = (i: UniformItem) => i.gender ?? (/^female/i.test(i.name) ? "female" : /^male/i.test(i.name) ? "male" : "all");
+  const fits = (i: UniformItem) => !myGender || itemGender(i) === "all" || itemGender(i) === myGender;
+  const available = useMemo(() => (items.data ?? []).filter((i) => i.active && Number(i.price) > 0 && itemAllowed(i, courseIds))
+    .sort((a, b) => Number(fits(b)) - Number(fits(a))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items.data, courseIds, myGender]);
   const item = available.find((i) => i.id === itemId);
   const qty = Math.min(50, Math.max(1, Number(quantity) || 1));
   const unit = item ? itemPrice(item, size) : 0;
@@ -222,6 +230,7 @@ export function UniformOrderForm({ student, onDone }: { student: UniformLearner;
                 <div className="p-3">
                   <div className="flex items-center gap-1 text-sm font-semibold text-slate-800">{i.id === itemId && <Check className="h-4 w-4 text-brand-700" />}{i.name}</div>
                   <div className="text-xs text-slate-600">{priceText(i)}</div>
+                  {!fits(i) && <div className="text-xs text-amber-700">For {itemGender(i)} learners</div>}
                 </div>
               </button>
             ))}

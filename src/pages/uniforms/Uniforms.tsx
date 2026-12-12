@@ -220,6 +220,8 @@ function ItemsTab({ editable }: { editable: boolean }) {
                   {Number(i.price) > 0 ? <span className="text-sm text-slate-700">{priceText(i)}</span> : <Badge tone="red">No price yet</Badge>}
                   {!i.active && <Badge tone="slate">Not available</Badge>}
                   {i.personalised && <Badge tone="blue">Name on it</Badge>}
+                  {i.gender === "female" && <Badge tone="gold">Female</Badge>}
+                  {i.gender === "male" && <Badge tone="green">Male</Badge>}
                 </div>
                 <div className="text-xs text-slate-500">
                   {i.sizes.length ? `Sizes: ${i.sizes.join(", ")}` : "One size"}{i.colours.length ? ` · Colours: ${i.colours.join(", ")}` : ""} · {audienceText(i, titles)}
@@ -260,6 +262,7 @@ function ItemForm({ item, onDone }: { item: UniformItem | null; onDone: () => vo
   const [audience, setAudience] = useState<UniformItem["audience"]>(item?.audience ?? "all");
   const [courseIds, setCourseIds] = useState<string[]>(item?.qualification_ids ?? []);
   const [personalised, setPersonalised] = useState(item?.personalised ?? false);
+  const [gender, setGender] = useState<"all" | "female" | "male">(item?.gender ?? (/^female/i.test(item?.name ?? "") ? "female" : /^male/i.test(item?.name ?? "") ? "male" : "all"));
   const [active, setActive] = useState(item?.active ?? true);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -294,7 +297,10 @@ function ItemForm({ item, onDone }: { item: UniformItem | null; onDone: () => vo
       audience, qualification_ids: audience === "all" ? [] : courseIds, personalised,
     };
     setSaving(true);
-    const { error } = item ? await supabase.from("uniform_items").update(payload).eq("id", item.id) : await supabase.from("uniform_items").insert(payload);
+    const write = (p: Record<string, unknown>) => item ? supabase.from("uniform_items").update(p).eq("id", item.id) : supabase.from("uniform_items").insert(p);
+    let { error } = await write({ ...payload, gender });
+    if (error && /gender/.test(error.message)) ({ error } = await write(payload)); // before update 082
+
     setSaving(false);
     if (error) return setError(friendlyError(error));
     queryClient.invalidateQueries({ queryKey: ["uniforms"] });
@@ -338,6 +344,14 @@ function ItemForm({ item, onDone }: { item: UniformItem | null; onDone: () => vo
           ))}
         </div>
       </div>
+
+      <Field label="Who wears it" hint="The uniform reminder email sends each learner only the uniforms for their gender (from their registration) and the ones for everyone.">
+        <Select value={gender} onChange={(e) => setGender(e.target.value as "all" | "female" | "male")} className="max-w-xs">
+          <option value="all">Everyone</option>
+          <option value="female">Female learners</option>
+          <option value="male">Male learners</option>
+        </Select>
+      </Field>
 
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Who can order it">

@@ -1325,7 +1325,17 @@ Deno.serve(async (req) => {
           db.from("uniform_orders").select("item_id, item_name, status").eq("student_id", st.id).neq("status", "cancelled"),
         ]);
         const qual = st.qualification_id as string | null;
+        // Their gender from the registration: female / male uniforms plus the ones for everyone.
+        const g = String(st.gender ?? "").trim().toLowerCase();
+        const gender = g.startsWith("f") ? "female" : g.startsWith("m") ? "male" : null;
         const forMe = ((items ?? []) as any[]).filter((i) => {
+          if (gender && i.gender && i.gender !== "all" && i.gender !== gender) return false;
+          if (!i.gender && gender) {
+            // Before update 082: go by the name (Female … / Male …).
+            const n = String(i.name ?? "").toLowerCase();
+            if ((n.startsWith("female") && gender !== "female") || (n.startsWith("male") && gender !== "male")) return false;
+          }
+          if (!(Number(i.price) > 0)) return false;
           const list = (i.qualification_ids ?? []) as string[];
           if (i.audience === "only") return !!qual && list.includes(qual);
           if (i.audience === "except") return !qual || !list.includes(qual);
@@ -1352,7 +1362,7 @@ Deno.serve(async (req) => {
         }).join("");
         subject = `Reminder: please order your uniform – ${institution}`;
         inner = `<p>Dear ${esc(first)},</p>
-          <p>This is a friendly reminder to <strong>order and pay for your uniform</strong> before classes start. Learners must wear the full uniform in class and during practical training.</p>
+          <p>This is a friendly reminder to <strong>order and pay for your uniform</strong> before classes start. Learners must wear the full uniform in class and during practical training. These are the uniforms for you:</p>
           ${rows ? `<table style="width:100%;border-collapse:collapse;font-size:14px;margin:12px 0">${rows}</table>` : ""}
           <p>To order: tell the office which item, size${forMe.some((i) => i.colours?.length) ? ", colour" : ""} and quantity you need, and send your proof of payment. Please use your student number <strong>${esc(st.student_number ?? "")}</strong> as the payment reference.</p>
           ${settings?.account_number ? box(`<strong>Banking details</strong><br>${esc(settings.bank_name ?? "")}<br>Account name: ${esc(settings.account_name ?? "")}<br>Account number: ${esc(settings.account_number)}${settings.branch_code ? `<br>Branch code: ${esc(settings.branch_code)}` : ""}`) : ""}
