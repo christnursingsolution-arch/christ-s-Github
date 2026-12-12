@@ -1339,7 +1339,16 @@ Deno.serve(async (req) => {
             i.sizes?.length ? `Sizes: ${i.sizes.join(", ")}` : "",
           ].filter(Boolean).join(" · ");
           const done = ordered.has(i.id) || ordered.has(i.name);
-          return `<tr><td style="padding:6px 8px;border-bottom:1px solid #e2e8f0"><strong>${esc(i.name)}</strong>${done ? ' <span style="color:#15803d">(already ordered)</span>' : ""}${bits ? `<br><span style="font-size:12px;color:#64748b">${esc(bits)}</span>` : ""}${i.order_note ? `<br><span style="font-size:12px;color:#b91c1c">${esc(i.order_note)}</span>` : ""}</td><td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:right;white-space:nowrap">${esc(rand(Number(i.price)))}${extra ? `<br><span style="font-size:11px;color:#64748b">${esc(extra)}</span>` : ""}</td></tr>`;
+          // The uniform's pictures (one per colour), from the public uniform-images folder.
+          const pics = ((i.images ?? []) as string[]).filter(Boolean).slice(0, 4).map((path, k) => {
+            const url = /^https?:/.test(path) ? path : path.startsWith("/") ? (siteUrl ? `${siteUrl}${path}` : "")
+              : `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/uniform-images/${path.split("/").map(encodeURIComponent).join("/")}`;
+            if (!url) return "";
+            const colour = (i.colours ?? [])[k];
+            return `<td style="padding:0 8px 0 0;vertical-align:top;text-align:center"><img src="${esc(url)}" alt="${esc(i.name)}" width="120" style="display:block;width:120px;height:auto;max-height:150px;border:1px solid #e2e8f0;border-radius:8px;background:#fff">${colour ? `<span style="font-size:11px;color:#64748b">${esc(colour)}</span>` : ""}</td>`;
+          }).join("");
+          const picRow = pics ? `<table role="presentation" style="border-collapse:collapse;margin-top:6px"><tr>${pics}</tr></table>` : "";
+          return `<tr><td style="padding:8px;border-bottom:1px solid #e2e8f0;vertical-align:top"><strong>${esc(i.name)}</strong>${done ? ' <span style="color:#15803d">(already ordered)</span>' : ""}${bits ? `<br><span style="font-size:12px;color:#64748b">${esc(bits)}</span>` : ""}${i.order_note ? `<br><span style="font-size:12px;color:#b91c1c">${esc(i.order_note)}</span>` : ""}${picRow}</td><td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;white-space:nowrap;vertical-align:top">${esc(rand(Number(i.price)))}${extra ? `<br><span style="font-size:11px;color:#64748b">${esc(extra)}</span>` : ""}</td></tr>`;
         }).join("");
         subject = `Reminder: please order your uniform – ${institution}`;
         inner = `<p>Dear ${esc(first)},</p>

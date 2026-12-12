@@ -645,7 +645,7 @@ function LearnerReminders({ student }: { student: Student }) {
       <CardHeader title="Reminders" description="The message is ready – just press send. By email (and SMS / WhatsApp once those are switched on under Communication)." />
       {!student.email && <p className="px-5 pb-2 text-sm text-red-600">No email address on this learner's file.</p>}
       <div className="divide-y divide-slate-100">
-        {row("uniform", "Uniform", "The uniforms for their course with sizes and prices, how to order and the banking details.")}
+        {row("uniform", "Uniform", "The uniforms for their course with pictures, sizes and prices, how to order and the banking details.")}
         {row("stationery", "Stationery & documents", "The stationery list from System Settings → Institution (2 A4 files, pens… CV and copy of ID).")}
       </div>
       {msg && <p className={cn("px-5 pb-4 text-sm", msg.ok ? "text-brand-700" : "text-red-600")}>{msg.text}</p>}
