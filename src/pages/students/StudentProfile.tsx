@@ -650,7 +650,8 @@ function LearnerReminders({ student }: { student: Student }) {
     if (!i.active) why = "switched off (tick “Available to order”)";
     else if (myGender && ig !== "all" && ig !== myGender) why = `for ${ig} learners`;
     else if (!itemAllowed(i, courses.data ?? [])) why = i.audience === "only" ? `only for ${names(i.qualification_ids)}` : `not for ${names(i.qualification_ids)}`;
-    return { name: i.name, why };
+    const cols = i.colours.filter((c) => { const cg = i.colour_genders?.[c]; return !myGender || !cg || cg === "all" || cg === myGender; });
+    return { name: i.colours.length > 1 && cols.length ? `${i.name} (${cols.join(", ")})` : i.name, why };
   });
   const row = (kind: "uniform" | "stationery", title: string, about: string) => (
     <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">

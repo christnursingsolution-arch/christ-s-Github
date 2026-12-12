@@ -262,6 +262,7 @@ function ItemForm({ item, onDone }: { item: UniformItem | null; onDone: () => vo
   const [audience, setAudience] = useState<UniformItem["audience"]>(item?.audience ?? "all");
   const [courseIds, setCourseIds] = useState<string[]>(item?.qualification_ids ?? []);
   const [personalised, setPersonalised] = useState(item?.personalised ?? false);
+  const [colourGenders, setColourGenders] = useState<Record<string, "all" | "female" | "male">>(item?.colour_genders ?? {});
   const [gender, setGender] = useState<"all" | "female" | "male">(item?.gender ?? (/^female/i.test(item?.name ?? "") ? "female" : /^male/i.test(item?.name ?? "") ? "male" : "all"));
   const [active, setActive] = useState(item?.active ?? true);
   const [error, setError] = useState("");
@@ -298,7 +299,9 @@ function ItemForm({ item, onDone }: { item: UniformItem | null; onDone: () => vo
     };
     setSaving(true);
     const write = (p: Record<string, unknown>) => item ? supabase.from("uniform_items").update(p).eq("id", item.id) : supabase.from("uniform_items").insert(p);
-    let { error } = await write({ ...payload, gender });
+    const cg = Object.fromEntries(colourList.filter((c) => colourGenders[c] && colourGenders[c] !== "all").map((c) => [c, colourGenders[c]]));
+    let { error } = await write({ ...payload, gender, colour_genders: cg });
+    if (error && /colour_genders/.test(error.message)) ({ error } = await write({ ...payload, gender })); // before update 085
     if (error && /gender/.test(error.message)) ({ error } = await write(payload)); // before update 082
 
     setSaving(false);
@@ -340,6 +343,12 @@ function ItemForm({ item, onDone }: { item: UniformItem | null; onDone: () => vo
                 </label>
               )}
               <div className="mt-1 text-xs text-slate-600">{colourList[k] ?? (k === 0 ? "Picture" : "")}</div>
+              {colourList.length > 1 && colourList[k] && (
+                <select className="mt-1 w-full rounded border border-slate-200 bg-white px-1 py-0.5 text-xs" title="Who gets this colour"
+                  value={colourGenders[colourList[k]] ?? "all"} onChange={(e) => setColourGenders((m) => ({ ...m, [colourList[k]]: e.target.value as "all" | "female" | "male" }))}>
+                  <option value="all">Everyone</option><option value="female">Females</option><option value="male">Males</option>
+                </select>
+              )}
             </div>
           ))}
         </div>

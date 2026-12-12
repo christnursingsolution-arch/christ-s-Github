@@ -1346,18 +1346,23 @@ Deno.serve(async (req) => {
         const ordered = new Set(((orders ?? []) as any[]).map((o) => o.item_id ?? o.item_name));
         included = forMe.map((i) => i.name);
         const rows = forMe.map((i) => {
+          // Colours for this learner's gender only (e.g. golf shirt: pink for females, green for males).
+          const cg = (i.colour_genders ?? {}) as Record<string, string>;
+          const allColours = (i.colours ?? []) as string[];
+          const keep = allColours.map((c) => !gender || !cg[c] || cg[c] === "all" || cg[c] === gender);
+          const myColours = allColours.filter((_, k) => keep[k]);
           const extra = Object.entries((i.size_prices ?? {}) as Record<string, number>).map(([sz, p]) => `${sz}: ${rand(Number(p))}`).join(", ");
           const bits = [
-            i.colours?.length ? `Colours: ${i.colours.join(", ")}` : "",
+            myColours.length ? `${myColours.length === 1 ? "Colour" : "Colours"}: ${myColours.join(", ")}` : "",
             i.sizes?.length ? `Sizes: ${i.sizes.join(", ")}` : "",
           ].filter(Boolean).join(" · ");
           const done = ordered.has(i.id) || ordered.has(i.name);
           // The uniform's pictures (one per colour), from the public uniform-images folder.
-          const pics = ((i.images ?? []) as string[]).filter(Boolean).slice(0, 4).map((path, k) => {
+          const pics = ((i.images ?? []) as string[]).map((path, k) => (allColours.length > 1 && !keep[k] ? "" : path)).filter(Boolean).slice(0, 4).map((path, k) => {
             const url = /^https?:/.test(path) ? path : path.startsWith("/") ? (siteUrl ? `${siteUrl}${path}` : "")
               : `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/uniform-images/${path.split("/").map(encodeURIComponent).join("/")}`;
             if (!url) return "";
-            const colour = (i.colours ?? [])[k];
+            const colour = (allColours.length > 1 ? myColours : allColours)[k];
             return `<td style="padding:0 8px 0 0;vertical-align:top;text-align:center"><img src="${esc(url)}" alt="${esc(i.name)}" width="120" style="display:block;width:120px;height:auto;max-height:150px;border:1px solid #e2e8f0;border-radius:8px;background:#fff">${colour ? `<span style="font-size:11px;color:#64748b">${esc(colour)}</span>` : ""}</td>`;
           }).join("");
           const picRow = pics ? `<table role="presentation" style="border-collapse:collapse;margin-top:6px"><tr>${pics}</tr></table>` : "";

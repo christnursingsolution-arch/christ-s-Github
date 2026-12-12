@@ -941,6 +941,8 @@ export interface UniformItem {
   personalised: boolean;
   /** Update 082: who wears it. */
   gender?: "all" | "female" | "male";
+  /** Update 085: which colour is for whom, e.g. { Pink: "female", Green: "male" }. */
+  colour_genders?: Record<string, "all" | "female" | "male">;
   created_at: string;
   updated_at: string;
 }

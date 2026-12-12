@@ -154,9 +154,15 @@ export function UniformOrderForm({ student, onDone }: { student: UniformLearner;
   const total = unit * qty;
   const courseNames = courseIds.map((id) => quals.data?.find((q) => q.id === id)?.title).filter(Boolean).join(", ");
 
+  // Colours for this learner's gender (e.g. golf shirt: pink for females, green for males).
+  const coloursFor = (i: UniformItem) => i.colours.filter((c) => {
+    const cg = i.colour_genders?.[c];
+    return !myGender || !cg || cg === "all" || cg === myGender;
+  });
   function choose(i: UniformItem) {
     setItemId(i.id);
-    setColour(i.colours.length === 1 ? i.colours[0] : "");
+    const cs = coloursFor(i);
+    setColour(cs.length === 1 ? cs[0] : "");
     setSize("");
     setError("");
   }
@@ -244,7 +250,7 @@ export function UniformOrderForm({ student, onDone }: { student: UniformLearner;
             <div>
               <h3 className="mb-2 text-sm font-semibold text-slate-800">2. Colour</h3>
               <div className="flex flex-wrap gap-3">
-                {item.colours.map((c) => (
+                {coloursFor(item).map((c) => (
                   <button type="button" key={c} onClick={() => setColour(c)}
                     className={cn("w-36 overflow-hidden rounded-xl border-2 text-center", colour === c ? "border-brand-600 ring-2 ring-brand-200" : "border-slate-200 hover:border-brand-300")}>
                     {colourImage(item, c) && <img src={colourImage(item, c)!} alt={c} className="h-32 w-full bg-slate-50 object-contain" />}

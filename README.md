@@ -721,3 +721,7 @@ Run `supabase/migrations/20261212000083_scrubs_all_courses.sql`. Puts *Female sc
 ## Update 084: Social Auxiliary Worker golf shirt
 
 Run `supabase/migrations/20261212000084_saw_golf_shirt.sql`. The golf shirt (pink / green, females and males) is switched on for the Social Auxiliary Worker course and goes in their uniform reminder; until a price is set it shows "Price: ask the office". Jackets are for every course.
+
+## Update 085: uniform colour by gender
+
+Run `supabase/migrations/20261212000085_colour_by_gender.sql`. Each colour of a uniform can be for Everyone / Females / Males (under its picture in Uniforms & prices). The Social Auxiliary Worker golf shirt: pink for females, green for males – in the reminder email and on the order screen.
