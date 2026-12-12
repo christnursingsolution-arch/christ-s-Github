@@ -41,12 +41,31 @@ export async function sendTimetableEmail(body: { group_id: string; period: "week
   return invokeEmailFunction({ run: "timetable", ...body });
 }
 
+export type UniformLineInput = { item_id: string; size?: string; colour?: string; quantity: number; name_on_uniform?: string };
+
+/** The learner's uniform order link (no login): load the page, or send an order with the POP. */
+export async function uniformLinkCall<T>(body: Record<string, unknown>): Promise<{ data: T | null; error: string | null }> {
+  try {
+    const { data, error } = await supabase.functions.invoke(EMAIL_FUNCTION, { body });
+    if (error) {
+      const ctx = (error as { context?: Response }).context;
+      const text = ctx && typeof ctx.text === "function" ? await ctx.text().catch(() => "") : "";
+      try { return { data: null, error: (JSON.parse(text) as { error?: string }).error || error.message }; } catch { return { data: null, error: text || error.message }; }
+    }
+    const d = data as T & { error?: string; skipped?: string };
+    if (d?.error || d?.skipped) return { data: null, error: d.error || d.skipped || "Something went wrong" };
+    return { data: d, error: null };
+  } catch (err) {
+    return { data: null, error: (err as Error).message };
+  }
+}
+
 /**
  * Start a PayFast online payment and go to PayFast's payment page.
  * Registration fee: give the application's tracking token, or its reference + ID number.
  * Tuition: the logged-in learner pays (amount between R10 and what is outstanding).
  */
-export async function payWithPayfast(body: { kind: "registration_fee"; token?: string; reference?: string; id_number?: string } | { kind: "tuition"; amount: number } | { kind: "uniform"; item_id: string; size?: string; colour?: string; quantity: number; name_on_uniform?: string }): Promise<string | null> {
+export async function payWithPayfast(body: { kind: "registration_fee"; token?: string; reference?: string; id_number?: string } | { kind: "tuition"; amount: number } | { kind: "uniform"; token?: string; lines: UniformLineInput[]; back?: "my-uniform" }): Promise<string | null> {
   try {
     const { data, error } = await supabase.functions.invoke(EMAIL_FUNCTION, { body: { run: "payfast-start", fn: EMAIL_FUNCTION, origin: window.location.origin, ...body } });
     if (error) {

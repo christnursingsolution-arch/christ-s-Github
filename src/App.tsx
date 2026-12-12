@@ -56,6 +56,7 @@ import MyClasses from "@/pages/portal/MyClasses";
 import MyAttendance from "@/pages/portal/MyAttendance";
 import MyPayments from "@/pages/portal/MyPayments";
 import MyUniform from "@/pages/portal/MyUniform";
+import UniformOrderPage from "@/pages/UniformOrderPage";
 import OnlineClasses from "@/pages/classes/OnlineClasses";
 import Notices from "@/pages/classes/Notices";
 import AbsenceReasons from "@/pages/attendance/AbsenceReasons";
@@ -118,6 +119,7 @@ export default function App() {
             <Route path="/home" element={<PublicHome />} />
             <Route path="/card/:token" element={<CardCheck />} />
             <Route path="/uniform/:token" element={<UniformTrack />} />
+            <Route path="/uniform-order/:token" element={<UniformOrderPage />} />
             <Route path="/letter/:token" element={<EnrolmentLetter />} />
             <Route path="/courses/:id" element={<CoursePage />} />
             <Route path="/news/:id" element={<PostPage />} />

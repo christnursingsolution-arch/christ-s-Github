@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { CreditCard } from "lucide-react";
 import { Alert, Button } from "@/components/ui";
-import { payWithPayfast } from "@/lib/supabase";
+import { payWithPayfast, type UniformLineInput } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 
-type Target = { kind: "registration_fee"; token?: string; reference?: string; id_number?: string } | { kind: "tuition"; amount: number } | { kind: "uniform"; item_id: string; size?: string; colour?: string; quantity: number; name_on_uniform?: string };
+type Target = { kind: "registration_fee"; token?: string; reference?: string; id_number?: string } | { kind: "tuition"; amount: number } | { kind: "uniform"; token?: string; lines: UniformLineInput[]; back?: "my-uniform" };
 
 /** "Pay now" button that takes the payer to PayFast (card, Instant EFT, SnapScan, …). */
 export function PayOnlineButton({ target, label, className, disabled }: { target: Target; label: string; className?: string; disabled?: boolean }) {

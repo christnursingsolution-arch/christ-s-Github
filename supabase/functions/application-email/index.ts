@@ -1020,29 +1020,21 @@ async function startPayfast(req: Request, input: Record<string, unknown>) {
     back = `${site}/my-file`;
     person = { first: st.first_names, last: st.surname, email: st.email || who.user.email || null };
   } else if (input.kind === "uniform") {
-    const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-    const { data: who } = token ? await db.auth.getUser(token).catch(() => ({ data: { user: null } })) : { data: { user: null } };
-    if (!who?.user) return out({ error: "Please log in first." }, 401);
-    const { data: st } = await db.from("students").select("id, first_names, surname, email").eq("user_id", who.user.id).maybeSingle();
-    if (!st) return out({ error: "No learner file is linked to your login." }, 403);
-    const str = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
-    const itemId = str(input.item_id, 36);
-    if (!/^[0-9a-f-]{36}$/i.test(itemId)) return out({ error: "Choose a uniform item." }, 400);
-    const details = {
-      item_id: itemId, size: str(input.size, 20), colour: str(input.colour, 40),
-      quantity: Math.min(50, Math.max(1, Math.floor(Number(input.quantity) || 1))), name_on_uniform: str(input.name_on_uniform, 40),
-    };
-    const { data: total, error: qErr } = await db.rpc("uniform_order_quote", {
-      _student_id: st.id, _item_id: details.item_id, _size: details.size || null, _colour: details.colour || null,
-      _quantity: details.quantity, _name_on_uniform: details.name_on_uniform || null,
-    });
+    // From the learner's uniform order link (no login needed) or the student portal.
+    const st = await uniformLearner(db, req, input);
+    if (!st) return out({ error: "This uniform order link is not valid. Please ask the office for a new one." }, 404);
+    const lines = uniformLines(input.lines);
+    const { data: total, error: qErr } = await db.rpc("uniform_order_total", { _student_id: st.id, _lines: lines });
     if (qErr) return out({ error: qErr.message }, 400);
-    const { data: it } = await db.from("uniform_items").select("name").eq("id", itemId).maybeSingle();
-    const what = [it?.name ?? "Uniform", details.colour, details.size && `size ${details.size}`, details.quantity > 1 && `x${details.quantity}`].filter(Boolean).join(" ");
-    rec = { kind: "uniform", student_id: st.id, amount: Number(total), details,
+    const { data: its } = await db.from("uniform_items").select("id, name").in("id", lines.map((l) => l.item_id));
+    const names = new Map(((its ?? []) as any[]).map((i) => [i.id, i.name]));
+    const what = lines.length === 1
+      ? [names.get(lines[0].item_id) ?? "Uniform", lines[0].colour, lines[0].size && `size ${lines[0].size}`, lines[0].quantity > 1 && `x${lines[0].quantity}`].filter(Boolean).join(" ")
+      : `${lines.reduce((n, l) => n + l.quantity, 0)} items`;
+    rec = { kind: "uniform", student_id: st.id, amount: Number(total), details: { lines },
       item_name: `Uniform – ${what} – ${st.first_names} ${st.surname}`.replace(/\s+/g, " ").trim().slice(0, 100) };
-    back = `${site}/my-uniform`;
-    person = { first: st.first_names, last: st.surname, email: st.email || who.user.email || null };
+    back = input.back === "my-uniform" ? `${site}/my-uniform` : `${site}/uniform-order/${st.uniform_token}`;
+    person = { first: st.first_names, last: st.surname, email: st.email || null };
   } else if (input.kind === "registration_fee") {
     let q = db.from("applications").select("*");
     if (typeof input.token === "string" && /^[0-9a-f-]{36}$/i.test(input.token)) q = q.eq("tracking_token", input.token);
@@ -1086,6 +1078,119 @@ async function startPayfast(req: Request, input: Record<string, unknown>) {
   return out({ url: cfg.processUrl, fields, sandbox: !cfg.live });
 }
 
+// ---------------------------------------------------------------------
+// The learner's uniform order link (no login): /uniform-order/<token>
+// ---------------------------------------------------------------------
+/** The learner from the order link's token, or from their login (student portal). */
+async function uniformLearner(db: any, req: Request, input: Record<string, unknown>) {
+  const cols = "id, first_names, surname, email, phone, student_number, qualification_id, gender, uniform_token";
+  if (typeof input.token === "string" && /^[0-9a-f]{32}$/i.test(input.token)) {
+    const { data } = await db.from("students").select(cols).eq("uniform_token", input.token.toLowerCase()).maybeSingle();
+    return data ?? null;
+  }
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const anon = Deno.env.get("SUPABASE_ANON_KEY");
+  if (!token || token === anon) return null;
+  const { data: who } = await db.auth.getUser(token).catch(() => ({ data: { user: null } }));
+  if (!who?.user) return null;
+  const { data } = await db.from("students").select(cols).eq("user_id", who.user.id).maybeSingle();
+  return data ?? null;
+}
+
+type UniformLine = { item_id: string; size: string; colour: string; quantity: number; name_on_uniform: string };
+/** Clean order lines; the same item, colour, size and name become one line. */
+function uniformLines(raw: unknown): UniformLine[] {
+  const str = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+  const out: UniformLine[] = [];
+  for (const r of (Array.isArray(raw) ? raw : []).slice(0, 20) as Record<string, unknown>[]) {
+    const l = { item_id: str(r?.item_id, 36), size: str(r?.size, 20), colour: str(r?.colour, 40),
+      quantity: Math.min(50, Math.max(1, Math.floor(Number(r?.quantity) || 1))), name_on_uniform: str(r?.name_on_uniform, 40) };
+    if (!/^[0-9a-f-]{36}$/i.test(l.item_id)) continue;
+    const same = out.find((o) => o.item_id === l.item_id && o.size === l.size && o.colour === l.colour && o.name_on_uniform === l.name_on_uniform);
+    if (same) same.quantity = Math.min(50, same.quantity + l.quantity); else out.push(l);
+  }
+  return out;
+}
+
+async function uniformLink(req: Request, input: Record<string, unknown>, notify: (studentId: string, total: number, lines: UniformLine[]) => Promise<void>) {
+  const out = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  const st = await uniformLearner(db, req, input);
+  if (!st) return out({ error: "This uniform order link is not valid. Please ask the office for a new one." }, 404);
+
+  if (input.run === "uniform-link-order") {
+    const lines = uniformLines(input.lines);
+    if (!lines.length) return out({ error: "Add at least one uniform to your order." }, 400);
+    const pop = input.pop as { name?: unknown; type?: unknown; data?: unknown } | undefined;
+    if (!pop || typeof pop.data !== "string" || !pop.data) return out({ error: "Attach your proof of payment (POP)." }, 400);
+    let bytes: Uint8Array;
+    try { bytes = Uint8Array.from(atob(pop.data.replace(/^data:[^,]*,/, "")), (c) => c.charCodeAt(0)); } catch { return out({ error: "The proof of payment could not be read. Please attach it again." }, 400); }
+    if (bytes.length > 10 * 1024 * 1024) return out({ error: "The proof of payment must be smaller than 10 MB." }, 400);
+    const type = typeof pop.type === "string" && /^(application\/pdf|image\/[a-z0-9.+-]+)$/i.test(pop.type) ? pop.type : "application/pdf";
+    const ext = (typeof pop.name === "string" && /\.([a-z0-9]{2,5})$/i.exec(pop.name)?.[1]?.toLowerCase()) || (type === "application/pdf" ? "pdf" : "jpg");
+    // Check the order first, so no file is stored for an order that cannot go through.
+    const { error: qErr } = await db.rpc("uniform_order_total", { _student_id: st.id, _lines: lines });
+    if (qErr) return out({ error: qErr.message }, 400);
+    const path = `${crypto.randomUUID()}/uniform-pop-${Date.now()}.${ext}`;
+    const { error: upErr } = await db.storage.from("payment-proofs").upload(path, bytes, { contentType: type });
+    if (upErr) return out({ error: `The proof of payment could not be uploaded: ${upErr.message}` }, 500);
+    const date = typeof input.payment_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(input.payment_date) ? input.payment_date : null;
+    const { data: res, error } = await db.rpc("place_uniform_order_with_pop", {
+      _student_id: st.id, _lines: lines,
+      _payment: { pop_path: path, payment_date: date, method: "eft", reference: typeof input.reference === "string" ? input.reference.trim().slice(0, 60) : st.student_number },
+    });
+    if (error) {
+      await db.storage.from("payment-proofs").remove([path]).catch(() => {});
+      return out({ error: error.message }, 400);
+    }
+    await notify(st.id, Number((res as any)?.total ?? 0), lines).catch(() => {});
+    return out({ ok: true, status: "awaiting_payment" });
+  }
+
+  // The order page: the learner, the uniforms for them, their orders.
+  const [{ data: items }, { data: orders }, { data: settings }, courseIds] = await Promise.all([
+    db.from("uniform_items").select("*").eq("active", true).order("sort_order").order("name"),
+    db.from("uniform_orders").select("id, item_name, colour, size, quantity, total, status, name_on_uniform, track_token, created_at, cancel_reason").eq("student_id", st.id).order("created_at", { ascending: false }).limit(100),
+    db.from("institution_settings").select("*").maybeSingle(),
+    db.from("student_courses").select("qualification_id").eq("student_id", st.id).eq("status", "active")
+      .then((r: any) => [...new Set([st.qualification_id, ...((r.data ?? []) as any[]).map((c) => c.qualification_id)].filter(Boolean))] as string[]),
+  ]);
+  const { data: quals } = courseIds.length ? await db.from("qualifications").select("id, title").in("id", courseIds) : { data: [] };
+  const g = String(st.gender ?? "").trim().toLowerCase();
+  const gender = g.startsWith("f") ? "female" : g.startsWith("m") ? "male" : null;
+  const mine = ((items ?? []) as any[]).filter((i) => {
+    if (!(Number(i.price) > 0)) return false;
+    const ig = i.gender ?? (/^female/i.test(i.name) ? "female" : /^male/i.test(i.name) ? "male" : "all");
+    if (gender && ig !== "all" && ig !== gender) return false;
+    const list = (i.qualification_ids ?? []) as string[];
+    if (i.audience === "only") return courseIds.some((c) => list.includes(c));
+    if (i.audience === "except") return !courseIds.some((c) => list.includes(c));
+    return true;
+  }).map((i) => {
+    const colours = (i.colours ?? []) as string[];
+    const images = (i.images ?? []) as string[];
+    const cg = (i.colour_genders ?? {}) as Record<string, string>;
+    const keep = colours.map((c) => !gender || !cg[c] || cg[c] === "all" || cg[c] === gender);
+    return {
+      id: i.id, name: i.name, description: i.description ?? null, sizes: i.sizes ?? [], price: Number(i.price), size_prices: i.size_prices ?? {},
+      personalised: !!i.personalised, order_note: i.order_note ?? null, gender: i.gender ?? null, active: true, audience: "all", qualification_ids: [],
+      colours: colours.filter((_, k) => keep[k]),
+      images: images.length === colours.length && colours.length > 1 ? images.filter((_, k) => keep[k]) : images,
+    };
+  });
+  return out({
+    student: { first_names: st.first_names, surname: st.surname, student_number: st.student_number, phone: st.phone, email: st.email, token: st.uniform_token,
+      courses: ((quals ?? []) as any[]).map((q) => q.title) },
+    items: mine,
+    orders: orders ?? [],
+    payfast: !!settings?.payfast_enabled && !!payfastConfig(),
+    bank: { bank_name: settings?.bank_name ?? null, account_name: settings?.account_name ?? null, account_number: settings?.account_number ?? null,
+      branch_code: settings?.branch_code ?? null, account_type: settings?.account_type ?? null },
+    institution: settings?.institution_name || "Christ Nursing Solution Academy",
+    contact_phone: settings?.contact_phone ?? null,
+  });
+}
+
 /** The live CNS-IMS address. Used when SITE_URL is not set. */
 const LIVE_SITE = "christ-s-github.vercel.app";
 /** Your own domain: students., admin. and management. in front of it are CNS-IMS portals. */
@@ -1107,6 +1212,8 @@ Deno.serve(async (req) => {
     const input = await req.json().catch(() => ({}));
     const { application_id, force, run } = input as { application_id?: unknown; force?: unknown; run?: unknown };
     if (run === "payfast-start") return await startPayfast(req, input as Record<string, unknown>);
+    // The learner's uniform order page (no login needed).
+    if (run === "uniform-link") return await uniformLink(req, input as Record<string, unknown>, async () => {});
 
     const apiKey = Deno.env.get("BREVO_API_KEY");
     const fromEmail = Deno.env.get("EMAIL_FROM") ?? "";
@@ -1184,6 +1291,32 @@ Deno.serve(async (req) => {
         : roles.includes("facilitator") && !roles.some((x) => x === "admin" || x === "staff") ? "facilitator"
         : "admin";
     const logoUrl = siteUrl ? `${siteUrl}/logo.png` : null;
+    /** The learner's own uniform order page (no login): choose, pay and track. */
+    const uniformOrderUrl = (token: string | null | undefined) => (token ? `${applySite}/uniform-order/${token}` : `${portalSite("students")}/my-uniform`);
+
+    // A learner sends a uniform order from their order link, with their proof of payment.
+    if (run === "uniform-link-order") {
+      return await uniformLink(req, input as Record<string, unknown>, async (studentId, total, lines) => {
+        const [{ data: s }, { data: settings }, { data: its }] = await Promise.all([
+          db.from("students").select("first_names, email, student_number, uniform_token").eq("id", studentId).maybeSingle(),
+          db.from("institution_settings").select("*").maybeSingle(),
+          db.from("uniform_items").select("id, name").in("id", lines.map((l) => l.item_id)),
+        ]);
+        if (!s?.email) return;
+        const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
+        const names = new Map(((its ?? []) as any[]).map((i) => [i.id, i.name]));
+        const list = lines.map((l) => `<li>${esc([names.get(l.item_id) ?? "Uniform", l.colour, l.size && `size ${l.size}`, l.quantity > 1 && `× ${l.quantity}`].filter(Boolean).join(" · "))}${l.name_on_uniform ? ` <span style="color:#64748b">(name: ${esc(l.name_on_uniform)})</span>` : ""}</li>`).join("");
+        const html = layout(institution, logoUrl, `<p>Dear ${esc(s.first_names || "learner")},</p>
+          <p>We have received your uniform order and your proof of payment. Management will check the payment; as soon as it is approved, your uniform is ordered and you will get an email.</p>
+          ${box(`<ul style="margin:0;padding-left:20px;line-height:1.7">${list}</ul><strong>Total: ${esc(rand(total))}</strong><br>Student number: ${esc(s.student_number ?? "")}`)}
+          <p>You can see where your order is at any time:</p>${button(uniformOrderUrl(s.uniform_token), "My uniform orders")}
+          ${settings?.contact_phone ? `<p style="font-size:13px;color:#475569">Questions? Call ${esc(settings.contact_phone)}.</p>` : ""}`,
+          `${esc(institution)} · uniforms`);
+        const subject = `We have received your uniform order – ${institution}`;
+        const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution }, { email: s.email, name: s.first_names ?? "" }, settings?.contact_email ?? null, subject, html);
+        await db.from("email_log").insert({ application_id: null, student_id: studentId, email_type: "uniform-awaiting_payment", to_email: s.email, subject, success: r.ok, error: r.error });
+      });
+    }
 
     // ------------------------------------------------------------------
     // SMS: is it switched on, and how many credits are left (administrators)
@@ -1374,8 +1507,9 @@ Deno.serve(async (req) => {
         });
         const ordered = new Set(((orders ?? []) as any[]).map((o) => o.item_id ?? o.item_name));
         // The learner's own uniform page: order, pay with PayFast and track orders.
-        const myUniform = `${portalSite("students")}/my-uniform`;
-        const payOnline = !!settings?.payfast_enabled && !!payfastConfig() && forMe.some((i) => Number(i.price) > 0);
+        const myUniform = uniformOrderUrl(st.uniform_token);
+        const payOnline = !!settings?.payfast_enabled && !!payfastConfig();
+        const canOrder = forMe.some((i) => Number(i.price) > 0);
         included = forMe.map((i) => i.name);
         const rows = forMe.map((i) => {
           // Colours for this learner's gender only (e.g. golf shirt: pink for females, green for males).
@@ -1404,12 +1538,11 @@ Deno.serve(async (req) => {
         inner = `<p>Dear ${esc(first)},</p>
           <p>This is a friendly reminder to <strong>order and pay for your uniform</strong> before classes start. Learners must wear the full uniform in class and during practical training. These are the uniforms for you:</p>
           ${rows ? `<table style="width:100%;border-collapse:collapse;font-size:14px;margin:12px 0">${rows}</table>` : ""}
-          ${payOnline ? `<p><strong>Order and pay online:</strong> log in to your student portal, choose your uniform${forMe.some((i) => i.colours?.length) ? ", colour" : ""} and size, and pay securely by card or Instant EFT with PayFast. Your order is placed as soon as the payment goes through.</p>
-          ${button(`${myUniform}`, "Order & pay for my uniform")}
-          <p style="font-size:13px;color:#475569">Prefer to pay by EFT? You can still do that:</p>` : ""}
-          <p>${payOnline ? "To order by EFT" : "To order"}: tell the office which item, size${forMe.some((i) => i.colours?.length) ? ", colour" : ""} and quantity you need, and send your proof of payment. Please use your student number <strong>${esc(st.student_number ?? "")}</strong> as the payment reference.</p>
+          ${canOrder ? `<p><strong>Order online:</strong> press the button below, choose your uniform${forMe.some((i) => i.colours?.length) ? ", colour" : ""}, size and how many you need. ${payOnline ? "Then pay securely by card or Instant EFT with PayFast, <strong>or</strong> if you paid by EFT / at the bank, upload your proof of payment." : "Pay by EFT / at the bank with the details below and upload your proof of payment."} No login is needed.</p>
+          ${button(myUniform, "Order my uniform")}` : ""}
+          <p>${canOrder ? "You can also order at the office" : "To order: tell the office which item, size and quantity you need, and send your proof of payment"}. Please use your student number <strong>${esc(st.student_number ?? "")}</strong> as the payment reference.</p>
           ${settings?.account_number ? box(`<strong>Banking details</strong><br>${esc(settings.bank_name ?? "")}<br>Account name: ${esc(settings.account_name ?? "")}<br>Account number: ${esc(settings.account_number)}${settings.branch_code ? `<br>Branch code: ${esc(settings.branch_code)}` : ""}`) : ""}
-          <p>Once your order is placed you can follow it on your student portal: <a href="${esc(myUniform)}">My Uniform</a> shows every order and where it is (ordered, ready to collect, collected).</p>`;
+          <p>Once your order is placed you can follow it on the same page: <a href="${esc(myUniform)}">my uniform orders</a> shows every order and where it is (ordered, ready to collect, collected).</p>`;
         smsText = `${institution}: Hi ${first}, a reminder to order and pay for your uniform before classes start. The items, sizes and prices were emailed to you.${contactPhone ? ` Questions: ${contactPhone}` : ""}`;
       } else {
         const lines = String(settings?.stationery_list ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);

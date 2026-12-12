@@ -731,3 +731,10 @@ Run `supabase/migrations/20261212000085_colour_by_gender.sql`. Each colour of a 
 - When PayFast confirms the payment, the payment is recorded (category Uniform) and the order is created as **Ordered** automatically.
 - The uniform reminder email has an **Order & pay for my uniform** button (only when online payments are switched on) and a link to My Uniform.
 - Run `supabase/migrations/20261212000086_uniform_payfast.sql`, then redeploy the `application-email` function.
+
+### Update 087 – uniform order link (no login), POP upload, basket, SAW colours
+- Every learner has a private **uniform order link** (`/uniform-order/<token>`), in the uniform reminder email and under the learner file → Reminders → **Copy order link**. No student portal or login is needed.
+- The learner adds one or more uniforms (with quantity; a female SAW learner may choose pink, green or both), then either **pays online with PayFast** or chooses **I paid by EFT / at the bank** and uploads the POP. A POP order goes to Management's Approvals; once approved the orders become **Ordered**.
+- The same page lists all their uniform orders with the tracker. My Home → My Uniform in the student portal shows the same page.
+- SAW golf shirt: pink = females only, green = everyone.
+- Run `supabase/migrations/20261212000087_uniform_order_link.sql`, then redeploy the `application-email` function.

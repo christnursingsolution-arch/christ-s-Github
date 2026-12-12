@@ -1,3 +1,4 @@
+import { applicationLink } from "@/lib/portalHost";
 import { fileNameOf, logActivity } from "@/lib/activity";
 import { useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -684,6 +685,15 @@ function LearnerReminders({ student }: { student: Student }) {
             {preview.some((p) => p.why && /scrub/i.test(p.name) && !/for (fe)?male learners/.test(p.why)) && (
               <p className="mt-1 text-amber-700">To include it: Inventory &amp; uniforms → Uniform orders → Uniforms &amp; prices → Edit that uniform.</p>
             )}
+          </div>
+        )}
+        {(student as Student & { uniform_token?: string | null }).uniform_token && (
+          <div className="flex flex-wrap items-center gap-2 px-5 py-3 text-xs">
+            <span className="text-slate-600">Uniform order link (no login needed – also in the uniform reminder):</span>
+            <Button size="sm" variant="outline" onClick={async () => {
+              const url = `${applicationLink("").replace(/\/$/, "")}/uniform-order/${(student as Student & { uniform_token?: string | null }).uniform_token}`;
+              try { await navigator.clipboard.writeText(url); setMsg({ ok: true, text: `Link copied: ${url}` }); } catch { setMsg({ ok: true, text: url }); }
+            }}>Copy order link</Button>
           </div>
         )}
         {row("stationery", "Stationery & documents", "The stationery list from System Settings → Institution (2 A4 files, pens… CV and copy of ID).")}
