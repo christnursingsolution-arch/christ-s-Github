@@ -1319,12 +1319,15 @@ Deno.serve(async (req) => {
       let subject: string;
       let inner: string;
       let smsText: string;
+      let included: string[] = [];
       if (kind === "uniform") {
-        const [{ data: items }, { data: orders }] = await Promise.all([
+        const [{ data: items }, { data: orders }, { data: extraCourses }] = await Promise.all([
           db.from("uniform_items").select("*").eq("active", true).order("sort_order").order("name"),
           db.from("uniform_orders").select("item_id, item_name, status").eq("student_id", st.id).neq("status", "cancelled"),
+          db.from("student_courses").select("qualification_id").eq("student_id", st.id).eq("status", "active"),
         ]);
-        const qual = st.qualification_id as string | null;
+        // Main course plus any other active course (same rule as the order screen).
+        const myCourses = [st.qualification_id, ...((extraCourses ?? []) as any[]).map((c) => c.qualification_id)].filter(Boolean) as string[];
         // Their gender from the registration: female / male uniforms plus the ones for everyone.
         const g = String(st.gender ?? "").trim().toLowerCase();
         const gender = g.startsWith("f") ? "female" : g.startsWith("m") ? "male" : null;
@@ -1337,11 +1340,12 @@ Deno.serve(async (req) => {
           }
           if (!(Number(i.price) > 0)) return false;
           const list = (i.qualification_ids ?? []) as string[];
-          if (i.audience === "only") return !!qual && list.includes(qual);
-          if (i.audience === "except") return !qual || !list.includes(qual);
+          if (i.audience === "only") return myCourses.some((c) => list.includes(c));
+          if (i.audience === "except") return !myCourses.some((c) => list.includes(c));
           return true;
         });
         const ordered = new Set(((orders ?? []) as any[]).map((o) => o.item_id ?? o.item_name));
+        included = forMe.map((i) => i.name);
         const rows = forMe.map((i) => {
           const extra = Object.entries((i.size_prices ?? {}) as Record<string, number>).map(([sz, p]) => `${sz}: ${rand(Number(p))}`).join(", ");
           const bits = [
@@ -1389,7 +1393,7 @@ Deno.serve(async (req) => {
       const person = { id: null, student_id: st.id, phone: st.phone, alternative_phone: st.alternative_phone };
       await sendSms(db, apiKey, person, type, smsText).catch(() => {});
       await sendWhatsApp(db, person, type, [first]).catch(() => {});
-      return json({ sent: st.email });
+      return json({ sent: st.email, items: kind === "uniform" ? included : undefined });
     }
 
     if (run === "staff-message") {

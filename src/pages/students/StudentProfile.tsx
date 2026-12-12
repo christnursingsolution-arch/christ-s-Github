@@ -21,6 +21,7 @@ import { InboxThread } from "@/components/InboxThread";
 import { BulkDocumentUpload } from "@/components/BulkDocumentUpload";
 import { useAuth } from "@/hooks/useAuth";
 import { useFacilitators, useGroups, useQualifications } from "@/hooks/useReferenceData";
+import { itemAllowed, useUniformItems } from "@/components/UniformsPanel";
 import { managementDelete, sendLoginEmail, STUDENT_FILES_BUCKET, supabase } from "@/lib/supabase";
 import type { DocumentStatus, Profile, Student, StudentDocument } from "@/lib/types";
 import { cn, DOC_STATUS_LABELS, formatDate, formatDateTime, friendlyError, fullName, MODE_LABELS, isBirthdayToday } from "@/lib/utils";
@@ -624,10 +625,34 @@ function LearnerReminders({ student }: { student: Student }) {
     setBusy(kind); setMsg(null);
     const r = await sendLoginEmail({ run: "learner-reminder", student_id: student.id, kind });
     setBusy("");
-    setMsg({ ok: r.ok, text: r.ok ? `The ${what} was sent to ${student.email}.` : /kind must be|Unknown run|not found/i.test(r.message) ? "Deploy the latest email function (Application-email) first, then try again." : r.message });
+    const inc = preview.filter((p) => !p.why).map((p) => p.name).join(", ");
+    setMsg({ ok: r.ok, text: r.ok ? `The ${what} was sent to ${student.email}.${kind === "uniform" && inc ? ` Uniforms in it: ${inc}.` : ""}` : /kind must be|Unknown run|not found/i.test(r.message) ? "Deploy the latest email function (Application-email) first, then try again." : r.message });
     void queryClient.invalidateQueries({ queryKey: ["learner-reminders", student.id] });
     void queryClient.invalidateQueries({ queryKey: ["email_log_student", student.id] });
   }
+  // Which uniforms the reminder will include for this learner, and why others are left out.
+  const uniformItems = useUniformItems();
+  const quals = useQualifications();
+  const courses = useQuery({
+    queryKey: ["uniforms", "courses", student.id],
+    queryFn: async () => {
+      const { data } = await supabase.from("student_courses").select("qualification_id").eq("student_id", student.id).eq("status", "active");
+      const ids = ((data ?? []) as { qualification_id: string | null }[]).map((r) => r.qualification_id).filter(Boolean) as string[];
+      return [...new Set([student.qualification_id, ...ids].filter(Boolean) as string[])];
+    },
+  });
+  const g = (student.gender ?? "").trim().toLowerCase();
+  const myGender = g.startsWith("f") ? "female" : g.startsWith("m") ? "male" : null;
+  const preview = (uniformItems.data ?? []).map((i) => {
+    const ig = i.gender ?? (/^female/i.test(i.name) ? "female" : /^male/i.test(i.name) ? "male" : "all");
+    const names = (ids: string[]) => ids.map((id) => quals.data?.find((q) => q.id === id)?.title ?? "a course").join(", ");
+    let why = "";
+    if (!i.active) why = "switched off (tick “Available to order”)";
+    else if (!(Number(i.price) > 0)) why = "no price yet";
+    else if (myGender && ig !== "all" && ig !== myGender) why = `for ${ig} learners`;
+    else if (!itemAllowed(i, courses.data ?? [])) why = i.audience === "only" ? `only for ${names(i.qualification_ids)}` : `not for ${names(i.qualification_ids)}`;
+    return { name: i.name, why };
+  });
   const row = (kind: "uniform" | "stationery", title: string, about: string) => (
     <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
       <div className="min-w-0">
@@ -646,6 +671,21 @@ function LearnerReminders({ student }: { student: Student }) {
       {!student.email && <p className="px-5 pb-2 text-sm text-red-600">No email address on this learner's file.</p>}
       <div className="divide-y divide-slate-100">
         {row("uniform", "Uniform", "The uniforms for their course with pictures, sizes and prices, how to order and the banking details.")}
+        {uniformItems.data && (
+          <div className="px-5 pb-3 text-xs">
+            <div className="text-slate-500">This learner{myGender ? ` (${myGender})` : " (gender not filled in – gets all)"} will get:</div>
+            <ul className="mt-1 space-y-0.5">
+              {preview.map((p) => (
+                <li key={p.name} className={p.why ? "text-slate-400" : "font-medium text-brand-800"}>
+                  {p.why ? "✗" : "✓"} {p.name}{p.why && ` – left out: ${p.why}`}
+                </li>
+              ))}
+            </ul>
+            {preview.some((p) => p.why && /scrub/i.test(p.name) && !/for (fe)?male learners/.test(p.why)) && (
+              <p className="mt-1 text-amber-700">To include it: Inventory &amp; uniforms → Uniform orders → Uniforms &amp; prices → Edit that uniform.</p>
+            )}
+          </div>
+        )}
         {row("stationery", "Stationery & documents", "The stationery list from System Settings → Institution (2 A4 files, pens… CV and copy of ID).")}
       </div>
       {msg && <p className={cn("px-5 pb-4 text-sm", msg.ok ? "text-brand-700" : "text-red-600")}>{msg.text}</p>}
