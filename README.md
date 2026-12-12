@@ -713,3 +713,7 @@ Run `supabase/migrations/20261212000081_learner_reminders.sql`, then deploy the 
 ## Update 082: uniforms by gender
 
 Run `supabase/migrations/20261212000082_uniform_gender.sql`. Each uniform has **Who wears it** (Everyone / Female / Male). The uniform reminder sends each learner the uniforms for their gender (from their registration) – e.g. female scrubs + female jacket – plus the ones for everyone. The scrubs are added again if missing and switched on (R650).
+
+## Update 083: scrubs for every course except Social Auxiliary Worker
+
+Run `supabase/migrations/20261212000083_scrubs_all_courses.sql`. Puts *Female scrubs* and *Male scrubs* (R650, XS–XXXL, name + emblem, pictures from the order forms) on, for all courses except Social Auxiliary Worker. Other scrubs items are switched off (not deleted).
