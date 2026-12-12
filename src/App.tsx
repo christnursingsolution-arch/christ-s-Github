@@ -55,6 +55,7 @@ import Messages from "@/pages/messages/Messages";
 import MyClasses from "@/pages/portal/MyClasses";
 import MyAttendance from "@/pages/portal/MyAttendance";
 import MyPayments from "@/pages/portal/MyPayments";
+import MyUniform from "@/pages/portal/MyUniform";
 import OnlineClasses from "@/pages/classes/OnlineClasses";
 import Notices from "@/pages/classes/Notices";
 import AbsenceReasons from "@/pages/attendance/AbsenceReasons";
@@ -135,6 +136,7 @@ export default function App() {
               <Route path="my-classes" element={<RequireRole roles={["student"]}><MyClasses /></RequireRole>} />
               <Route path="my-attendance" element={<RequireRole roles={["student"]}><MyAttendance /></RequireRole>} />
               <Route path="my-payments" element={<RequireRole roles={["student"]}><MyPayments /></RequireRole>} />
+              <Route path="my-uniform" element={<RequireRole roles={["student"]}><MyUniform /></RequireRole>} />
               <Route path="online-classes" element={<RequireRole roles={STAFF}><OnlineClasses /></RequireRole>} />
               <Route path="notices" element={<RequireRole roles={STAFF}><Notices /></RequireRole>} />
               <Route path="attendance/reasons" element={<RequireRole roles={STAFF}><AbsenceReasons /></RequireRole>} />

@@ -7,6 +7,7 @@ import { POP_BUCKET } from "@/components/PaymentsPanel";
 import { useAuth } from "@/hooks/useAuth";
 import { useQualifications } from "@/hooks/useReferenceData";
 import { sendUniformEmail, supabase } from "@/lib/supabase";
+import { PayOnlineButton } from "@/components/PayOnline";
 import type { ActionRequest, PaymentMethod, Student, UniformAccount, UniformItem, UniformOrder, UniformStatus } from "@/lib/types";
 import { cn, formatDate, formatRand, friendlyError, PAYMENT_METHOD_LABELS } from "@/lib/utils";
 
@@ -533,3 +534,126 @@ export function UniformsPanel({ student, editable }: { student: UniformLearner; 
   );
 }
 
+
+/**
+ * Learner portal: choose a uniform, colour and size, and pay online with PayFast.
+ * The order is created automatically once PayFast confirms the payment.
+ */
+export function LearnerUniformOrder({ student, payOnline }: { student: UniformLearner; payOnline: boolean }) {
+  const items = useUniformItems();
+  const courses = useCourseIds(student);
+  const [itemId, setItemId] = useState("");
+  const [colour, setColour] = useState("");
+  const [size, setSize] = useState("");
+  const [quantity, setQuantity] = useState("1");
+  const [nameOn, setNameOn] = useState(`${student.first_names} ${student.surname}`.trim());
+
+  const courseIds = courses.data ?? [];
+  const g = (student.gender ?? "").trim().toLowerCase();
+  const myGender = g.startsWith("f") ? "female" : g.startsWith("m") ? "male" : null;
+  const itemGender = (i: UniformItem) => i.gender ?? (/^female/i.test(i.name) ? "female" : /^male/i.test(i.name) ? "male" : "all");
+  const available = useMemo(() => (items.data ?? []).filter((i) => i.active && Number(i.price) > 0 && itemAllowed(i, courseIds)
+    && (!myGender || itemGender(i) === "all" || itemGender(i) === myGender)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items.data, courseIds, myGender]);
+  const coloursFor = (i: UniformItem) => i.colours.filter((c) => {
+    const cg = i.colour_genders?.[c];
+    return !myGender || !cg || cg === "all" || cg === myGender;
+  });
+  const item = available.find((i) => i.id === itemId);
+  const qty = Math.min(50, Math.max(1, Math.floor(Number(quantity) || 1)));
+  const unit = item ? itemPrice(item, size) : 0;
+  const missing = !item ? "Choose the uniform."
+    : item.colours.length && !colour ? "Choose the colour."
+    : item.sizes.length && !size ? "Choose the size."
+    : item.personalised && !nameOn.trim() ? "Type the name to put on the uniform." : "";
+
+  function choose(i: UniformItem) {
+    setItemId(i.id);
+    const cs = coloursFor(i);
+    setColour(cs.length === 1 ? cs[0] : "");
+    setSize(i.sizes.length === 1 ? i.sizes[0] : "");
+  }
+
+  if (items.isLoading || courses.isLoading) return <Spinner />;
+
+  return (
+    <Card>
+      <CardHeader title="Order my uniform" description={payOnline ? "Choose your uniform, colour and size, then pay securely online. Your order is placed as soon as the payment goes through." : "See the uniforms for your course and their prices."} />
+      <div className="space-y-5 p-5">
+        {!available.length ? (
+          <Alert tone="gold">No uniforms are available to order online for your course yet. Please ask the office.</Alert>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {available.map((i) => (
+              <button type="button" key={i.id} onClick={() => choose(i)}
+                className={cn("overflow-hidden rounded-xl border-2 text-left transition", i.id === itemId ? "border-brand-600 ring-2 ring-brand-200" : "border-slate-200 hover:border-brand-300")}>
+                {colourImage(i, coloursFor(i)[0] ?? null) && <img src={colourImage(i, coloursFor(i)[0] ?? null)!} alt={i.name} className="h-40 w-full bg-slate-50 object-contain" />}
+                <div className="p-3">
+                  <div className="flex items-center gap-1 text-sm font-semibold text-slate-800">{i.id === itemId && <Check className="h-4 w-4 text-brand-700" />}{i.name}</div>
+                  <div className="text-xs text-slate-600">{priceText(i)}</div>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {item && (
+          <>
+            {coloursFor(item).length > 0 && (
+              <div>
+                <h3 className="mb-2 text-sm font-semibold text-slate-800">Colour</h3>
+                <div className="flex flex-wrap gap-3">
+                  {coloursFor(item).map((c) => (
+                    <button type="button" key={c} onClick={() => setColour(c)}
+                      className={cn("w-32 overflow-hidden rounded-xl border-2 text-center", colour === c ? "border-brand-600 ring-2 ring-brand-200" : "border-slate-200 hover:border-brand-300")}>
+                      {colourImage(item, c) && <img src={colourImage(item, c)!} alt={c} className="h-28 w-full bg-slate-50 object-contain" />}
+                      <div className="flex items-center justify-center gap-1 py-1.5 text-sm font-medium">{colour === c && <Check className="h-4 w-4 text-brand-700" />}{c}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {item.sizes.length > 0 && (
+              <div>
+                <h3 className="mb-2 text-sm font-semibold text-slate-800">Size</h3>
+                <div className="flex flex-wrap gap-2">
+                  {item.sizes.map((s) => (
+                    <button type="button" key={s} onClick={() => setSize(s)}
+                      className={cn("flex h-12 w-12 items-center justify-center rounded-full border-2 text-sm font-bold", size === s ? "border-brand-700 bg-brand-700 text-white" : "border-slate-400 bg-white text-slate-800 hover:border-brand-500")}>
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="grid gap-3 sm:grid-cols-3">
+              {item.personalised && (
+                <Field label="Name on the uniform" required className="sm:col-span-2">
+                  <Input value={nameOn} maxLength={40} onChange={(e) => setNameOn(e.target.value)} />
+                </Field>
+              )}
+              <Field label="Quantity" required>
+                <Input type="number" min={1} max={50} value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+              </Field>
+            </div>
+            <div className="rounded-lg bg-brand-50 px-4 py-3 text-sm">
+              <div>Price: <strong>{item.sizes.length && !size ? priceText(item) : formatRand(unit)}</strong>{qty > 1 && <> × {qty}</>}</div>
+              <div className="text-base">Amount to pay: <strong>{item.sizes.length && !size ? "choose a size" : formatRand(unit * qty)}</strong></div>
+              {item.order_note && <p className="mt-1 text-red-700"><strong>Please note:</strong> {item.order_note}</p>}
+            </div>
+            {payOnline ? (
+              <>
+                {missing && <p className="text-sm text-amber-700">{missing}</p>}
+                <PayOnlineButton disabled={!!missing} label={missing ? "Pay online" : `Pay ${formatRand(unit * qty)} online and order`}
+                  target={{ kind: "uniform", item_id: item.id, size: size || undefined, colour: colour || undefined, quantity: qty, name_on_uniform: item.personalised ? nameOn.trim() : undefined }} />
+              </>
+            ) : (
+              <Alert tone="gold">Online payment is not switched on yet. To order, pay by EFT with your student number <strong>{student.student_number}</strong> as the reference and send the proof of payment to the office.</Alert>
+            )}
+          </>
+        )}
+      </div>
+    </Card>
+  );
+}

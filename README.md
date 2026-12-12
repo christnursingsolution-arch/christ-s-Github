@@ -725,3 +725,9 @@ Run `supabase/migrations/20261212000084_saw_golf_shirt.sql`. The golf shirt (pin
 ## Update 085: uniform colour by gender
 
 Run `supabase/migrations/20261212000085_colour_by_gender.sql`. Each colour of a uniform can be for Everyone / Females / Males (under its picture in Uniforms & prices). The Social Auxiliary Worker golf shirt: pink for females, green for males – in the reminder email and on the order screen.
+
+### Update 086 – uniforms ordered and paid online (PayFast) + tracking
+- Learners: **My Home → My Uniform**. They see their orders with a tracker (Ordered → Ready to collect → Collected) and can order a uniform for their course and gender and pay with PayFast.
+- When PayFast confirms the payment, the payment is recorded (category Uniform) and the order is created as **Ordered** automatically.
+- The uniform reminder email has an **Order & pay for my uniform** button (only when online payments are switched on) and a link to My Uniform.
+- Run `supabase/migrations/20261212000086_uniform_payfast.sql`, then redeploy the `application-email` function.

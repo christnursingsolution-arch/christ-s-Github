@@ -866,6 +866,11 @@ async function handlePayfastItn(req: Request) {
     status: "complete", pf_payment_id: data.pf_payment_id || null, amount_paid: Number(data.amount_gross), fee: data.amount_fee ? Math.abs(Number(data.amount_fee)) : null,
     payment_id: pay.id, itn: data, error: null, completed_at: new Date().toISOString(),
   }).eq("id", id);
+  // A uniform paid online: the order is created now, already paid ("Ordered").
+  if (rec.kind === "uniform") {
+    const { error: oErr } = await db.rpc("record_payfast_uniform_order", { _pf: id });
+    if (oErr) await db.from("payfast_payments").update({ error: `Paid, but the uniform order could not be created: ${oErr.message}. Please capture it by hand.` }).eq("id", id);
+  }
   return ok();
 }
 
@@ -1013,6 +1018,30 @@ async function startPayfast(req: Request, input: Record<string, unknown>) {
     if (!(amount >= 10) || amount > outstanding) return out({ error: `Choose an amount between R10 and ${rand(outstanding)}.` }, 400);
     rec = { kind: "tuition", student_id: st.id, amount, item_name: `Tuition – ${st.first_names} ${st.surname}`.replace(/\s+/g, " ").trim().slice(0, 100) };
     back = `${site}/my-file`;
+    person = { first: st.first_names, last: st.surname, email: st.email || who.user.email || null };
+  } else if (input.kind === "uniform") {
+    const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+    const { data: who } = token ? await db.auth.getUser(token).catch(() => ({ data: { user: null } })) : { data: { user: null } };
+    if (!who?.user) return out({ error: "Please log in first." }, 401);
+    const { data: st } = await db.from("students").select("id, first_names, surname, email").eq("user_id", who.user.id).maybeSingle();
+    if (!st) return out({ error: "No learner file is linked to your login." }, 403);
+    const str = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+    const itemId = str(input.item_id, 36);
+    if (!/^[0-9a-f-]{36}$/i.test(itemId)) return out({ error: "Choose a uniform item." }, 400);
+    const details = {
+      item_id: itemId, size: str(input.size, 20), colour: str(input.colour, 40),
+      quantity: Math.min(50, Math.max(1, Math.floor(Number(input.quantity) || 1))), name_on_uniform: str(input.name_on_uniform, 40),
+    };
+    const { data: total, error: qErr } = await db.rpc("uniform_order_quote", {
+      _student_id: st.id, _item_id: details.item_id, _size: details.size || null, _colour: details.colour || null,
+      _quantity: details.quantity, _name_on_uniform: details.name_on_uniform || null,
+    });
+    if (qErr) return out({ error: qErr.message }, 400);
+    const { data: it } = await db.from("uniform_items").select("name").eq("id", itemId).maybeSingle();
+    const what = [it?.name ?? "Uniform", details.colour, details.size && `size ${details.size}`, details.quantity > 1 && `x${details.quantity}`].filter(Boolean).join(" ");
+    rec = { kind: "uniform", student_id: st.id, amount: Number(total), details,
+      item_name: `Uniform – ${what} – ${st.first_names} ${st.surname}`.replace(/\s+/g, " ").trim().slice(0, 100) };
+    back = `${site}/my-uniform`;
     person = { first: st.first_names, last: st.surname, email: st.email || who.user.email || null };
   } else if (input.kind === "registration_fee") {
     let q = db.from("applications").select("*");
@@ -1344,6 +1373,9 @@ Deno.serve(async (req) => {
           return true;
         });
         const ordered = new Set(((orders ?? []) as any[]).map((o) => o.item_id ?? o.item_name));
+        // The learner's own uniform page: order, pay with PayFast and track orders.
+        const myUniform = `${portalSite("students")}/my-uniform`;
+        const payOnline = !!settings?.payfast_enabled && !!payfastConfig() && forMe.some((i) => Number(i.price) > 0);
         included = forMe.map((i) => i.name);
         const rows = forMe.map((i) => {
           // Colours for this learner's gender only (e.g. golf shirt: pink for females, green for males).
@@ -1372,9 +1404,12 @@ Deno.serve(async (req) => {
         inner = `<p>Dear ${esc(first)},</p>
           <p>This is a friendly reminder to <strong>order and pay for your uniform</strong> before classes start. Learners must wear the full uniform in class and during practical training. These are the uniforms for you:</p>
           ${rows ? `<table style="width:100%;border-collapse:collapse;font-size:14px;margin:12px 0">${rows}</table>` : ""}
-          <p>To order: tell the office which item, size${forMe.some((i) => i.colours?.length) ? ", colour" : ""} and quantity you need, and send your proof of payment. Please use your student number <strong>${esc(st.student_number ?? "")}</strong> as the payment reference.</p>
+          ${payOnline ? `<p><strong>Order and pay online:</strong> log in to your student portal, choose your uniform${forMe.some((i) => i.colours?.length) ? ", colour" : ""} and size, and pay securely by card or Instant EFT with PayFast. Your order is placed as soon as the payment goes through.</p>
+          ${button(`${myUniform}`, "Order & pay for my uniform")}
+          <p style="font-size:13px;color:#475569">Prefer to pay by EFT? You can still do that:</p>` : ""}
+          <p>${payOnline ? "To order by EFT" : "To order"}: tell the office which item, size${forMe.some((i) => i.colours?.length) ? ", colour" : ""} and quantity you need, and send your proof of payment. Please use your student number <strong>${esc(st.student_number ?? "")}</strong> as the payment reference.</p>
           ${settings?.account_number ? box(`<strong>Banking details</strong><br>${esc(settings.bank_name ?? "")}<br>Account name: ${esc(settings.account_name ?? "")}<br>Account number: ${esc(settings.account_number)}${settings.branch_code ? `<br>Branch code: ${esc(settings.branch_code)}` : ""}`) : ""}
-          <p>Once your order is placed you will get an email with a link to track it.</p>`;
+          <p>Once your order is placed you can follow it on your student portal: <a href="${esc(myUniform)}">My Uniform</a> shows every order and where it is (ordered, ready to collect, collected).</p>`;
         smsText = `${institution}: Hi ${first}, a reminder to order and pay for your uniform before classes start. The items, sizes and prices were emailed to you.${contactPhone ? ` Questions: ${contactPhone}` : ""}`;
       } else {
         const lines = String(settings?.stationery_list ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);

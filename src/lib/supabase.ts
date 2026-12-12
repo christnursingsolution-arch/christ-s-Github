@@ -46,7 +46,7 @@ export async function sendTimetableEmail(body: { group_id: string; period: "week
  * Registration fee: give the application's tracking token, or its reference + ID number.
  * Tuition: the logged-in learner pays (amount between R10 and what is outstanding).
  */
-export async function payWithPayfast(body: { kind: "registration_fee"; token?: string; reference?: string; id_number?: string } | { kind: "tuition"; amount: number }): Promise<string | null> {
+export async function payWithPayfast(body: { kind: "registration_fee"; token?: string; reference?: string; id_number?: string } | { kind: "tuition"; amount: number } | { kind: "uniform"; item_id: string; size?: string; colour?: string; quantity: number; name_on_uniform?: string }): Promise<string | null> {
   try {
     const { data, error } = await supabase.functions.invoke(EMAIL_FUNCTION, { body: { run: "payfast-start", fn: EMAIL_FUNCTION, origin: window.location.origin, ...body } });
     if (error) {

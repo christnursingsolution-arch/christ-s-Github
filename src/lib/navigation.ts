@@ -51,6 +51,8 @@ export const NAV_ITEMS: NavItem[] = [
     summary: "Your registers. Give the reason for an absence with proof.", planned: [] },
   { key: "my-payments", label: "My Payments", path: "/my-payments", icon: WalletIcon, roles: ["student"], phase: "live", inHub: "home",
     summary: "Your fees, payments, invoices and how to pay.", planned: [] },
+  { key: "my-uniform", label: "My Uniform", path: "/my-uniform", icon: Shirt, roles: ["student"], phase: "live", inHub: "home",
+    summary: "Order and pay for your uniform online, and follow your orders.", planned: [] },
   { key: "my-portal", label: "My Staff Portal", path: "/my-portal", icon: BriefcaseBusiness, roles: ["admin", "facilitator", "staff"], phase: "live", inHub: "home",
     summary: "Your own staff portal: messages, work, register and payslips.", planned: [] },
   // LEARNERS
