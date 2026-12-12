@@ -717,3 +717,7 @@ Run `supabase/migrations/20261212000082_uniform_gender.sql`. Each uniform has **
 ## Update 083: scrubs for every course except Social Auxiliary Worker
 
 Run `supabase/migrations/20261212000083_scrubs_all_courses.sql`. Puts *Female scrubs* and *Male scrubs* (R650, XS–XXXL, name + emblem, pictures from the order forms) on, for all courses except Social Auxiliary Worker. Other scrubs items are switched off (not deleted).
+
+## Update 084: Social Auxiliary Worker golf shirt
+
+Run `supabase/migrations/20261212000084_saw_golf_shirt.sql`. The golf shirt (pink / green, females and males) is switched on for the Social Auxiliary Worker course and goes in their uniform reminder; until a price is set it shows "Price: ask the office". Jackets are for every course.

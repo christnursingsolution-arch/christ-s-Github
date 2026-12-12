@@ -1338,7 +1338,6 @@ Deno.serve(async (req) => {
             const n = String(i.name ?? "").toLowerCase();
             if ((n.startsWith("female") && gender !== "female") || (n.startsWith("male") && gender !== "male")) return false;
           }
-          if (!(Number(i.price) > 0)) return false;
           const list = (i.qualification_ids ?? []) as string[];
           if (i.audience === "only") return myCourses.some((c) => list.includes(c));
           if (i.audience === "except") return !myCourses.some((c) => list.includes(c));
@@ -1362,7 +1361,7 @@ Deno.serve(async (req) => {
             return `<td style="padding:0 8px 0 0;vertical-align:top;text-align:center"><img src="${esc(url)}" alt="${esc(i.name)}" width="120" style="display:block;width:120px;height:auto;max-height:150px;border:1px solid #e2e8f0;border-radius:8px;background:#fff">${colour ? `<span style="font-size:11px;color:#64748b">${esc(colour)}</span>` : ""}</td>`;
           }).join("");
           const picRow = pics ? `<table role="presentation" style="border-collapse:collapse;margin-top:6px"><tr>${pics}</tr></table>` : "";
-          return `<tr><td style="padding:8px;border-bottom:1px solid #e2e8f0;vertical-align:top"><strong>${esc(i.name)}</strong>${done ? ' <span style="color:#15803d">(already ordered)</span>' : ""}${bits ? `<br><span style="font-size:12px;color:#64748b">${esc(bits)}</span>` : ""}${i.order_note ? `<br><span style="font-size:12px;color:#b91c1c">${esc(i.order_note)}</span>` : ""}${picRow}</td><td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;white-space:nowrap;vertical-align:top">${esc(rand(Number(i.price)))}${extra ? `<br><span style="font-size:11px;color:#64748b">${esc(extra)}</span>` : ""}</td></tr>`;
+          return `<tr><td style="padding:8px;border-bottom:1px solid #e2e8f0;vertical-align:top"><strong>${esc(i.name)}</strong>${done ? ' <span style="color:#15803d">(already ordered)</span>' : ""}${bits ? `<br><span style="font-size:12px;color:#64748b">${esc(bits)}</span>` : ""}${i.order_note ? `<br><span style="font-size:12px;color:#b91c1c">${esc(i.order_note)}</span>` : ""}${picRow}</td><td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;white-space:nowrap;vertical-align:top">${Number(i.price) > 0 ? esc(rand(Number(i.price))) : '<span style="font-size:12px;color:#64748b">Price: ask the office</span>'}${extra ? `<br><span style="font-size:11px;color:#64748b">${esc(extra)}</span>` : ""}</td></tr>`;
         }).join("");
         subject = `Reminder: please order your uniform – ${institution}`;
         inner = `<p>Dear ${esc(first)},</p>

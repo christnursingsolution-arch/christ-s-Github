@@ -648,7 +648,6 @@ function LearnerReminders({ student }: { student: Student }) {
     const names = (ids: string[]) => ids.map((id) => quals.data?.find((q) => q.id === id)?.title ?? "a course").join(", ");
     let why = "";
     if (!i.active) why = "switched off (tick “Available to order”)";
-    else if (!(Number(i.price) > 0)) why = "no price yet";
     else if (myGender && ig !== "all" && ig !== myGender) why = `for ${ig} learners`;
     else if (!itemAllowed(i, courses.data ?? [])) why = i.audience === "only" ? `only for ${names(i.qualification_ids)}` : `not for ${names(i.qualification_ids)}`;
     return { name: i.name, why };
