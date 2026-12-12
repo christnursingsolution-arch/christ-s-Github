@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ImagePlus, Pencil, Plus, Shirt, X } from "lucide-react";
+import { Copy, ImagePlus, Mail, Pencil, Plus, Shirt, X } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import {
   priceText, UNIFORM_IMAGE_BUCKET, uniformImageUrl, UniformOrderActions, UniformOrderForm, UniformOrderLine,
@@ -9,9 +9,10 @@ import {
 } from "@/components/UniformsPanel";
 import { useAuth } from "@/hooks/useAuth";
 import { useQualifications } from "@/hooks/useReferenceData";
-import { supabase } from "@/lib/supabase";
+import { sendLoginEmail, supabase } from "@/lib/supabase";
+import { applicationLink } from "@/lib/portalHost";
 import type { UniformItem, UniformStatus } from "@/lib/types";
-import { cn, friendlyError, fullName } from "@/lib/utils";
+import { cn, formatDateTime, friendlyError, fullName } from "@/lib/utils";
 
 type Tab = "orders" | "sizes" | "items";
 
@@ -19,10 +20,11 @@ function useLearners() {
   return useQuery({
     queryKey: ["uniforms", "learners"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("students").select("id, first_names, surname, student_number, qualification_id, phone, email")
+      // "*" so the order link (uniform_token) and gender come along once update 087 is run.
+      const { data, error } = await supabase.from("students").select("*")
         .in("status", ["active", "pending"]).order("surname").limit(3000);
       if (error) throw error;
-      return data as UniformLearner[];
+      return data as (UniformLearner & { uniform_token?: string | null; status?: string })[];
     },
   });
 }
@@ -93,13 +95,18 @@ function OrdersTab() {
               </>
             ) : (
               <>
-                <p className="text-sm">Ordering for <strong>{fullName(picked)}</strong> ({picked.student_number}) <button className="ml-2 text-brand-700 underline" onClick={() => setPicked(null)}>change</button></p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm">Ordering for <strong>{fullName(picked)}</strong> ({picked.student_number}) <button className="ml-2 text-brand-700 underline" onClick={() => setPicked(null)}>change</button></p>
+                  <ReminderButtons learner={picked} />
+                </div>
                 <UniformOrderForm student={picked} onDone={(m) => { setPicking(false); setPicked(null); setNotice(m); }} />
               </>
             )}
           </div>
         )}
       </Card>
+
+      <UniformReminders learners={learners.data ?? []} orderedIds={new Set((orders.data ?? []).filter((o) => o.status !== "cancelled").map((o) => o.student_id))} />
 
       <div className="flex flex-wrap items-center gap-3">
         <Select className="w-56" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
@@ -136,6 +143,101 @@ function OrdersTab() {
         )}
       </Card>
     </div>
+  );
+}
+
+type ReminderLearner = UniformLearner & { uniform_token?: string | null; status?: string };
+
+/** When each learner last got the uniform reminder. */
+function useLastUniformReminders() {
+  return useQuery({
+    queryKey: ["learner-reminders", "uniform-all"],
+    queryFn: async () => {
+      const { data } = await supabase.from("email_log").select("student_id, created_at").eq("email_type", "uniform_reminder").eq("success", true)
+        .order("created_at", { ascending: false }).limit(5000);
+      const map = new Map<string, string>();
+      for (const r of (data ?? []) as { student_id: string | null; created_at: string }[]) if (r.student_id && !map.has(r.student_id)) map.set(r.student_id, r.created_at);
+      return map;
+    },
+  });
+}
+
+const orderLink = (l: ReminderLearner) => (l.uniform_token ? `${applicationLink("").replace(/\/$/, "")}/uniform-order/${l.uniform_token}` : "");
+
+/** Send the uniform reminder email (with the order link) and copy the learner's order link. */
+function ReminderButtons({ learner, last, compact = false }: { learner: ReminderLearner; last?: string | null; compact?: boolean }) {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  async function send() {
+    if (!learner.email) return setMsg({ ok: false, text: "No email address on this learner's file." });
+    if (!confirm(`Send the uniform reminder to ${learner.email}?`)) return;
+    setBusy(true); setMsg(null);
+    const r = await sendLoginEmail({ run: "learner-reminder", student_id: learner.id, kind: "uniform" });
+    setBusy(false);
+    setMsg({ ok: r.ok, text: r.ok ? `Sent to ${learner.email}.` : /kind must be|Unknown run|not found/i.test(r.message) ? "Deploy the latest email function (Application-email) first." : r.message });
+    void queryClient.invalidateQueries({ queryKey: ["learner-reminders"] });
+  }
+  async function copy() {
+    const url = orderLink(learner);
+    if (!url) return setMsg({ ok: false, text: "Run database update 087 first – then every learner has an order link." });
+    try { await navigator.clipboard.writeText(url); setMsg({ ok: true, text: "Order link copied – paste it in WhatsApp or SMS." }); } catch { setMsg({ ok: true, text: url }); }
+  }
+  return (
+    <div className={cn("flex flex-col gap-1", compact ? "items-end" : "items-start sm:items-end")}>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="gold" loading={busy} disabled={!learner.email} onClick={send}><Mail className="h-4 w-4" /> Send uniform reminder</Button>
+        <Button size="sm" variant="outline" onClick={copy}><Copy className="h-4 w-4" /> Copy order link</Button>
+      </div>
+      {last !== undefined && <span className="text-xs text-slate-400">{last ? `Reminder sent ${formatDateTime(last)}` : "No reminder sent yet"}</span>}
+      {msg && <span className={cn("text-xs", msg.ok ? "text-brand-700" : "text-red-600")}>{msg.text}</span>}
+    </div>
+  );
+}
+
+/** Learners who have not ordered a uniform yet, with one-click reminders. */
+function UniformReminders({ learners, orderedIds }: { learners: ReminderLearner[]; orderedIds: Set<string> }) {
+  const last = useLastUniformReminders();
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [onlyNotOrdered, setOnlyNotOrdered] = useState(true);
+  const t = search.trim().toLowerCase();
+  const list = learners
+    .filter((l) => !onlyNotOrdered || !orderedIds.has(l.id))
+    .filter((l) => !t || [l.first_names, l.surname, l.student_number, `${l.first_names} ${l.surname}`].some((v) => v?.toLowerCase().includes(t)));
+  const notOrdered = learners.filter((l) => !orderedIds.has(l.id)).length;
+  return (
+    <Card>
+      <CardHeader title="Uniform reminders"
+        description={`The email lists the learner's uniforms (by course and gender) with pictures and prices, and has their order link: they order, pay online or upload the POP – no login needed. ${notOrdered} learner${notOrdered === 1 ? " has" : "s have"} not ordered yet.`}
+        action={<Button size="sm" variant={open ? "outline" : "gold"} onClick={() => setOpen(!open)}><Mail className="h-4 w-4" /> {open ? "Close" : "Send reminders"}</Button>} />
+      {open && (
+        <div className="space-y-3 p-5">
+          <div className="flex flex-wrap items-center gap-3">
+            <Input className="w-72" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search learner or student number" />
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" checked={onlyNotOrdered} onChange={(e) => setOnlyNotOrdered(e.target.checked)} /> Only learners who have not ordered yet
+            </label>
+          </div>
+          {!list.length ? <p className="text-sm text-slate-500">No learners here.</p> : (
+            <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+              {list.slice(0, 100).map((l) => (
+                <li key={l.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                  <div className="text-sm">
+                    <Link to={`/students/${l.id}`} className="font-medium text-brand-700 hover:underline">{fullName(l)}</Link>
+                    <span className="text-slate-500"> · {l.student_number}</span>
+                    {orderedIds.has(l.id) && <Badge tone="green">Has ordered</Badge>}
+                    {!l.email && <div className="text-xs text-red-600">No email address</div>}
+                  </div>
+                  <ReminderButtons learner={l} last={last.data?.get(l.id) ?? null} compact />
+                </li>
+              ))}
+            </ul>
+          )}
+          {list.length > 100 && <p className="text-xs text-slate-500">Showing the first 100 – search to find others.</p>}
+        </div>
+      )}
+    </Card>
   );
 }
 
