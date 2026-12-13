@@ -14,6 +14,21 @@ interface AuthState {
   primaryRole: AppRole | null;
   refresh: () => Promise<void>;
   signOut: () => Promise<void>;
+  /** The roles the person really has (roles above can be a Management preview). */
+  realRoles: AppRole[];
+  /** Management only: look at the Admin Portal or a learner's Student Portal. */
+  preview: Preview | null;
+  setPreview: (p: Preview | null) => void;
+}
+
+export type Preview = { portal: "admin" } | { portal: "student"; studentId: string; studentName: string };
+const PREVIEW_KEY = "cns-portal-preview";
+function readPreview(): Preview | null {
+  try { return JSON.parse(sessionStorage.getItem(PREVIEW_KEY) ?? "null") as Preview | null; } catch { return null; }
+}
+/** Read by the Supabase client: a Student Portal preview may only look, never change anything. */
+export function studentPreviewActive() {
+  return readPreview()?.portal === "student";
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -24,6 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [roles, setRoles] = useState<AppRole[]>([]);
   const [loading, setLoading] = useState(isSupabaseConfigured);
+  const [preview, setPreviewState] = useState<Preview | null>(readPreview);
 
   async function loadUser(s: Session | null) {
     setSession(s);
@@ -52,19 +68,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  const hasRole = (...wanted: AppRole[]) => wanted.some((w) => roles.includes(w));
+  // Only Management can preview another portal; everyone else always sees their own.
+  const isManagement = roles.includes("super_admin");
+  const active = isManagement ? preview : null;
+  const effective: AppRole[] = !active ? roles : active.portal === "admin" ? ["admin"] : ["student"];
+  const hasRole = (...wanted: AppRole[]) => wanted.some((w) => effective.includes(w));
+  const setPreview = (p: Preview | null) => {
+    if (p && !isManagement) return;
+    if (p) sessionStorage.setItem(PREVIEW_KEY, JSON.stringify(p)); else sessionStorage.removeItem(PREVIEW_KEY);
+    setPreviewState(p);
+  };
   const value: AuthState = {
     session,
     profile,
-    roles,
+    roles: effective,
     loading,
     hasRole,
     isAdmin: hasRole("super_admin", "admin"),
-    primaryRole: ROLE_ORDER.find((r) => roles.includes(r)) ?? null,
+    primaryRole: ROLE_ORDER.find((r) => effective.includes(r)) ?? null,
     refresh: () => loadUser(session),
     signOut: async () => {
+      sessionStorage.removeItem(PREVIEW_KEY);
       await supabase.auth.signOut();
     },
+    realRoles: roles,
+    preview: active,
+    setPreview,
   };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -1,10 +1,10 @@
+import { useMyStudent } from "@/lib/portal";
 import { useQuery } from "@tanstack/react-query";
 import { Camera, ShieldCheck, UserRound } from "lucide-react";
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, Card, CardHeader, EmptyState, PageHeader, Spinner } from "@/components/ui";
 import { StudentStatusBadge } from "@/components/StatusBadges";
-import { useAuth } from "@/hooks/useAuth";
 import { STUDENT_FILES_BUCKET, supabase } from "@/lib/supabase";
 import type { Student } from "@/lib/types";
 import { formatDate, fullName, isBirthdayToday, MODE_LABELS } from "@/lib/utils";
@@ -19,15 +19,7 @@ import { useGroups, useInstitutionSettings, useQualifications } from "@/hooks/us
 
 /** Learner portal home: a summary, notices and the student's own read-only file. */
 export default function MyProfile() {
-  const { session } = useAuth();
-  const mine = useQuery({
-    queryKey: ["my-student-record", session?.user.id],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("students").select("*").eq("user_id", session!.user.id).maybeSingle();
-      if (error) throw error;
-      return data as Student | null;
-    },
-  });
+  const mine = useMyStudent();
   const { documents, photo } = useStudentFile(mine.data?.id);
 
   if (mine.isLoading) return <Spinner />;

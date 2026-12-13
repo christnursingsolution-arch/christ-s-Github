@@ -85,12 +85,15 @@ export const sessionEnd = (s: { session_date: string; end_time: string }) => new
 
 /** The logged-in learner's own student file. */
 export function useMyStudent() {
-  const { session } = useAuth();
+  const { session, preview } = useAuth();
+  // Management previewing the Student Portal sees the chosen learner's portal.
+  const previewId = preview?.portal === "student" ? preview.studentId : null;
   return useQuery({
-    queryKey: ["my-student-record", session?.user.id],
+    queryKey: ["my-student-record", session?.user.id, previewId],
     enabled: Boolean(session),
     queryFn: async () => {
-      const { data, error } = await supabase.from("students").select("*").eq("user_id", session!.user.id).maybeSingle();
+      const q = supabase.from("students").select("*");
+      const { data, error } = await (previewId ? q.eq("id", previewId) : q.eq("user_id", session!.user.id)).maybeSingle();
       if (error) throw error;
       return data as Student | null;
     },

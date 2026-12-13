@@ -79,7 +79,7 @@ const MARKERS: AppRole[] = ["super_admin", "facilitator"];
 
 /** Signed in with at least one role, otherwise sign-in page / awaiting-access screen. */
 function Protected({ children }: { children: ReactNode }) {
-  const { session, loading, roles } = useAuth();
+  const { session, loading, realRoles: roles } = useAuth();
   const { pathname } = useLocation();
   // applications.<domain> opens straight on the application form.
   if (pathname === "/" && isApplicationsHost()) return <Navigate to={APPLICATION_FORM_PATH} replace />;

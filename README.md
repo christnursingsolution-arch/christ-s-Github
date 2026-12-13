@@ -738,3 +738,9 @@ Run `supabase/migrations/20261212000085_colour_by_gender.sql`. Each colour of a 
 - The same page lists all their uniform orders with the tracker. My Home → My Uniform in the student portal shows the same page.
 - SAW golf shirt: pink = females only, green = everyone.
 - Run `supabase/migrations/20261212000087_uniform_order_link.sql`, then redeploy the `application-email` function.
+
+### Management: view the Admin Portal and Student Portal
+- Management only: top bar → **View portal** → Management Portal / Admin Portal / Student Portal… (choose a learner).
+- Admin Portal: the menus and pages exactly as administrators see them (Management keeps its own rights).
+- Student Portal: that learner's own portal, **look only** – every change, upload, payment or message is blocked while previewing.
+- A yellow bar shows what you are viewing, with **Back to Management**. Signing out ends the preview.

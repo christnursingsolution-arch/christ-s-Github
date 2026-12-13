@@ -9,6 +9,7 @@ import { cn, ROLE_LABELS } from "@/lib/utils";
 import { Logo } from "./Logo";
 import { NotificationBell } from "./NotificationBell";
 import { GlobalSearch } from "./GlobalSearch";
+import { PortalPreviewBanner, PortalPreviewMenu } from "./PortalPreview";
 
 export function AppLayout() {
   const { profile, primaryRole, hasRole, signOut, session } = useAuth();
@@ -153,6 +154,7 @@ export function AppLayout() {
           </div>
           {hasRole("super_admin", "admin", "facilitator") && <GlobalSearch />}
           <div className="flex items-center gap-3">
+            <PortalPreviewMenu />
             <NotificationBell />
             <div className="hidden text-right sm:block">
               <div className="text-sm font-medium text-slate-800">{name}</div>
@@ -164,6 +166,7 @@ export function AppLayout() {
             </button>
           </div>
         </header>
+        <PortalPreviewBanner />
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 print:overflow-visible print:p-0">
           {hub && tabs.length > 0 && (
             <div className="mb-6 print:hidden">

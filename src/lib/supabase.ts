@@ -7,10 +7,40 @@ const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 export const isSupabaseConfigured = Boolean(url && anonKey);
 
 // When not configured, the app shows a setup screen instead of using this client.
+/** Message when Management tries to change something while looking at a learner's Student Portal. */
+export const PREVIEW_ONLY = "Preview only: Management is looking at this learner's Student Portal, so nothing can be changed or sent here. Go back to Management to make changes.";
+const CHANGING_RPC = /^(create|decide|give|place|set|submit|withdraw|record|update|delete|mark|send|request|approve|reject|cancel|add|remove|save|upsert|insert|link|unlink|claim|accept|register|enrol|book|pay|upload)_/;
+
+/**
+ * While Management previews a learner's Student Portal (see useAuth), every request that
+ * would change data is stopped here: the preview can only look.
+ */
+async function previewGuardFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  let previewing = false;
+  try { previewing = (JSON.parse(sessionStorage.getItem("cns-portal-preview") ?? "null") as { portal?: string } | null)?.portal === "student"; } catch { /* no preview */ }
+  if (previewing) {
+    const u = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+    const path = u.pathname;
+    let blocked = false;
+    if (path.startsWith("/rest/v1/rpc/")) blocked = CHANGING_RPC.test(path.slice("/rest/v1/rpc/".length));
+    else if (path.startsWith("/rest/v1/")) blocked = method !== "GET" && method !== "HEAD";
+    else if (path.startsWith("/storage/v1/object")) blocked = method !== "GET" && method !== "HEAD" && !path.includes("/object/sign/");
+    else if (path.startsWith("/functions/v1/")) {
+      const body = typeof init?.body === "string" ? init.body : "";
+      blocked = !/"run"\s*:\s*"uniform-link"/.test(body);
+    }
+    if (blocked) {
+      return new Response(JSON.stringify({ message: PREVIEW_ONLY, error: PREVIEW_ONLY }), { status: 403, headers: { "Content-Type": "application/json" } });
+    }
+  }
+  return fetch(input, init);
+}
+
 export const supabase: SupabaseClient = createClient(
   url || "http://localhost:54321",
   anonKey || "not-configured",
-  { auth: { persistSession: true, autoRefreshToken: true } },
+  { auth: { persistSession: true, autoRefreshToken: true }, global: { fetch: previewGuardFetch } },
 );
 
 export const STUDENT_FILES_BUCKET = "student-files";
