@@ -38,8 +38,28 @@ const width = (className?: string) => (className && /(^|\s)w-/.test(className) ?
 const fieldBase =
   "rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 disabled:bg-slate-50";
 
-export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(({ className, ...props }, ref) => (
-  <input ref={ref} className={cn(fieldBase, width(className), "h-10", className)} {...props} />
+/**
+ * Names and addresses: a capital at the start of every name, the rest small letters.
+ * "tHANDI mary-JANE" -> "Thandi Mary-Jane", "12 main ROAD" -> "12 Main Road".
+ */
+export function nameCase(value: string) {
+  return value.toLowerCase().replace(/(^|[\s\-'’.(/])(\p{L})/gu, (_m, before: string, letter: string) => before + letter.toUpperCase());
+}
+
+export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { capitalize?: boolean }>(({ className, capitalize, onChange, ...props }, ref) => (
+  <input ref={ref} className={cn(fieldBase, width(className), "h-10", className)} {...props}
+    autoCapitalize={capitalize ? "words" : props.autoCapitalize}
+    onChange={capitalize && onChange ? (e) => {
+      // Fix the letters as the person types; the cursor stays where it was.
+      const el = e.target;
+      const fixed = nameCase(el.value);
+      if (fixed !== el.value) {
+        const [start, end] = [el.selectionStart, el.selectionEnd];
+        el.value = fixed;
+        if (start !== null && end !== null) { try { el.setSelectionRange(start, end); } catch { /* not a text box */ } }
+      }
+      onChange(e);
+    } : onChange} />
 ));
 Input.displayName = "Input";
 

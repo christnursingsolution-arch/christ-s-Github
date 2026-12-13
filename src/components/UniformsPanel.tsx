@@ -278,7 +278,7 @@ export function UniformOrderForm({ student, onDone }: { student: UniformLearner;
           <div className="grid gap-3 sm:grid-cols-3">
             {item.personalised && (
               <Field label="Name on the uniform" required className="sm:col-span-2" hint="Each uniform has the learner's own name on it.">
-                <Input value={nameOn} maxLength={40} onChange={(e) => setNameOn(e.target.value)} />
+                <Input value={nameOn} maxLength={40} onChange={(e) => setNameOn(e.target.value)} capitalize />
               </Field>
             )}
             <Field label="Quantity" required>

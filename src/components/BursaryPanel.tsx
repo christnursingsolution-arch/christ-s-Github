@@ -208,7 +208,7 @@ function BursaryForm({ bursary, applicationId, studentId, onDone }: { bursary: B
     <div className="grid gap-3 sm:grid-cols-2">
       {error && <div className="sm:col-span-2"><Alert>{error}</Alert></div>}
       <Field label="Bursary or sponsor" required className="sm:col-span-2"><Input value={v.provider} onChange={set("provider")} maxLength={200} /></Field>
-      <Field label="Contact person"><Input value={v.contact_name} onChange={set("contact_name")} /></Field>
+      <Field label="Contact person"><Input value={v.contact_name} onChange={set("contact_name")} capitalize /></Field>
       <Field label="Phone"><Input value={v.contact_phone} onChange={set("contact_phone")} /></Field>
       <Field label="Email"><Input type="email" value={v.contact_email} onChange={set("contact_email")} /></Field>
       <Field label="Reference number"><Input value={v.reference} onChange={set("reference")} /></Field>

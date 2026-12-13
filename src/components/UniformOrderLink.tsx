@@ -225,7 +225,7 @@ export function UniformOrderLink({ token, fromPortal = false }: { token?: string
                 </div>
                 {item.personalised && (
                   <Field label="Name on the uniform" required className="min-w-[14rem] flex-1">
-                    <Input value={nameOn} maxLength={40} onChange={(e) => setNameOn(e.target.value)} />
+                    <Input value={nameOn} maxLength={40} onChange={(e) => setNameOn(e.target.value)} capitalize />
                   </Field>
                 )}
               </div>

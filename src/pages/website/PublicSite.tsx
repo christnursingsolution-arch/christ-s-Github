@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, CalendarDays, CheckCircle2, Clock, Mail, MapPin, Menu, Megaphone, Newspaper, Phone, Send, X } from "lucide-react";
-import { Alert, Spinner } from "@/components/ui";
+import { Alert, Spinner, nameCase } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import type { WebsiteCourse, WebsiteCourseCategory, WebsiteLayout, WebsitePost, WebsiteSettings } from "@/lib/types";
@@ -652,7 +652,7 @@ function EnquiryForm({ courses, course }: { courses: WebsiteCourse[]; course?: s
   return (
     <form onSubmit={submit} className="space-y-3">
       <h3 className={cn(H, "text-lg text-site-green")}>Send us an enquiry</h3>
-      <label className="block text-sm font-semibold">Name and surname *<input required className={cn(FIELD, "mt-1.5")} value={v.name} onChange={set("name")} maxLength={120} autoComplete="name" /></label>
+      <label className="block text-sm font-semibold">Name and surname *<input required className={cn(FIELD, "mt-1.5")} value={v.name} autoCapitalize="words" onChange={(e) => setV({ ...v, name: nameCase(e.target.value) })} maxLength={120} autoComplete="name" /></label>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block text-sm font-semibold">Phone / WhatsApp<input type="tel" className={cn(FIELD, "mt-1.5")} value={v.phone} onChange={set("phone")} maxLength={30} autoComplete="tel" /></label>
         <label className="block text-sm font-semibold">Email<input type="email" className={cn(FIELD, "mt-1.5")} value={v.email} onChange={set("email")} maxLength={160} autoComplete="email" /></label>

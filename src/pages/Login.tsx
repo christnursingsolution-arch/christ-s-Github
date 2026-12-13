@@ -115,7 +115,7 @@ export default function Login() {
               {mode === "signup" && (
                 <>
                   <Field label="Full name" required>
-                    <Input value={fullName} onChange={(e) => setFullName(e.target.value)} required autoComplete="name" />
+                    <Input value={fullName} onChange={(e) => setFullName(e.target.value)} required autoComplete="name" capitalize />
                   </Field>
                   {!portal && <Field label="I am joining as" required>
                     <Select value={joiningAs} onChange={(e) => setJoiningAs(e.target.value as typeof joiningAs)} required>

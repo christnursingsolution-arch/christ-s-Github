@@ -806,7 +806,7 @@ function FaqReviewForm({ item, onDone }: { item: Editable; onDone: () => void })
         {isFaq
           ? <Field label="Answer" required className="sm:col-span-2"><Textarea required rows={4} value={v.b} onChange={(e) => setV({ ...v, b: e.target.value })} /></Field>
           : <>
-              <Field label="Learner’s name" required><Input required maxLength={80} value={v.b} onChange={(e) => setV({ ...v, b: e.target.value })} /></Field>
+              <Field label="Learner’s name" required><Input required maxLength={80} value={v.b} onChange={(e) => setV({ ...v, b: e.target.value })} capitalize /></Field>
               <Field label="Programme, year"><Input maxLength={80} value={v.c} onChange={(e) => setV({ ...v, c: e.target.value })} placeholder="e.g. Home-Based Care Worker, 2026" /></Field>
             </>}
         <Field label="Order" hint="Smaller numbers show first."><Input type="number" value={v.sort_order} onChange={(e) => setV({ ...v, sort_order: e.target.value })} /></Field>

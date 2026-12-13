@@ -144,8 +144,8 @@ export default function StudentForm() {
             <Field label="Student number" required={isEdit} hint={isEdit ? "Change it only if needed, e.g. to keep a learner's old number. It must not be used by anyone else." : "Leave empty to create one automatically, or type the learner's existing number."}>
               <Input value={studentNumber} onChange={(e) => setStudentNumber(e.target.value)} placeholder={isEdit ? "" : "Automatic"} className="font-mono" />
             </Field>
-            <Field label="First name(s)" required><Input value={values.first_names} onChange={set("first_names")} required /></Field>
-            <Field label="Surname" required><Input value={values.surname} onChange={set("surname")} required /></Field>
+            <Field label="First name(s)" required><Input value={values.first_names} onChange={set("first_names")} required capitalize /></Field>
+            <Field label="Surname" required><Input value={values.surname} onChange={set("surname")} required capitalize /></Field>
             <Field label="ID / passport number" hint="A SA ID number fills in date of birth and gender.">
               <Input value={values.id_number} onChange={set("id_number")} onBlur={onIdNumberBlur} />
             </Field>
@@ -196,9 +196,9 @@ export default function StudentForm() {
             <Field label="Cellphone number"><Input type="tel" value={values.phone} onChange={set("phone")} /></Field>
             <Field label="Alternative number"><Input type="tel" value={values.alternative_phone} onChange={set("alternative_phone")} /></Field>
             <Field label="Email address"><Input type="email" value={values.email} onChange={set("email")} /></Field>
-            <Field label="Street address" className="sm:col-span-2"><Input value={values.address_line1} onChange={set("address_line1")} /></Field>
-            <Field label="Suburb"><Input value={values.address_line2} onChange={set("address_line2")} /></Field>
-            <Field label="City / town"><Input value={values.city} onChange={set("city")} /></Field>
+            <Field label="Street address" className="sm:col-span-2"><Input value={values.address_line1} onChange={set("address_line1")} capitalize /></Field>
+            <Field label="Suburb"><Input value={values.address_line2} onChange={set("address_line2")} capitalize /></Field>
+            <Field label="City / town"><Input value={values.city} onChange={set("city")} capitalize /></Field>
             <Field label="Province">
               <Select value={values.province} onChange={set("province")}>
                 <option value="">Select…</option>
@@ -212,7 +212,7 @@ export default function StudentForm() {
         <Card>
           <CardHeader title="Emergency contact" />
           <div className="grid gap-4 p-5 sm:grid-cols-3">
-            <Field label="Full name"><Input value={values.emergency_contact_name} onChange={set("emergency_contact_name")} /></Field>
+            <Field label="Full name"><Input value={values.emergency_contact_name} onChange={set("emergency_contact_name")} capitalize /></Field>
             <Field label="Relationship"><Input value={values.emergency_contact_relationship} onChange={set("emergency_contact_relationship")} placeholder="e.g. Mother" /></Field>
             <Field label="Phone number"><Input type="tel" value={values.emergency_contact_phone} onChange={set("emergency_contact_phone")} /></Field>
           </div>

@@ -84,12 +84,12 @@ function WorkplaceForm({ workplace, onDone }: { workplace: Workplace | null; onD
         <Select value={f.kind} onChange={set("kind")}>{Object.entries(WORKPLACE_KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
       </Field>
       <Field label="Max learners at a time"><Input type="number" min="0" value={f.max_learners} onChange={set("max_learners")} /></Field>
-      <Field label="Contact person / supervisor"><Input value={f.contact_person} onChange={set("contact_person")} /></Field>
+      <Field label="Contact person / supervisor"><Input value={f.contact_person} onChange={set("contact_person")} capitalize /></Field>
       <Field label="Position"><Input value={f.contact_position} onChange={set("contact_position")} placeholder="e.g. Operational manager" /></Field>
       <Field label="Phone"><Input value={f.contact_phone} onChange={set("contact_phone")} /></Field>
       <Field label="Email"><Input type="email" value={f.contact_email} onChange={set("contact_email")} /></Field>
       <Field label="Street address" className="sm:col-span-2"><Input value={f.address} onChange={set("address")} /></Field>
-      <Field label="Town"><Input value={f.town} onChange={set("town")} /></Field>
+      <Field label="Town"><Input value={f.town} onChange={set("town")} capitalize /></Field>
       <Field label="QCTO workplace approval no." hint="If the workplace is approved."><Input value={f.approval_number} onChange={set("approval_number")} /></Field>
       <Field label="Agreement (MOU) from"><Input type="date" value={f.agreement_start} onChange={set("agreement_start")} /></Field>
       <Field label="Agreement expires" hint="You get an email before it expires."><Input type="date" value={f.agreement_expiry} onChange={set("agreement_expiry")} /></Field>

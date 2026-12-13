@@ -327,8 +327,8 @@ export default function Apply() {
             </Section>
 
             <Section n={2} title="Personal details">
-              <Field label="First name(s)" required><Input value={values.first_names} onChange={set("first_names")} required autoComplete="given-name" /></Field>
-              <Field label="Surname" required><Input value={values.surname} onChange={set("surname")} required autoComplete="family-name" /></Field>
+              <Field label="First name(s)" required><Input value={values.first_names} onChange={set("first_names")} required capitalize autoComplete="given-name" /></Field>
+              <Field label="Surname" required><Input value={values.surname} onChange={set("surname")} required capitalize autoComplete="family-name" /></Field>
               <Field label="ID or passport number" required><Input value={values.id_number} onChange={set("id_number")} onBlur={onIdBlur} required /></Field>
               <Field label="Date of birth"><Input type="date" value={values.date_of_birth} onChange={set("date_of_birth")} /></Field>
               <Field label="Gender">
@@ -353,9 +353,9 @@ export default function Apply() {
               <Field label="Cellphone number" required><Input type="tel" value={values.phone} onChange={set("phone")} required autoComplete="tel" /></Field>
               <Field label="Alternative number"><Input type="tel" value={values.alternative_phone} onChange={set("alternative_phone")} /></Field>
               <Field label="Email address" className="sm:col-span-2"><Input type="email" value={values.email} onChange={set("email")} autoComplete="email" /></Field>
-              <Field label="Street address" className="sm:col-span-2"><Input value={values.address_line1} onChange={set("address_line1")} autoComplete="address-line1" /></Field>
-              <Field label="Suburb"><Input value={values.address_line2} onChange={set("address_line2")} /></Field>
-              <Field label="City / town"><Input value={values.city} onChange={set("city")} /></Field>
+              <Field label="Street address" className="sm:col-span-2"><Input value={values.address_line1} onChange={set("address_line1")} capitalize autoComplete="address-line1" /></Field>
+              <Field label="Suburb"><Input value={values.address_line2} onChange={set("address_line2")} capitalize /></Field>
+              <Field label="City / town"><Input value={values.city} onChange={set("city")} capitalize /></Field>
               <Field label="Province">
                 <Select value={values.province} onChange={set("province")}><Options items={SA_PROVINCES} /></Select>
               </Field>
@@ -363,7 +363,7 @@ export default function Apply() {
             </Section>
 
             <Section n={4} title="Emergency contact">
-              <Field label="Full name"><Input value={values.emergency_contact_name} onChange={set("emergency_contact_name")} /></Field>
+              <Field label="Full name"><Input value={values.emergency_contact_name} onChange={set("emergency_contact_name")} capitalize /></Field>
               <Field label="Relationship"><Input value={values.emergency_contact_relationship} onChange={set("emergency_contact_relationship")} placeholder="e.g. Mother" /></Field>
               <Field label="Phone number"><Input type="tel" value={values.emergency_contact_phone} onChange={set("emergency_contact_phone")} /></Field>
             </Section>
@@ -372,7 +372,7 @@ export default function Apply() {
               <Field label="Highest grade / qualification passed">
                 <Select value={values.highest_grade} onChange={set("highest_grade")}><Options items={HIGHEST_GRADE_OPTIONS} /></Select>
               </Field>
-              <Field label="School or institution"><Input value={values.school_name} onChange={set("school_name")} /></Field>
+              <Field label="School or institution"><Input value={values.school_name} onChange={set("school_name")} capitalize /></Field>
               <Field label="How did you hear about us?">
                 <Select value={values.how_heard} onChange={set("how_heard")}><Options items={HOW_HEARD_OPTIONS} /></Select>
               </Field>
@@ -399,7 +399,7 @@ export default function Apply() {
                 <Field label="Name of the bursary or sponsor" required className="sm:col-span-2">
                   <Input value={bursary.provider} onChange={(e) => setBursary((b) => ({ ...b, provider: e.target.value }))} placeholder="e.g. HWSETA, employer or municipality" maxLength={200} />
                 </Field>
-                <Field label="Contact person at the sponsor"><Input value={bursary.contact_name} onChange={(e) => setBursary((b) => ({ ...b, contact_name: e.target.value }))} maxLength={200} /></Field>
+                <Field label="Contact person at the sponsor"><Input value={bursary.contact_name} onChange={(e) => setBursary((b) => ({ ...b, contact_name: e.target.value }))} capitalize maxLength={200} /></Field>
                 <Field label="Their phone number"><Input type="tel" value={bursary.contact_phone} onChange={(e) => setBursary((b) => ({ ...b, contact_phone: e.target.value }))} maxLength={40} /></Field>
                 <Field label="Their email address"><Input type="email" value={bursary.contact_email} onChange={(e) => setBursary((b) => ({ ...b, contact_email: e.target.value }))} maxLength={200} /></Field>
                 <Field label="Bursary / reference number"><Input value={bursary.reference} onChange={(e) => setBursary((b) => ({ ...b, reference: e.target.value }))} maxLength={100} /></Field>

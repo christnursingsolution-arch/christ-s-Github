@@ -98,8 +98,8 @@ function StaffForm({ current, onDone }: { current: StaffMember | null; onDone: (
       <Card>
         <CardHeader title="Personal & employment details" />
         <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label="First names" required><Input value={f.first_names} onChange={set("first_names")} required /></Field>
-          <Field label="Surname" required><Input value={f.surname} onChange={set("surname")} required /></Field>
+          <Field label="First names" required><Input value={f.first_names} onChange={set("first_names")} required capitalize /></Field>
+          <Field label="Surname" required><Input value={f.surname} onChange={set("surname")} required capitalize /></Field>
           <Field label="ID / passport number"><Input value={f.id_number} onChange={set("id_number")} /></Field>
           <Field label="Date of birth" hint="For birthday wishes. Not needed with a South African ID number – it is read from the ID.">
             <Input type="date" value={f.date_of_birth} onChange={set("date_of_birth")} />
