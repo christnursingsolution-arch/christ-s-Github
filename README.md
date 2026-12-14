@@ -793,3 +793,9 @@ Run `supabase/migrations/20261212000085_colour_by_gender.sql`. Each colour of a 
 - Their payment plan (and portal) gets the class's monthly fee / months (or full fee); learners without a plan get one. Payments already made stay. Every change is logged.
 - Run `supabase/migrations/20261214000094_apply_class_fees.sql` (after 093).
 - **Facilitator Portal…** (View portal menu): choose a facilitator and see their portal – their classes, timetable, registers, marksheets and online classes. Look only, like the Student Portal.
+
+## Attendance: day report and one register per period
+
+- **Attendance → Day report**: choose a day (and optionally a class) to see every register taken that day. Each learner shows P / L / A / E per period and a result for the day (Present, Part of the day, Absent, Excused, Not marked), with the absent learners listed by name. **Print / save as PDF** prints the report.
+- **Take register**: after choosing the class and date, the class's timetable periods for that day appear as buttons; tap one to fill in the times, module and venue. A new register starts on the first period that has no register yet.
+- Only one register per class per period: if a register already exists for an overlapping time on that day, saving is blocked and a link opens the existing register instead. No database update is needed for this.

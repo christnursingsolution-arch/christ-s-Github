@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, CheckCheck, Save, Trash2 } from "lucide-react";
@@ -8,7 +8,8 @@ import { useFacilitators, useModules } from "@/hooks/useReferenceData";
 import { useTeachingGroups } from "@/hooks/useTeachingGroups";
 import { supabase } from "@/lib/supabase";
 import { fetchClassLearners } from "@/lib/classLearners";
-import type { AttendanceRecord, AttendanceStatus, ClassSession, ModuleTopic, Student } from "@/lib/types";
+import type { AttendanceRecord, AttendanceStatus, ClassSession, ModuleTopic, Student, TimetableSlot } from "@/lib/types";
+import { localToday } from "./DayReport";
 import { ATTENDANCE_LABELS, cn, formatHours, friendlyError, fullName, shortTime, moduleLabel } from "@/lib/utils";
 
 interface Mark { status: AttendanceStatus; arrival: string; departure: string; notes: string }
@@ -28,7 +29,10 @@ function hoursFor(m: Mark, start: string, end: string) {
   return Math.max(0, (toMin(to) - toMin(from)) / 60);
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = localToday;
+/** 1 = Monday … 7 = Sunday, as the timetable stores it. */
+const weekday = (iso: string) => { const d = new Date(`${iso}T12:00:00`).getDay(); return d === 0 ? 7 : d; };
+const overlaps = (aStart: string, aEnd: string, bStart: string, bEnd: string) => aStart < bEnd && bStart < aEnd;
 
 export default function Register() {
   const { id } = useParams();
@@ -105,6 +109,48 @@ export default function Register() {
     },
   });
 
+  // The class's timetable periods on the chosen day.
+  const periods = useQuery({
+    queryKey: ["register-periods", form.group_id, form.session_date],
+    enabled: Boolean(form.group_id && form.session_date),
+    queryFn: async () => {
+      const { data, error } = await supabase.from("timetable_slots").select("*").eq("group_id", form.group_id)
+        .eq("day_of_week", weekday(form.session_date)).order("start_time");
+      if (error) throw error;
+      return (data as TimetableSlot[]).filter((t) => (!t.valid_from || t.valid_from <= form.session_date) && (!t.valid_to || t.valid_to >= form.session_date));
+    },
+  });
+
+  // Registers already taken for this class on this day (one register per period).
+  const sameDay = useQuery({
+    queryKey: ["class_sessions", "same-day", form.group_id, form.session_date],
+    enabled: Boolean(form.group_id && form.session_date),
+    queryFn: async () => {
+      const { data, error } = await supabase.from("class_sessions").select("id, module_id, start_time, end_time, status")
+        .eq("group_id", form.group_id).eq("session_date", form.session_date).order("start_time");
+      if (error) throw error;
+      return (data as { id: string; module_id: string | null; start_time: string; end_time: string; status?: string | null }[])
+        .filter((s) => s.id !== id && s.status !== "cancelled");
+    },
+  });
+  const clash = (sameDay.data ?? []).find((s) => overlaps(form.start_time, form.end_time, shortTime(s.start_time), shortTime(s.end_time)));
+  const takenFor = (start: string, end: string) => (sameDay.data ?? []).find((s) => overlaps(start, end, shortTime(s.start_time), shortTime(s.end_time)));
+  function choosePeriod(t: TimetableSlot) {
+    setForm((f) => ({ ...f, start_time: shortTime(t.start_time), end_time: shortTime(t.end_time), module_id: t.module_id ?? f.module_id,
+      venue: t.venue ?? f.venue, facilitator_id: isAdmin && t.facilitator_id ? t.facilitator_id : f.facilitator_id }));
+    if (t.module_id && t.module_id !== form.module_id) setTopicIds([]);
+  }
+
+  // A new register starts on the day's first period that has no register yet.
+  const autoPicked = useRef("");
+  useEffect(() => {
+    const key = `${form.group_id}|${form.session_date}`;
+    if (!isNew || params.get("start") || !periods.data || !sameDay.data || autoPicked.current === key) return;
+    autoPicked.current = key;
+    const free = periods.data.find((t) => !takenFor(shortTime(t.start_time), shortTime(t.end_time)));
+    if (free) choosePeriod(free);
+  }, [periods.data, sameDay.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // New register: everyone starts as present.
   useEffect(() => {
     if (!learners.data) return;
@@ -131,6 +177,7 @@ export default function Register() {
     e.preventDefault();
     setError("");
     if (form.end_time <= form.start_time) return setError("The end time must be after the start time.");
+    if (clash) return setError(`A register for this class was already taken for this period (${shortTime(clash.start_time)}–${shortTime(clash.end_time)}). Only one register per period: open that register to change it.`);
     setSaving(true);
     try {
       const payload = {
@@ -199,7 +246,7 @@ export default function Register() {
           <>
             <Link to="/attendance"><Button type="button" variant="outline"><ArrowLeft className="h-4 w-4" /> Back</Button></Link>
             {!isNew && canEdit && <Button type="button" variant="outline" className="text-red-600 hover:bg-red-50" onClick={remove}><Trash2 className="h-4 w-4" /></Button>}
-            {canEdit && <Button type="submit" variant="gold" loading={saving} disabled={!form.group_id}><Save className="h-4 w-4" /> Save register</Button>}
+            {canEdit && <Button type="submit" variant="gold" loading={saving} disabled={!form.group_id || Boolean(clash)}><Save className="h-4 w-4" /> Save register</Button>}
           </>
         }
       />
@@ -235,6 +282,48 @@ export default function Register() {
               </Field>
             )}
           </div>
+          {form.group_id && (
+            <div className="space-y-3 border-t border-slate-100 px-5 py-4">
+              {!!periods.data?.length && (
+                <div>
+                  <div className="mb-2 text-sm font-medium text-slate-700">Periods on the timetable for this day – tap one</div>
+                  <div className="flex flex-wrap gap-2">
+                    {periods.data.map((t) => {
+                      const m = moduleOptions.find((x) => x.id === t.module_id) ?? modules.data?.find((x) => x.id === t.module_id);
+                      const chosen = shortTime(t.start_time) === form.start_time && shortTime(t.end_time) === form.end_time;
+                      const done = takenFor(shortTime(t.start_time), shortTime(t.end_time));
+                      return (
+                        <button type="button" key={t.id} onClick={() => choosePeriod(t)}
+                          className={cn("rounded-lg border px-3 py-1.5 text-left text-xs transition",
+                            chosen ? "border-brand-700 bg-brand-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-brand-50")}>
+                          <span className="font-semibold">{shortTime(t.start_time)}–{shortTime(t.end_time)}</span>
+                          {m && <span> · {m.code ?? m.title}</span>}
+                          {done && <span className={chosen ? "" : "text-brand-700"}> · register taken</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              {!!sameDay.data?.length && (
+                <div className="text-sm text-slate-600">
+                  <span className="font-medium text-slate-700">Registers already taken for this class on this day: </span>
+                  {sameDay.data.map((s, i) => (
+                    <span key={s.id}>{i > 0 && ", "}<Link to={`/attendance/${s.id}`} className="text-brand-700 hover:underline">{shortTime(s.start_time)}–{shortTime(s.end_time)}</Link></span>
+                  ))}
+                </div>
+              )}
+              {clash && (
+                <Alert>
+                  A register for this class was already taken for this period ({shortTime(clash.start_time)}–{shortTime(clash.end_time)}). Only one register per period –{" "}
+                  <Link to={`/attendance/${clash.id}`} className="font-semibold underline">open that register</Link> to change it, or choose another period.
+                </Alert>
+              )}
+              {!periods.data?.length && !sameDay.data?.length && !clash && (
+                <p className="text-xs text-slate-500">No timetable periods for this class on this day. Type the start and end time of the period.</p>
+              )}
+            </div>
+          )}
         </Card>
 
         {form.module_id && (
