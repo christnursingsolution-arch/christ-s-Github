@@ -137,6 +137,10 @@ export function UniformOrderForm({ student, onDone }: { student: UniformLearner;
   const [onSite, setOnSite] = useState(false);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  // Already paid for and received (e.g. before the system): no POP, shows as Collected.
+  const [already, setAlready] = useState(false);
+  const [paidAmount, setPaidAmount] = useState("");
+  const [receivedOn, setReceivedOn] = useState(today());
 
   const courseIds = courses.data ?? [];
   // The learner's own gender first (from their registration); the others stay orderable, marked.
@@ -174,6 +178,7 @@ export function UniformOrderForm({ student, onDone }: { student: UniformLearner;
     if (item.colours.length && !colour) return setError("Choose the colour.");
     if (item.sizes.length && !size) return setError("Choose the size.");
     if (item.personalised && !nameOn.trim()) return setError("Type the name to put on the uniform.");
+    if (already) return saveAlready();
     if (!pop && !isManagement) return setError("Attach the proof of payment (POP). The order cannot be captured without it.");
     if (isManagement && !code) return setError("Type your management security code.");
     if (!isManagement && onSite && !code) return setError(ON_SITE_NEEDS_CODE);
@@ -204,6 +209,31 @@ export function UniformOrderForm({ student, onDone }: { student: UniformLearner;
       res.status === "ordered" ? "Order captured and payment recorded." : "Order captured. The payment was sent to Management for approval; the order goes ahead once it is approved.",
       mail.ok ? `The learner was emailed with a tracking link (${mail.message.replace(/^Email sent to /, "").replace(/\.$/, "")}).` : `The learner was not emailed: ${mail.message}`,
     ].join(" "));
+  }
+
+  async function saveAlready() {
+    if (!item) return;
+    const amount = Number(paidAmount || total);
+    if (!(amount > 0)) return setError("Type the amount the learner paid.");
+    if (!payDate || !receivedOn) return setError("Type the date paid and the date received.");
+    if (isManagement && !code) return setError("Type your management security code.");
+    if (!isManagement && onSite && !code) return setError(ON_SITE_NEEDS_CODE);
+    setSaving(true);
+    const { data, error } = await supabase.rpc("record_uniform_received" as never, {
+      _student_id: student.id,
+      _lines: [{ item_id: item.id, size: size || null, colour: colour || null, quantity: qty, name_on_uniform: item.personalised ? nameOn.trim() : null }],
+      _amount: amount, _payment_date: payDate, _received_date: receivedOn, _method: method,
+      _notes: notes.trim() || null, _key: code || null,
+    } as never);
+    setSaving(false);
+    if (error) return setError(/record_uniform_received/.test(error.message) ? "Run database update 092 in Supabase first." : friendlyError(error));
+    const res = (data ?? {}) as { status?: string };
+    const problem = approvalProblem(res.status);
+    if (problem) { setCode(""); return setError(problem); }
+    ["uniforms", "payments", "approvals", "invoices"].forEach((k) => queryClient.invalidateQueries({ queryKey: [k] }));
+    onDone(res.status === "recorded"
+      ? "Recorded: the uniform shows as paid and received (Collected). No email was sent to the learner."
+      : "Sent to Management for approval. Once approved, the uniform shows as paid and received (Collected).");
   }
 
   if (items.isLoading || courses.isLoading) return <Spinner />;
@@ -295,6 +325,32 @@ export function UniformOrderForm({ student, onDone }: { student: UniformLearner;
             {item.order_note && <p className="mt-1 text-red-700"><strong>Please note:</strong> {item.order_note}</p>}
           </div>
 
+          <label className={cn("flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm", already ? "border-brand-400 bg-brand-50" : "border-slate-200")}>
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand-700" checked={already} onChange={(e) => { setAlready(e.target.checked); setError(""); }} />
+            <span><span className="font-semibold text-slate-800">Already paid and received</span> <span className="text-slate-600">– the learner paid for this uniform and already has it (for example before the system). No proof of payment needed, no email is sent and no stock is taken off. It shows as Collected.</span></span>
+          </label>
+
+          {already ? (
+            <div>
+              <h3 className="mb-2 text-sm font-semibold text-slate-800">What was paid and when it was received</h3>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field label="Amount paid (R)" required hint={`Price now: ${item.sizes.length && !size ? "choose a size" : formatRand(total)}`}>
+                  <Input type="number" min="0.01" step="0.01" value={paidAmount} placeholder={total ? total.toFixed(2) : ""} onChange={(e) => setPaidAmount(e.target.value)} />
+                </Field>
+                <Field label="Date paid" required><Input type="date" max={today()} value={payDate} onChange={(e) => setPayDate(e.target.value)} /></Field>
+                <Field label="Date received" required><Input type="date" max={today()} value={receivedOn} onChange={(e) => setReceivedOn(e.target.value)} /></Field>
+                <Field label="Method" required>
+                  <Select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
+                    {Object.entries(PAYMENT_METHOD_LABELS).filter(([v]) => v !== "payfast").map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </Select>
+                </Field>
+                <div className="sm:col-span-3">
+                  <ManagerCodeChoice management={isManagement} onSite={onSite} onSiteChange={setOnSite} code={code} onCodeChange={setCode}
+                    sendLabel="It goes to Management to approve on their Approvals page. Once approved it shows as paid and received." />
+                </div>
+              </div>
+            </div>
+          ) : (
           <div>
             <h3 className="mb-2 text-sm font-semibold text-slate-800">Payment (must be made before the order is captured)</h3>
             <div className="grid gap-3 sm:grid-cols-3">
@@ -314,11 +370,12 @@ export function UniformOrderForm({ student, onDone }: { student: UniformLearner;
               </div>
             </div>
           </div>
+          )}
         </>
       )}
 
       <div className="flex gap-2">
-        <Button type="submit" loading={saving} disabled={!item}>{isManagement || onSite ? "Capture order" : "Capture order and send payment to Management"}</Button>
+        <Button type="submit" loading={saving} disabled={!item}>{already ? (isManagement || onSite ? "Record as paid and received" : "Send to Management") : isManagement || onSite ? "Capture order" : "Capture order and send payment to Management"}</Button>
         <Button type="button" variant="outline" onClick={() => onDone("")}>Cancel</Button>
       </div>
     </form>
@@ -452,11 +509,12 @@ export function UniformOrderLine({ order }: { order: UniformOrder }) {
         {order.size && <span className="text-sm text-slate-600">size {order.size}</span>}
         {order.quantity > 1 && <span className="text-sm text-slate-600">× {order.quantity}</span>}
         <Badge tone={st.tone}>{st.label}</Badge>
+        {order.received_before && <Badge tone="slate">Paid &amp; received before the system</Badge>}
       </div>
       <div className="text-xs text-slate-500">
         {order.status === "cancelled" ? <s>{formatRand(order.total)}</s> : formatRand(order.total)} · ordered {formatDate(order.created_at)}
         {order.name_on_uniform && ` · name: ${order.name_on_uniform}`}
-        {order.collected_at && ` · collected ${formatDate(order.collected_at)}`}
+        {order.collected_at && ` · ${order.received_before ? "received" : "collected"} ${formatDate(order.received_on ?? order.collected_at)}`}
         {order.cancel_reason && ` · cancelled: ${order.cancel_reason}`}
         {order.notes && ` · ${order.notes}`}
       </div>

@@ -771,3 +771,9 @@ Run `supabase/migrations/20261212000085_colour_by_gender.sql`. Each colour of a 
 - Management: the Edit pencil can change the date paid and the month.
 - Payments before the system: each row has **Month paying for** with On time / Late.
 - Run `supabase/migrations/20261214000091_payment_month.sql` (after 090).
+
+### Update 092 – uniform already paid and received
+- Uniform order form (Inventory & uniforms → Order uniform, or the learner's file → Uniforms): tick **Already paid and received**, choose the uniform/size/colour, type the amount paid, date paid and date received.
+- No proof of payment, no email to the learner, no stock taken off. The uniform shows as **Collected** with "Paid & received before the system", and the payment is on the uniform account.
+- Management with the security code: recorded at once. Administrators: goes to Management on Approvals.
+- Run `supabase/migrations/20261214000092_uniform_already_received.sql`.

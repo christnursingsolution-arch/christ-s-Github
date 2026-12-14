@@ -977,6 +977,9 @@ export interface UniformOrder {
   cancelled_at: string | null;
   cancelled_by: string | null;
   cancel_reason: string | null;
+  /** Paid and received before the system (update 092). */
+  received_before?: boolean;
+  received_on?: string | null;
 }
 
 export interface UniformAccount {
