@@ -17,7 +17,7 @@ import { InboxThread } from "@/components/InboxThread";
 import { EmailDelivery, ViewSentEmail, type EmailDeliveryInfo } from "@/components/EmailDelivery";
 import { managementDelete, notifyApplicant, sendApplicantEmail, supabase } from "@/lib/supabase";
 import type { ActionRequest, Application, ApplicationStatus } from "@/lib/types";
-import { formatDate, formatDateTime, formatRand, friendlyError, fullName, MODE_LABELS } from "@/lib/utils";
+import { formatDate, formatDateTime, formatRand, friendlyError, fullName, MODE_LABELS, payReference } from "@/lib/utils";
 
 const BUCKET = "application-files";
 
@@ -544,7 +544,7 @@ export default function ApplicationDetail() {
           </Card>
 
           {a.status !== "enrolled" ? (
-            <PaymentsPanel applicationId={a.id} registrationFeeDue={Number(a.registration_fee_due)} defaultReference={a.id_number} editable={a.status !== "withdrawn"} />
+            <PaymentsPanel applicationId={a.id} registrationFeeDue={Number(a.registration_fee_due)} defaultReference={payReference(a)} editable={a.status !== "withdrawn"} />
           ) : (
             <p className="px-1 text-xs text-slate-500">Payments for this applicant are now on their learner file.</p>
           )}

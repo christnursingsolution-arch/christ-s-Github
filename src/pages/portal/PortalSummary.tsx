@@ -55,7 +55,7 @@ export function PortalSummary({ student }: { student: Student }) {
         value={plan.data ? formatRand(outstanding) : "—"}
         sub={!plan.data ? "Payment plan not set up yet" : overdue ? <span className="font-semibold text-red-700">A payment is late</span> : nextPay ? `Next: ${formatRand(nextPay.balance)} by ${formatDate(nextPay.due_date)}` : lastPaid ? `Up to date · last paid ${formatDate(lastPaid)}` : "Up to date"} />
       <Tile to="/messages" icon={<MessageCircle className="h-4 w-4" />} label="Messages" alert={unread > 0}
-        value={unread ? `${unread} new` : "No new messages"} sub="Ask the office or your facilitator" />
+        value={unread ? `${unread} new` : "No new messages"} sub="Fee questions: admin desk only" />
     </div>
   );
 }

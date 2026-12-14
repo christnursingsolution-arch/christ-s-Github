@@ -9,7 +9,7 @@ import { useInstitutionSettings } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
 import { usePrintLog } from "@/lib/activity";
 import type { ActionRequest, Invoice } from "@/lib/types";
-import { formatDate, formatRand, friendlyError } from "@/lib/utils";
+import { formatDate, formatRand, friendlyError, payReference } from "@/lib/utils";
 
 export default function InvoicePrint() {
   const { id } = useParams();
@@ -188,7 +188,7 @@ export default function InvoicePrint() {
                 <div>Account number: {st.account_number}</div>
                 <div>Branch code: {st.branch_code}</div>
                 {st.account_type && <div>Account type: {st.account_type}</div>}
-                <div className="mt-1 font-semibold">Reference: {sn.student_number}</div>
+                <div className="mt-1 font-semibold">Reference: {payReference(sn)} (your name and surname)</div>
               </>
             ) : <div className="text-slate-500">Banking details not captured.</div>}
           </div>
@@ -197,7 +197,8 @@ export default function InvoicePrint() {
               <p>Monthly fees are payable between the {st.payment_window_start_day}th and the {st.payment_due_day}th of the following month. A late fee of {Number(st.late_penalty_percent)}% of the monthly fee is added if a month is not paid in full by the {st.payment_due_day}th.</p>
             )}
             {inv.notes && <p className="mt-2">{inv.notes}</p>}
-            <p className="mt-2">Please use your student number as the payment reference and send proof of payment to our office.</p>
+            <p className="mt-2">Always use your name and surname as the payment reference and send proof of payment to the admin desk or through your portal.</p>
+            <p className="mt-2">Fees and payments are handled only at the admin desk or on your portal – please do not ask your facilitator about fees.</p>
           </div>
         </div>
         <p className="mt-8 text-center text-xs text-slate-400">Thank you for studying with {st?.institution_name || "Christ Nursing Solution Academy"}.</p>

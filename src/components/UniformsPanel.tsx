@@ -8,7 +8,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useQualifications } from "@/hooks/useReferenceData";
 import { sendUniformEmail, supabase } from "@/lib/supabase";
 import type { ActionRequest, PaymentMethod, Student, UniformAccount, UniformItem, UniformOrder, UniformStatus } from "@/lib/types";
-import { cn, formatDate, formatRand, friendlyError, PAYMENT_METHOD_LABELS } from "@/lib/utils";
+import { cn, formatDate, formatRand, friendlyError, PAYMENT_METHOD_LABELS, payReference } from "@/lib/utils";
 
 export const UNIFORM_STATUS: Record<UniformStatus, { label: string; tone: BadgeTone }> = {
   awaiting_payment: { label: "Awaiting payment approval", tone: "red" },
@@ -132,7 +132,7 @@ export function UniformOrderForm({ student, onDone }: { student: UniformLearner;
   const [pop, setPop] = useState<File | null>(null);
   const [payDate, setPayDate] = useState(today());
   const [method, setMethod] = useState<PaymentMethod>("eft");
-  const [reference, setReference] = useState(student.student_number);
+  const [reference, setReference] = useState(payReference(student));
   const [code, setCode] = useState("");
   const [onSite, setOnSite] = useState(false);
   const [error, setError] = useState("");

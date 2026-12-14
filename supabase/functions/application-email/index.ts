@@ -55,6 +55,11 @@ type Status = "submitted" | "under_review" | "provisionally_accepted" | "approve
 const esc = (v: unknown) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 
+/** The payment reference every learner uses: their name and surname. */
+const payRef = (p: { first_names?: string | null; surname?: string | null } | null | undefined) =>
+  [String(p?.first_names ?? "").trim().split(/\s+/)[0], String(p?.surname ?? "").trim()].filter(Boolean).join(" ");
+const FEES_NOTE = `<p style="font-size:13px;color:#475569">Always use your <strong>name and surname</strong> as the payment reference. Fees and payments are handled only at the admin desk or on your student portal – please do not ask your facilitator about fees or payments.</p>`;
+
 // "R 1 500.00" – formatted by hand so it looks the same on every server.
 const rand = (n: number) => {
   const [whole, cents] = Math.abs(Number(n)).toFixed(2).split(".");
@@ -648,7 +653,7 @@ async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, s
     const bank = settings?.account_number ? box(`<strong>Amount to pay: ${rand(total)}</strong><br>
       Bank: ${esc(settings.bank_name)}<br>Account name: ${esc(settings.account_name)}<br>
       Account number: ${esc(settings.account_number)}<br>Branch code: ${esc(settings.branch_code)}<br>
-      Reference: <strong>${esc(st.student_number)}</strong>`) : box(`<strong>Amount to pay: ${rand(total)}</strong><br>Reference: <strong>${esc(st.student_number)}</strong>`);
+      Reference: <strong>${esc(payRef(st))}</strong> (your name and surname)`) : box(`<strong>Amount to pay: ${rand(total)}</strong><br>Reference: <strong>${esc(payRef(st))}</strong> (your name and surname)`);
     const html = layout(institution, logoUrl, `<p>Dear ${esc(st.first_names)},</p>
       <p><strong>${esc(headline)}.</strong> ${kind === "upcoming" ? "This is a friendly reminder so that you can plan ahead." : ""}</p>
       ${detailsTable([["Your tuition", [
@@ -658,7 +663,8 @@ async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, s
       ]]])}
       ${bank}
       ${monthly && pct > 0 ? `<p>Please note: if this month is not paid in full by <strong>${esc(fmtDate(due))}</strong>, a late fee of <strong>${pct}%</strong> of the monthly fee will be added to your account.</p>` : ""}
-      <p>If you have already paid, please send your proof of payment to our office so that we can capture it. Thank you.</p>
+      <p>If you have already paid, please send your proof of payment to the admin desk or through your student portal so that we can capture it. Thank you.</p>
+      ${FEES_NOTE}
       ${siteUrl ? button(`${siteUrl}/login`, "View my account") : ""}`,
       `${esc(institution)} · automatic payment reminder for student ${esc(st.student_number)}`);
 
@@ -672,7 +678,7 @@ async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, s
       await db.from("email_log").insert({ application_id: null, student_id: st.id, email_type: "payment-reminder", to_email: st.email, subject, success: ok, error: err });
     }
     await sendSms(db, apiKey, { id: null, student_id: st.id, phone: st.phone }, "payment-reminder",
-      `${institution}: Hi ${st.first_names}, ${kind === "last-day" ? `today is the last day to pay ${rand(total)}` : `please pay ${rand(total)} between ${fmtDate(row.window_opens)} and ${fmtDate(due)}`}. Ref: ${st.student_number}.${monthly && pct > 0 ? ` A ${pct}% late fee applies after the due date.` : ""}`);
+      `${institution}: Hi ${st.first_names}, ${kind === "last-day" ? `today is the last day to pay ${rand(total)}` : `please pay ${rand(total)} between ${fmtDate(row.window_opens)} and ${fmtDate(due)}`}. Ref: your name & surname (${payRef(st)}). Fee questions: admin desk only.${monthly && pct > 0 ? ` A ${pct}% late fee applies after the due date.` : ""}`);
     if (ok) out.sent++; else out.failed++;
     out.details.push(`${st.student_number} (${kind}): ${ok ? "sent" : err}`);
   }
@@ -1137,7 +1143,7 @@ async function uniformLink(req: Request, input: Record<string, unknown>, notify:
     const date = typeof input.payment_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(input.payment_date) ? input.payment_date : null;
     const { data: res, error } = await db.rpc("place_uniform_order_with_pop", {
       _student_id: st.id, _lines: lines,
-      _payment: { pop_path: path, payment_date: date, method: "eft", reference: typeof input.reference === "string" ? input.reference.trim().slice(0, 60) : st.student_number },
+      _payment: { pop_path: path, payment_date: date, method: "eft", reference: typeof input.reference === "string" ? input.reference.trim().slice(0, 60) : payRef(st) },
     });
     if (error) {
       await db.storage.from("payment-proofs").remove([path]).catch(() => {});
@@ -1556,7 +1562,7 @@ Deno.serve(async (req) => {
           ${rows ? `<table style="width:100%;border-collapse:collapse;font-size:14px;margin:12px 0">${rows}</table>` : ""}
           ${canOrder ? `<p><strong>Order online:</strong> press the button below, choose your uniform${forMe.some((i) => i.colours?.length) ? ", colour" : ""}, size and how many you need. ${payOnline ? "Then pay securely by card or Instant EFT with PayFast, <strong>or</strong> if you paid by EFT / at the bank, upload your proof of payment." : "Pay by EFT / at the bank with the details below and upload your proof of payment."} No login is needed.</p>
           ${button(myUniform, "Order my uniform")}` : ""}
-          <p>${canOrder ? "You can also order at the office" : "To order: tell the office which item, size and quantity you need, and send your proof of payment"}. Please use your student number <strong>${esc(st.student_number ?? "")}</strong> as the payment reference.</p>
+          <p>${canOrder ? "You can also order at the office" : "To order: tell the office which item, size and quantity you need, and send your proof of payment"}. Please use your name and surname <strong>${esc(payRef(st))}</strong> as the payment reference. Fees and payments are handled only at the admin desk or on your student portal – not by your facilitator.</p>
           ${settings?.account_number ? box(`<strong>Banking details</strong><br>${esc(settings.bank_name ?? "")}<br>Account name: ${esc(settings.account_name ?? "")}<br>Account number: ${esc(settings.account_number)}${settings.branch_code ? `<br>Branch code: ${esc(settings.branch_code)}` : ""}`) : ""}
           <p>Once your order is placed you can follow it on the same page: <a href="${esc(myUniform)}">my uniform orders</a> shows every order and where it is (ordered, ready to collect, collected).</p>`;
         smsText = `${institution}: Hi ${first}, a reminder to order and pay for your uniform before classes start. The items, sizes and prices were emailed to you.${contactPhone ? ` Questions: ${contactPhone}` : ""}`;
@@ -2381,11 +2387,11 @@ Deno.serve(async (req) => {
     if (settings?.account_number) payOptions.push(option(payOptions.length + 1, "Bank transfer (EFT)",
       `Bank: ${esc(settings.bank_name)}<br>Account name: ${esc(settings.account_name)}<br>
        Account number: ${esc(settings.account_number)}<br>Branch code: ${esc(settings.branch_code)}${settings.account_type ? `<br>Account type: ${esc(settings.account_type)}` : ""}<br>
-       Reference: <strong>${esc(app.id_number)}</strong> (your ID number)<br>
+       Reference: <strong>${esc(payRef(app))}</strong> (your name and surname)<br>
        ${trackUrl ? "Then upload your proof of payment on your application page, or send it to our office." : "Then send your proof of payment to our office."}`));
     payOptions.push(option(payOptions.length + 1, "Pay at our office",
       `${settings?.physical_address ? `${esc(settings.physical_address).replace(/\n/g, "<br>")}<br>` : ""}${settings?.contact_phone ? `Phone: ${esc(settings.contact_phone)}<br>` : ""}
-       Quote your reference number <strong>${ref}</strong>. You will get a receipt.`));
+       Give your name and surname (<strong>${esc(payRef(app))}</strong>). You will get a receipt.`));
     const bankDetails = box(`<strong style="font-size:16px">Registration fee to pay: ${rand(owing)}</strong> (non-refundable)
       <div style="margin-top:2px;color:#475569">Choose whichever way suits you:</div>${payOptions.join("")}`);
 

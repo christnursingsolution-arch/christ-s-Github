@@ -10,7 +10,7 @@ import { useMyStudent } from "@/lib/portal";
 import { NotLinked } from "./MyAttendance";
 import { usePayments } from "@/components/PaymentsPanel";
 import { dueDateOf, monthLabel, paidLate } from "@/lib/feeMonths";
-import { formatDate, formatRand, PAYMENT_CATEGORY_LABELS } from "@/lib/utils";
+import { FEES_ADMIN_ONLY, payReference, formatDate, formatRand, PAYMENT_CATEGORY_LABELS } from "@/lib/utils";
 
 /** The learner's own payments, with the date paid and the month each one was for. */
 function PaymentsReceived({ studentId }: { studentId: string }) {
@@ -76,13 +76,14 @@ export default function MyPayments() {
                     <dt key={k + "-l"} className="text-slate-500">{k}</dt>,
                     <dd key={k + "-v"} className="font-medium text-slate-900">{v}</dd>,
                   ])}
-                  <dt className="text-slate-500">Reference</dt><dd className="font-mono font-semibold text-brand-800">{s.student_number}</dd>
+                  <dt className="text-slate-500">Reference</dt><dd className="font-semibold text-brand-800">{payReference(s)}</dd>
                 </dl>
               ) : (
                 <p className="rounded-xl bg-brand-50 p-4">Please contact the office{st?.contact_phone ? ` on ${st.contact_phone}` : ""} for the banking details.</p>
               )}
               {st?.payment_instructions && <p className="whitespace-pre-wrap">{st.payment_instructions}</p>}
-              <p>Always use your student number <strong className="font-mono">{s.student_number}</strong> as the reference.</p>
+              <p>Always use your <strong>name and surname</strong> as the reference for every payment: <strong>{payReference(s)}</strong>.</p>
+              <p className="rounded-lg bg-gold-100 p-3 text-gold-700">{FEES_ADMIN_ONLY}</p>
               <p className="text-slate-500">Paid by EFT or at the bank? Send the proof of payment to the office in Messages so it can be recorded.</p>
               <Link to="/messages"><Button variant="outline" size="sm"><MessageCircle className="h-4 w-4" /> Send proof of payment</Button></Link>
             </div>

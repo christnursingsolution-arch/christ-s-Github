@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { CheckCircle2, CreditCard, FileUp, Paperclip, Send, X } from "lucide-react";
 import { Alert, Button, Field, Input, Select, Textarea } from "@/components/ui";
-import { cn } from "@/lib/utils";
+import { cn, payReference } from "@/lib/utils";
 import { PublicHeader } from "@/components/layout/PublicHeader";
 import { PayOnlineButton } from "@/components/PayOnline";
 import { notifyApplicant, payWithPayfast, supabase } from "@/lib/supabase";
@@ -445,7 +445,7 @@ export default function Apply() {
                   {fee > 0 ? (
                     <div className="rounded-xl border border-brand-200 p-4">
                       <h3 className="mb-2 font-semibold text-brand-900">{funding === "bursary" ? "Your sponsor does not pay the registration fee – please pay it" : "Pay the registration fee"}</h3>
-                      <PaymentDetails fee={fee} settings={settings} reference={values.id_number.trim() || "your ID number"} payNow={{ value: payNow, set: setPayNow }} />
+                      <PaymentDetails fee={fee} settings={settings} reference={payReference(values) || "your name and surname"} payNow={{ value: payNow, set: setPayNow }} />
                     </div>
                   ) : !values.qualification_id ? (
                     <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">Choose your programme at the top of the form to see the registration fee and our banking details.</p>

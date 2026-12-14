@@ -55,6 +55,13 @@ export const formatDateTime = (value: string | null | undefined) =>
 
 export const fullName = (s: { first_names: string; surname: string }) => `${s.first_names} ${s.surname}`;
 
+/** The payment reference every learner uses: their name and surname (e.g. "Thandi Mokoena"). */
+export const payReference = (s: { first_names?: string | null; surname?: string | null }) =>
+  [String(s.first_names ?? "").trim().split(/\s+/)[0], String(s.surname ?? "").trim()].filter(Boolean).join(" ");
+
+/** Shown to learners wherever fees come up. */
+export const FEES_ADMIN_ONLY = "Fees and payments are handled only at the admin desk or here on your portal. Please do not ask your facilitator about fees or payments.";
+
 /** Turn Supabase/Postgres errors into plain-language messages. */
 export function friendlyError(error: unknown): string {
   const msg = (error as { message?: string })?.message ?? String(error);

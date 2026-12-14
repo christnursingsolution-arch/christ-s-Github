@@ -5,7 +5,7 @@ import { Alert, Button, Field, Input, Spinner } from "@/components/ui";
 import { PublicHeader } from "@/components/layout/PublicHeader";
 import { supabase } from "@/lib/supabase";
 import type { ApplicationStatus as Status, InstitutionSettings, LearningMode } from "@/lib/types";
-import { APPLICATION_FORM_PATH, cn, formatDate, formatRand, friendlyError, MODE_LABELS, shortTime } from "@/lib/utils";
+import { APPLICATION_FORM_PATH, cn, formatDate, formatRand, friendlyError, MODE_LABELS, shortTime, payReference } from "@/lib/utils";
 import { institutionFileUrl } from "@/pages/settings/OnboardingTab";
 import { PaymentReturnNotice, PayOnlineButton } from "@/components/PayOnline";
 
@@ -267,11 +267,11 @@ function Progress({ app, settings, onRefresh, payTarget }: { app: Tracked; setti
                   )}
                   {settings?.account_number && (
                     <span className="mt-1 block text-xs text-slate-500">
-                      {settings.bank_name} · {settings.account_name} · Acc {settings.account_number} · Branch {settings.branch_code} · Reference: your ID number
+                      {settings.bank_name} · {settings.account_name} · Acc {settings.account_number} · Branch {settings.branch_code} · Reference: your name and surname ({payReference(app)})
                     </span>
                   )}
                   <span className="mt-1 block text-xs text-slate-500">
-                    Or pay at our office{settings?.physical_address ? `: ${settings.physical_address.replace(/\n/g, ", ")}` : ""} – quote your reference number {app.reference_number}.
+                    Or pay at our office{settings?.physical_address ? `: ${settings.physical_address.replace(/\n/g, ", ")}` : ""} – give your name and surname ({payReference(app)}).
                   </span>
                 </div>
               )}

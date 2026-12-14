@@ -799,3 +799,9 @@ Run `supabase/migrations/20261212000085_colour_by_gender.sql`. Each colour of a 
 - **Attendance → Day report**: choose a day (and optionally a class) to see every register taken that day. Each learner shows P / L / A / E per period and a result for the day (Present, Part of the day, Absent, Excused, Not marked), with the absent learners listed by name. **Print / save as PDF** prints the report.
 - **Take register**: after choosing the class and date, the class's timetable periods for that day appear as buttons; tap one to fill in the times, module and venue. A new register starts on the first period that has no register yet.
 - Only one register per class per period: if a register already exists for an overlapping time on that day, saving is blocked and a link opens the existing register instead. No database update is needed for this.
+
+## Payment reference = name and surname; fees at the admin desk only
+
+- Every payment instruction now tells learners (and applicants) to use their **name and surname** as the payment reference (e.g. "Thandi Mokoena"): My payments on the portal, invoices, the uniform order page, the application status page, payment-reminder emails and SMS, uniform reminder emails and the application email. Captured uniform payments and admin payment forms fill in the name and surname by default.
+- Learners are told that fees and payments are handled only at the admin desk or on their portal, never by a facilitator: on My payments, invoices, reminder emails, the portal's Messages tile and page, and a banner when a learner opens a chat with a facilitator. Facilitators' Messages page tells them to send fee questions to the admin desk.
+- The emails change only after the edge function is redeployed.

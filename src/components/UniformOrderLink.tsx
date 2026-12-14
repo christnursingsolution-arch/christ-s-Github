@@ -7,7 +7,7 @@ import { PaymentReturnNotice, PayOnlineButton } from "@/components/PayOnline";
 import { colourImage, itemPrice, priceText, UNIFORM_STATUS, UniformTracker } from "@/components/UniformsPanel";
 import { uniformLinkCall, type UniformLineInput } from "@/lib/supabase";
 import type { UniformItem, UniformStatus } from "@/lib/types";
-import { cn, formatDate, formatRand } from "@/lib/utils";
+import { cn, formatDate, formatRand, payReference } from "@/lib/utils";
 
 type LinkOrder = { id: string; item_name: string; colour: string | null; size: string | null; quantity: number; total: number; status: UniformStatus; name_on_uniform: string | null; track_token: string; created_at: string; cancel_reason: string | null };
 type LinkData = {
@@ -86,7 +86,7 @@ export function UniformOrderLink({ token, fromPortal = false }: { token?: string
   if (q.isLoading) return <Spinner />;
   if (q.error || !d) return <Alert>{(q.error as Error)?.message || "This uniform order link is not valid."} Please contact the office.</Alert>;
   const s = d.student;
-  const ref = reference || s.student_number;
+  const ref = reference || payReference(s);
 
   function choose(i: UniformItem) {
     setItemId(i.id);
@@ -298,7 +298,7 @@ export function UniformOrderLink({ token, fromPortal = false }: { token?: string
                     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-xl bg-brand-50 p-4 text-sm">
                       {([["Bank", d.bank.bank_name], ["Account name", d.bank.account_name], ["Account number", d.bank.account_number], ["Branch code", d.bank.branch_code], ["Account type", d.bank.account_type]] as const)
                         .filter(([, v]) => v).flatMap(([k, v]) => [<dt key={k} className="text-slate-500">{k}</dt>, <dd key={k + "v"} className="font-medium text-slate-900">{v}</dd>])}
-                      <dt className="text-slate-500">Reference</dt><dd className="font-mono font-semibold text-brand-800">{s.student_number}</dd>
+                      <dt className="text-slate-500">Reference</dt><dd className="font-semibold text-brand-800">{payReference(s)} <span className="font-normal text-slate-500">(your name and surname)</span></dd>
                       <dt className="text-slate-500">Amount</dt><dd className="font-semibold">{formatRand(total)}</dd>
                     </dl>
                   ) : (

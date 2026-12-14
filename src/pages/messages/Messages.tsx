@@ -155,9 +155,9 @@ export default function Messages() {
   const learner = hasRole("student") && !hasRole("super_admin", "admin", "facilitator");
   const facilitator = hasRole("facilitator") && !hasRole("super_admin", "admin");
   const intro = learner
-    ? "Ask the office or your facilitator a question, or send a document (e.g. proof of payment). Only you and the person you write to can see the conversation."
+    ? "Ask the office or your facilitator a question. Fees, payments and proof of payment go to the office (admin) only – never to your facilitator. Only you and the person you write to can see the conversation."
     : facilitator
-      ? "Private chat with the office and with the learners you teach. Only the two people in a conversation can see it."
+      ? "Private chat with the office and with the learners you teach. Send learners with fee or payment questions to the admin desk or their portal – facilitators do not handle finances. Only the two people in a conversation can see it."
       : "Private chat with Management, administrators, facilitators and learners. Only the two people in a conversation can see it.";
   const [search, setSearch] = useState("");
 
@@ -232,6 +232,9 @@ export default function Messages() {
         </div>
         {/* Conversation */}
         <div className={cn("min-w-0 flex-1 flex-col", current ? "flex" : "hidden md:flex")}>
+          {current && me && learner && current.kind === "facilitator" && (
+            <div className="border-b border-gold-200 bg-gold-100 px-4 py-2 text-xs text-gold-700">Questions about fees or payments? Please ask the admin desk or use My payments – not your facilitator.</div>
+          )}
           {current && me ? <Thread me={me} other={current} onBack={() => open(null)} /> : (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-sm text-slate-500">
               <MessageSquare className="h-10 w-10 text-slate-300" />
