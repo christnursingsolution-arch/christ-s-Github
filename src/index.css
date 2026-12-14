@@ -7,6 +7,12 @@
   html { -webkit-font-smoothing: antialiased; }
   body { @apply bg-slate-50 text-slate-900; }
   ::selection { @apply bg-gold-300 text-brand-950; }
+  /* Phones: a wide table or long text inside a grid scrolls in its own box instead of pushing the page wider than the screen. */
+  .grid > * { min-width: 0; }
+  /* iPhone: text boxes of 16px so the screen does not zoom in when typing. */
+  @media (max-width: 639px) {
+    input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px; }
+  }
 }
 
 /* Printing (invoices): A4, no app chrome */

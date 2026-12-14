@@ -54,7 +54,9 @@ export function UniformOrderLink({ token, fromPortal = false }: { token?: string
     queryFn: async () => {
       const { data, error } = await uniformLinkCall<LinkData>({ run: "uniform-link", token: token ?? undefined });
       if (error) throw new Error(error);
-      return data!;
+      // An old email function (not redeployed) answers without the learner: show a message, not a blank page.
+      if (!data || !(data as Partial<LinkData>).student) throw new Error("The uniform order form could not be loaded right now.");
+      return data;
     },
     retry: false,
   });

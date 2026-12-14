@@ -58,7 +58,7 @@ export default function MyAttendance() {
           </Alert>
         </div>
       )}
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
         {[
           ["Attendance", pct === null ? "—" : `${pct}%`, pct !== null && pct < min ? "text-red-700" : "text-brand-900"],
           ["Present", String(count("present")), "text-brand-900"],

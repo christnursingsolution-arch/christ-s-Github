@@ -137,9 +137,9 @@ function PayOnlineBox({ rows, outstanding }: { rows: FeeScheduleRow[]; outstandi
     <div className="border-b border-slate-100 bg-gold-50/60 p-5">
       <div className="mb-3 font-semibold text-brand-900">Pay online</div>
       <div className="mb-3 flex flex-wrap gap-4 text-sm">
-        <label className="flex items-center gap-2"><input type="radio" checked={choice === "due"} onChange={() => setChoice("due")} /> {dueNow > 0 ? "Amount due now" : "Next payment"}: <strong>{formatRand(suggested)}</strong></label>
-        {outstanding > suggested && <label className="flex items-center gap-2"><input type="radio" checked={choice === "all"} onChange={() => setChoice("all")} /> Everything outstanding: <strong>{formatRand(outstanding)}</strong></label>}
-        <label className="flex items-center gap-2"><input type="radio" checked={choice === "other"} onChange={() => setChoice("other")} /> Other amount:
+        <label className="flex flex-wrap items-center gap-x-2"><input type="radio" checked={choice === "due"} onChange={() => setChoice("due")} /> {dueNow > 0 ? "Amount due now" : "Next payment"}: <strong>{formatRand(suggested)}</strong></label>
+        {outstanding > suggested && <label className="flex flex-wrap items-center gap-x-2"><input type="radio" checked={choice === "all"} onChange={() => setChoice("all")} /> Everything outstanding: <strong>{formatRand(outstanding)}</strong></label>}
+        <label className="flex flex-wrap items-center gap-x-2"><input type="radio" checked={choice === "other"} onChange={() => setChoice("other")} /> Other amount:
           <Input type="number" min="10" step="0.01" className="h-9 w-32" value={other} onFocus={() => setChoice("other")} onChange={(e) => setOther(e.target.value)} placeholder="R" />
         </label>
       </div>
@@ -166,7 +166,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
   const penalties = rows.reduce((s, r) => s + Number(r.penalty), 0);
   const next = rows.find((r) => r.status === "open" || r.status === "upcoming");
   const st = settings.data;
-  const rule = st ? `Payments open on the ${st.payment_window_start_day}th and must be paid by the ${st.payment_due_day}th of the next month. Late payments get a ${Number(st.late_penalty_percent)}% penalty.` : "";
+  const rule = st?.payment_window_start_day && st?.payment_due_day ? `Payments open on the ${st.payment_window_start_day}th and must be paid by the ${st.payment_due_day}th of the next month. Late payments get a ${Number(st.late_penalty_percent)}% penalty.` : "";
 
   return (
     <Card>
@@ -206,7 +206,27 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
             </div>
           </div>
           {!editable && st?.payfast_enabled && outstanding > 0 && <PayOnlineBox rows={rows} outstanding={outstanding} />}
-          <div className="overflow-x-auto">
+          {/* Phones: one card per month. */}
+          <ul className="divide-y divide-slate-100 sm:hidden">
+            {rows.map((r) => (
+              <li key={r.instalment} className={cn("px-4 py-3 text-sm", r.status === "overdue" && "bg-red-50")}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-800">Month {r.instalment}</span>
+                  {r.status === "open" && Number(r.paid) > 0
+                    ? <Badge tone="gold">Partly paid</Badge>
+                    : <Badge tone={INSTALMENT_STATUS[r.status].tone}>{INSTALMENT_STATUS[r.status].label}</Badge>}
+                </div>
+                <div className="text-xs text-slate-500">Pay {formatDate(r.window_opens)} – {formatDate(r.due_date)}</div>
+                <div className="mt-1 grid grid-cols-3 gap-2">
+                  <div><div className="text-xs text-slate-500">Fee</div>{formatRand(r.amount)}{Number(r.penalty) > 0 && <div className="text-xs font-medium text-red-700">+ {formatRand(r.penalty)} penalty</div>}</div>
+                  <div><div className="text-xs text-slate-500">Paid</div>{formatRand(r.paid)}</div>
+                  <div><div className="text-xs text-slate-500">Balance</div><span className={cn("font-semibold", r.status === "overdue" && "text-red-700")}>{formatRand(r.balance)}</span></div>
+                </div>
+                {r.paid_on && <div className="mt-1 text-xs">Paid on {formatDate(r.paid_on)} · {r.late ? <span className="font-semibold text-red-700">Late</span> : <span className="font-semibold text-brand-700">On time</span>}</div>}
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto sm:block">
             <table className="w-full text-left text-sm">
               <thead className="bg-brand-50 text-xs uppercase tracking-wide text-brand-800">
                 <tr><th className="px-4 py-2">#</th><th className="px-4 py-2">Pay between</th><th className="whitespace-nowrap px-4 py-2 text-right">Fee</th>
