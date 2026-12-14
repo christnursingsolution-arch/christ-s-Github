@@ -10,11 +10,11 @@ import { usePendingApprovals } from "@/pages/approvals/Approvals";
 
 /** My Home for staff: only your own day. Learners keep their own My Home (/my-file). */
 export default function MyHome() {
-  const { session, hasRole, isAdmin } = useAuth();
+  const { actingUserId, hasRole, isAdmin } = useAuth();
   const isMgmt = hasRole("super_admin");
   const hasPortal = hasRole("admin", "facilitator", "staff");
   const teaches = hasRole("facilitator");
-  const me = session?.user.id ?? null;
+  const me = actingUserId;
   // Facilitators see their own periods; Management and administrators see every class today.
   const week = useWeekCalendar(teaches && !isAdmin ? me : null);
   const today = weekRange().today;

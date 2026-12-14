@@ -11,8 +11,8 @@ import { cn, formatDate, friendlyError } from "@/lib/utils";
 
 /** Notices on the learners' portal home (all learners, or one class). */
 export default function Notices() {
-  const { session, isAdmin } = useAuth();
-  const me = session?.user.id;
+  const { isAdmin, actingUserId } = useAuth();
+  const me = actingUserId;
   const qc = useQueryClient();
   const notices = useNotices();
   const groups = useTeachingGroups();

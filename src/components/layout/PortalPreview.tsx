@@ -5,6 +5,7 @@ import { ChevronDown, Eye, X } from "lucide-react";
 import { Button, Input } from "@/components/ui";
 import { useAuth, type Preview } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
+import { useFacilitators } from "@/hooks/useReferenceData";
 
 /** Management only: open the Admin Portal, or a learner's Student Portal, to see what they see. */
 export function PortalPreviewMenu() {
@@ -13,10 +14,12 @@ export function PortalPreviewMenu() {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [pickingFac, setPickingFac] = useState(false);
+  const facilitators = useFacilitators();
   const [search, setSearch] = useState("");
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const close = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) { setOpen(false); setPicking(false); } };
+    const close = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) { setOpen(false); setPicking(false); setPickingFac(false); } };
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, []);
@@ -35,14 +38,14 @@ export function PortalPreviewMenu() {
 
   function go(p: Preview | null) {
     setPreview(p);
-    setOpen(false); setPicking(false); setSearch("");
+    setOpen(false); setPicking(false); setPickingFac(false); setSearch("");
     void queryClient.invalidateQueries();
     navigate(p?.portal === "student" ? "/my-file" : "/");
   }
 
   return (
     <div className="relative" ref={ref}>
-      <Button size="sm" variant="outline" onClick={() => setOpen(!open)} title="See the Admin Portal or a learner's Student Portal">
+      <Button size="sm" variant="outline" onClick={() => setOpen(!open)} title="See the Admin, Facilitator or Student Portal">
         <Eye className="h-4 w-4" /> <span className="hidden md:inline">View portal</span> <ChevronDown className="h-3 w-3" />
       </Button>
       {open && (
@@ -50,7 +53,21 @@ export function PortalPreviewMenu() {
           <div className="px-2 pb-1 pt-1 text-xs font-semibold uppercase tracking-wide text-slate-400">Only Management can do this</div>
           <MenuItem active={!preview} onClick={() => go(null)} title="Management Portal" about="Your own portal." />
           <MenuItem active={preview?.portal === "admin"} onClick={() => go({ portal: "admin" })} title="Admin Portal" about="What administrators see. You keep your Management rights." />
-          <MenuItem active={preview?.portal === "student"} onClick={() => setPicking(true)} title="Student Portal…"
+          <MenuItem active={preview?.portal === "facilitator"} onClick={() => { setPickingFac(true); setPicking(false); }} title="Facilitator Portal…"
+            about={preview?.portal === "facilitator" ? `Now: ${preview.name}` : "Choose a facilitator and see their portal: classes, timetable, registers (look only)."} />
+          {pickingFac && (
+            <div className="mt-1 max-h-64 space-y-1 overflow-y-auto border-t border-slate-100 p-2">
+              {facilitators.isLoading ? <p className="px-1 text-xs text-slate-500">Loading…</p>
+                : !(facilitators.data ?? []).length ? <p className="px-1 text-xs text-slate-500">No one has the Facilitator role yet (Settings → Users &amp; roles).</p>
+                : (facilitators.data ?? []).map((f) => (
+                  <button key={f.id} className="block w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-brand-50"
+                    onClick={() => go({ portal: "facilitator", userId: f.id, name: f.full_name || f.email || "Facilitator" })}>
+                    {f.full_name || f.email}
+                  </button>
+                ))}
+            </div>
+          )}
+          <MenuItem active={preview?.portal === "student"} onClick={() => { setPicking(true); setPickingFac(false); }} title="Student Portal…"
             about={preview?.portal === "student" ? `Now: ${preview.studentName}` : "Choose a learner and see their portal (look only)."} />
           {picking && (
             <div className="mt-1 space-y-1 border-t border-slate-100 p-2">
@@ -92,7 +109,9 @@ export function PortalPreviewBanner() {
         <Eye className="h-4 w-4" />
         {preview.portal === "admin"
           ? "You are viewing the Admin Portal (as Management – everything you do still counts)."
-          : `You are viewing the Student Portal of ${preview.studentName}. Look only – nothing can be changed or sent here.`}
+          : preview.portal === "facilitator"
+            ? `You are viewing the Facilitator Portal of ${preview.name}. Look only – nothing can be changed or sent here.`
+            : `You are viewing the Student Portal of ${preview.studentName}. Look only – nothing can be changed or sent here.`}
       </span>
       <button className="flex items-center gap-1 rounded-lg bg-brand-900 px-3 py-1 text-xs font-semibold text-white hover:bg-brand-800"
         onClick={() => { setPreview(null); void queryClient.invalidateQueries(); navigate("/"); }}>

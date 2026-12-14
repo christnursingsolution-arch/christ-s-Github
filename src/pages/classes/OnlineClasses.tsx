@@ -48,8 +48,8 @@ function useOnlineClasses() {
 }
 
 export default function OnlineClasses() {
-  const { session, isAdmin } = useAuth();
-  const me = session?.user.id ?? "";
+  const { isAdmin, actingUserId } = useAuth();
+  const me = actingUserId ?? "";
   const qc = useQueryClient();
   const groups = useTeachingGroups();
   const modules = useModules();

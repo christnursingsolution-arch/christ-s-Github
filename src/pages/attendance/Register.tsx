@@ -35,7 +35,7 @@ export default function Register() {
   const isNew = !id;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { isAdmin, session: auth } = useAuth();
+  const { isAdmin, session: auth, actingUserId } = useAuth();
   const groups = useTeachingGroups();
   const facilitators = useFacilitators();
 
@@ -83,8 +83,8 @@ export default function Register() {
   // Modules this user may record: all for admins; allocated modules (or all, if they are the group facilitator) for facilitators.
   const moduleOptions = useMemo(() => {
     const list = (modules.data ?? []).filter((m) => m.is_active);
-    if (isAdmin || !group || group.facilitator_id === auth?.user.id) return list;
-    return list.filter((m) => groups.allocations?.some((a) => a.group_id === group.id && a.module_id === m.id && a.facilitator_id === auth?.user.id));
+    if (isAdmin || !group || group.facilitator_id === actingUserId) return list;
+    return list.filter((m) => groups.allocations?.some((a) => a.group_id === group.id && a.module_id === m.id && a.facilitator_id === actingUserId));
   }, [modules.data, isAdmin, group, groups.allocations, auth]);
 
   const learners = useQuery({
@@ -188,7 +188,7 @@ export default function Register() {
 
   if (!isNew && existing.isLoading) return <Spinner label="Opening register…" />;
   if (!isNew && existing.error) return <Alert>{friendlyError(existing.error)}</Alert>;
-  const canEdit = isNew || isAdmin || existing.data?.session.facilitator_id === auth?.user.id;
+  const canEdit = isNew || isAdmin || existing.data?.session.facilitator_id === actingUserId;
 
   return (
     <form onSubmit={save}>

@@ -18,7 +18,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 // Assessment details (new or edit)
 // ---------------------------------------------------------------------
 function DetailsForm({ current, onSaved, onCancel }: { current: Assessment | null; onSaved: (id: string) => void; onCancel: () => void }) {
-  const { isAdmin, session } = useAuth();
+  const { isAdmin, session, actingUserId } = useAuth();
   const groups = useTeachingGroups();
   const settings = useInstitutionSettings();
   const [form, setForm] = useState({
@@ -33,8 +33,8 @@ function DetailsForm({ current, onSaved, onCancel }: { current: Assessment | nul
   const modules = useModules(group?.qualification_id ?? null);
   const moduleOptions = useMemo(() => {
     const list = (modules.data ?? []).filter((m) => m.is_active);
-    if (isAdmin || !group || group.facilitator_id === session?.user.id) return list;
-    return list.filter((m) => groups.allocations?.some((a) => a.group_id === group.id && a.module_id === m.id && a.facilitator_id === session?.user.id));
+    if (isAdmin || !group || group.facilitator_id === actingUserId) return list;
+    return list.filter((m) => groups.allocations?.some((a) => a.group_id === group.id && a.module_id === m.id && a.facilitator_id === actingUserId));
   }, [modules.data, isAdmin, group, groups.allocations, session]);
 
   useEffect(() => {
@@ -116,7 +116,7 @@ export default function Marksheet() {
   const { id } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { isAdmin, session } = useAuth();
+  const { isAdmin, actingUserId } = useAuth();
   const groups = useTeachingGroups();
   const modules = useModules();
   const facilitators = useFacilitators();
@@ -187,7 +187,7 @@ export default function Marksheet() {
   if (data.isLoading) return <Spinner label="Opening mark sheet…" />;
   if (data.error || !data.data) return <Alert>{friendlyError(data.error ?? "Assessment not found")}</Alert>;
   const { assessment: a, learners, parent, results } = data.data;
-  const canEdit = isAdmin || (a.facilitator_id === session?.user.id && !a.moderated);
+  const canEdit = isAdmin || (a.facilitator_id === actingUserId && !a.moderated);
   const group = groups.data?.find((g) => g.id === a.group_id);
   const module = modules.data?.find((m) => m.id === a.module_id);
   const facMap = lookup(facilitators.data);

@@ -8,7 +8,7 @@ export const isSupabaseConfigured = Boolean(url && anonKey);
 
 // When not configured, the app shows a setup screen instead of using this client.
 /** Message when Management tries to change something while looking at a learner's Student Portal. */
-export const PREVIEW_ONLY = "Preview only: Management is looking at this learner's Student Portal, so nothing can be changed or sent here. Go back to Management to make changes.";
+export const PREVIEW_ONLY = "Preview only: Management is looking at another person's portal, so nothing can be changed or sent here. Go back to Management to make changes.";
 const CHANGING_RPC = /^(create|decide|give|place|set|submit|withdraw|record|update|delete|mark|send|request|approve|reject|cancel|add|remove|save|upsert|insert|link|unlink|claim|accept|register|enrol|book|pay|upload)_/;
 
 /**
@@ -17,7 +17,7 @@ const CHANGING_RPC = /^(create|decide|give|place|set|submit|withdraw|record|upda
  */
 async function previewGuardFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   let previewing = false;
-  try { previewing = (JSON.parse(sessionStorage.getItem("cns-portal-preview") ?? "null") as { portal?: string } | null)?.portal === "student"; } catch { /* no preview */ }
+  try { const portal = (JSON.parse(sessionStorage.getItem("cns-portal-preview") ?? "null") as { portal?: string } | null)?.portal; previewing = portal === "student" || portal === "facilitator"; } catch { /* no preview */ }
   if (previewing) {
     const u = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
     const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();

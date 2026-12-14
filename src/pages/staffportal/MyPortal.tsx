@@ -39,8 +39,8 @@ function useMyStaffFile(userId?: string) {
 const monthStart = () => new Date().toISOString().slice(0, 8) + "01";
 
 export default function MyPortal() {
-  const { session } = useAuth();
-  const userId = session?.user.id;
+  const { actingUserId } = useAuth();
+  const userId = actingUserId ?? undefined;
   const me = useMyStaffFile(userId);
   const [params, setParams] = useSearchParams();
   const tab = (params.get("tab") ?? "home") as Tab;

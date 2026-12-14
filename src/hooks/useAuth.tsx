@@ -19,9 +19,13 @@ interface AuthState {
   /** Management only: look at the Admin Portal or a learner's Student Portal. */
   preview: Preview | null;
   setPreview: (p: Preview | null) => void;
+  /** Whose own classes, registers and timetable to show: the facilitator being previewed, otherwise the person signed in. */
+  actingUserId: string | null;
 }
 
-export type Preview = { portal: "admin" } | { portal: "student"; studentId: string; studentName: string };
+export type Preview = { portal: "admin" }
+  | { portal: "student"; studentId: string; studentName: string }
+  | { portal: "facilitator"; userId: string; name: string };
 const PREVIEW_KEY = "cns-portal-preview";
 function readPreview(): Preview | null {
   try { return JSON.parse(sessionStorage.getItem(PREVIEW_KEY) ?? "null") as Preview | null; } catch { return null; }
@@ -71,7 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Only Management can preview another portal; everyone else always sees their own.
   const isManagement = roles.includes("super_admin");
   const active = isManagement ? preview : null;
-  const effective: AppRole[] = !active ? roles : active.portal === "admin" ? ["admin"] : ["student"];
+  const effective: AppRole[] = !active ? roles : active.portal === "admin" ? ["admin"] : active.portal === "facilitator" ? ["facilitator"] : ["student"];
   const hasRole = (...wanted: AppRole[]) => wanted.some((w) => effective.includes(w));
   const setPreview = (p: Preview | null) => {
     if (p && !isManagement) return;
@@ -94,6 +98,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     realRoles: roles,
     preview: active,
     setPreview,
+    actingUserId: active?.portal === "facilitator" ? active.userId : session?.user.id ?? null,
   };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

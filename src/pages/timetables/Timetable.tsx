@@ -395,7 +395,7 @@ type View = "class" | "facilitator" | "venue";
 type Layout = "week" | "month";
 
 export default function Timetable() {
-  const { isAdmin, session } = useAuth();
+  const { isAdmin, actingUserId } = useAuth();
   const queryClient = useQueryClient();
   const groups = useGroups();
   const modules = useModules();
@@ -404,7 +404,7 @@ export default function Timetable() {
   const eventsQ = useTimetableEvents();
   const [view, setView] = useState<View>(isAdmin ? "class" : "facilitator");
   const [layout, setLayout] = useState<Layout>("week");
-  const [key, setKey] = useState<string>(isAdmin ? "" : session?.user.id ?? "");
+  const [key, setKey] = useState<string>(isAdmin ? "" : actingUserId ?? "");
   const [anchor, setAnchor] = useState(todayIso());
   const [editing, setEditing] = useState<TimetableSlot | "new" | null>(null);
   const [editingEvent, setEditingEvent] = useState<TimetableEvent | "new" | null>(null);

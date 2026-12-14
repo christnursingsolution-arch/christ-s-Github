@@ -739,7 +739,7 @@ Run `supabase/migrations/20261212000085_colour_by_gender.sql`. Each colour of a 
 - SAW golf shirt: pink = females only, green = everyone.
 - Run `supabase/migrations/20261212000087_uniform_order_link.sql`, then redeploy the `application-email` function.
 
-### Management: view the Admin Portal and Student Portal
+### Management: view the Admin, Facilitator and Student Portal
 - Management only: top bar → **View portal** → Management Portal / Admin Portal / Student Portal… (choose a learner).
 - Admin Portal: the menus and pages exactly as administrators see them (Management keeps its own rights).
 - Student Portal: that learner's own portal, **look only** – every change, upload, payment or message is blocked while previewing.
@@ -792,3 +792,4 @@ Run `supabase/migrations/20261212000085_colour_by_gender.sql`. Each colour of a 
 - System Settings → Classes & intakes → **Learners & fees** (Management): the learners in that class with their fees now and the class fees. Tick who must change, type the security code, press **Give … learners the class fees**.
 - Their payment plan (and portal) gets the class's monthly fee / months (or full fee); learners without a plan get one. Payments already made stay. Every change is logged.
 - Run `supabase/migrations/20261214000094_apply_class_fees.sql` (after 093).
+- **Facilitator Portal…** (View portal menu): choose a facilitator and see their portal – their classes, timetable, registers, marksheets and online classes. Look only, like the Student Portal.
