@@ -2,7 +2,8 @@ import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Wallet } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, Select, Spinner, type BadgeTone } from "@/components/ui";
-import { useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
+import { useGroups, useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
+import { classFees } from "@/lib/classFees";
 import { supabase } from "@/lib/supabase";
 import type { FeePlanType, FeeScheduleRow, InstalmentStatus, Student, StudentFeePlan } from "@/lib/types";
 import { cn, formatDate, formatRand, friendlyError } from "@/lib/utils";
@@ -47,7 +48,9 @@ const thisMonth = () => new Date().toISOString().slice(0, 7);
 
 function PlanForm({ student, plan, onDone }: { student: Student; plan: StudentFeePlan | null; onDone: () => void }) {
   const quals = useQualifications();
-  const qual = quals.data?.find((q) => q.id === student.qualification_id);
+  const groups = useGroups();
+  // The learner's class fees if the class has them, otherwise the course's.
+  const qual = classFees(quals.data?.find((q) => q.id === student.qualification_id), groups.data?.find((g) => g.id === student.group_id));
   const queryClient = useQueryClient();
   const [type, setType] = useState<FeePlanType>(plan?.plan ?? (Number(qual?.monthly_fee) > 0 ? "monthly" : "full"));
   const [total, setTotal] = useState(String(plan?.total_amount ?? qual?.course_fee ?? ""));

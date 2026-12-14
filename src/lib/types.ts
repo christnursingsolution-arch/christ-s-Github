@@ -58,6 +58,11 @@ export interface LearnerGroup {
   class_days: string | null;
   venue_address: string | null;
   dates_on_hold?: boolean;
+  /** Fees for this class / intake (update 093). Empty = the course's fees. */
+  registration_fee?: number | null;
+  course_fee?: number | null;
+  monthly_fee?: number | null;
+  monthly_payments?: number | null;
 }
 
 export interface Student extends LearnerDemographics {

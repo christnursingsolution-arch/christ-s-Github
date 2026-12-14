@@ -7,6 +7,8 @@ import { useFacilitators, useGroups, useQualifications } from "@/hooks/useRefere
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/useAuth";
 import { ManagerCodeChoice, ON_SITE_NEEDS_CODE } from "@/components/ApprovalDialog";
+import { classFees } from "@/lib/classFees";
+import type { Qualification } from "@/lib/types";
 import { emptyOpeningFees, hasPaidBefore, hasPlan, openingFeesProblem, PaidBeforeFields, PlanFields, monthsOfPlan, saveFeePlan, savePaidBefore, type OpeningFeeValues } from "@/components/OpeningFees";
 import type { Student } from "@/lib/types";
 import { DISABILITY_OPTIONS, EMPLOYMENT_OPTIONS, formatDate, friendlyError, fromSaId, HOME_LANGUAGES, MODE_LABELS, POPULATION_GROUPS, SA_PROVINCES, STATUS_LABELS } from "@/lib/utils";
@@ -82,12 +84,14 @@ export default function StudentForm() {
     if (!isEdit && !pausedTouched) setPaused(!values.registration_date || Number(values.registration_date.slice(0, 4)) <= 2026);
   }, [values.registration_date, isEdit, pausedTouched]);
 
-  // The course's fees are filled in as a start; the office can change them.
+  // The class's fees (or else the course's) are filled in as a start; the office can change them.
   useEffect(() => {
     if (isEdit || feesTouched) return;
     const q = quals.data?.find((x) => x.id === values.qualification_id) ?? null;
-    setFees((f) => ({ ...emptyOpeningFees(q), firstMonth: values.registration_date ? values.registration_date.slice(0, 7) : f.firstMonth }));
-  }, [values.qualification_id, values.registration_date, quals.data, isEdit, feesTouched]);
+    const g = groups.data?.find((x) => x.id === values.group_id) ?? null;
+    const fees = q || g ? ({ ...q, ...classFees(q, g) } as Qualification) : null;
+    setFees((f) => ({ ...emptyOpeningFees(fees), firstMonth: values.registration_date ? values.registration_date.slice(0, 7) : f.firstMonth }));
+  }, [values.qualification_id, values.group_id, values.registration_date, quals.data, groups.data, isEdit, feesTouched]);
 
   function onIdNumberBlur() {
     const { dob, gender, nationality } = fromSaId(values.id_number.trim());

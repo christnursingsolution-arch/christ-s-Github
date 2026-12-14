@@ -777,3 +777,10 @@ Run `supabase/migrations/20261212000085_colour_by_gender.sql`. Each colour of a 
 - No proof of payment, no email to the learner, no stock taken off. The uniform shows as **Collected** with "Paid & received before the system", and the payment is on the uniform account.
 - Management with the security code: recorded at once. Administrators: goes to Management on Approvals.
 - Run `supabase/migrations/20261214000092_uniform_already_received.sql`.
+
+### Update 093 – fees per class / intake
+- System Settings → **Classes & intakes** → Edit a class: new **Fees for this class / intake** (registration fee, monthly fee, number of months, full tuition fee). Leave empty to use the course's fees.
+- New learners registered in that class, and their payment plan, start with the class's fees (can still be changed per learner).
+- Applications for that class owe the class's registration fee.
+- Learners already registered keep their own payment plan (change it on their file under Tuition fees if needed).
+- Run `supabase/migrations/20261214000093_class_fees.sql`.

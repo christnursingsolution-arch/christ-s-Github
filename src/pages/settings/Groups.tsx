@@ -5,13 +5,17 @@ import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, Selec
 import { lookup, useFacilitators, useGroups, useQualifications } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
 import type { LearnerGroup } from "@/lib/types";
-import { formatDate, friendlyError, MODE_LABELS } from "@/lib/utils";
+import { formatDate, formatRand, friendlyError, MODE_LABELS } from "@/lib/utils";
+import { hasClassFees } from "@/lib/classFees";
 
 const FIELDS = ["name", "qualification_id", "facilitator_id", "learning_mode", "start_date", "end_date",
-  "orientation_date", "orientation_time", "class_start_time", "class_end_time", "class_days", "venue_address"] as const;
+  "orientation_date", "orientation_time", "class_start_time", "class_end_time", "class_days", "venue_address",
+  "registration_fee", "course_fee", "monthly_fee", "monthly_payments"] as const;
+const FEES = ["registration_fee", "course_fee", "monthly_fee", "monthly_payments"];
 type Values = Record<(typeof FIELDS)[number], string>;
 const EMPTY: Values = { name: "", qualification_id: "", facilitator_id: "", learning_mode: "face_to_face", start_date: "", end_date: "",
-  orientation_date: "", orientation_time: "", class_start_time: "", class_end_time: "", class_days: "Monday to Friday", venue_address: "" };
+  orientation_date: "", orientation_time: "", class_start_time: "", class_end_time: "", class_days: "Monday to Friday", venue_address: "",
+  registration_fee: "", course_fee: "", monthly_fee: "", monthly_payments: "" };
 const TIMES = ["orientation_time", "class_start_time", "class_end_time"];
 
 export default function Groups() {
@@ -32,7 +36,8 @@ export default function Groups() {
     setEditing(g);
     setHold(g === "new" ? true : Boolean(g.dates_on_hold));
     setValues(g === "new" ? EMPTY : (Object.fromEntries(FIELDS.map((k) => {
-      const v = (g[k] as string | null) ?? "";
+      const raw = g[k];
+      const v = raw === null || raw === undefined ? "" : String(raw);
       return [k, TIMES.includes(k) ? v.slice(0, 5) : v];
     })) as Values));
   }
@@ -43,6 +48,12 @@ export default function Groups() {
     setError("");
     const payload: Record<string, unknown> = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim() || null]));
     if ("dates_on_hold" in (groups.data?.[0] ?? { dates_on_hold: true })) payload.dates_on_hold = hold;
+    // Fees: only sent once database update 093 has added them (empty = the course's fees).
+    const feeColumns = !groups.data?.length || "monthly_fee" in groups.data[0];
+    for (const k of FEES) {
+      if (!feeColumns) { if (payload[k] !== null) return (setSaving(false), setError("Run database update 093 in Supabase first, then the class fees can be saved.")); delete payload[k]; continue; }
+      if (payload[k] !== null) payload[k] = Number(String(payload[k]).replace(",", "."));
+    }
     const { error } = editing === "new"
       ? await supabase.from("learner_groups").insert(payload as never)
       : await supabase.from("learner_groups").update(payload as never).eq("id", (editing as LearnerGroup).id);
@@ -52,6 +63,10 @@ export default function Groups() {
     setEditing(null);
   }
 
+  const cq = qualMap.get(values.qualification_id);
+  const courseFees = cq ? [Number(cq.registration_fee) > 0 && `registration ${formatRand(cq.registration_fee)}`,
+    Number(cq.monthly_fee) > 0 && `${formatRand(cq.monthly_fee)} × ${cq.monthly_payments ?? "?"} months`,
+    Number(cq.course_fee) > 0 && `full ${formatRand(cq.course_fee)}`].filter(Boolean).join(", ") : "";
   const set = (k: keyof Values) => (e: { target: { value: string } }) => setValues((v) => ({ ...v, [k]: e.target.value }));
 
   return (
@@ -98,6 +113,13 @@ export default function Groups() {
             <Field label="Venue address" hint="Leave empty to use the institution's address." className="lg:col-span-1">
               <Input value={values.venue_address} onChange={set("venue_address")} />
             </Field>
+            <div className="border-t border-slate-100 pt-3 text-sm font-semibold text-brand-900 sm:col-span-2 lg:col-span-3">
+              Fees for this class / intake <span className="font-normal text-slate-500">– e.g. the 2027 intake pays different fees from 2026. Leave empty to use the course's fees{courseFees ? ` (${courseFees})` : ""}.</span>
+            </div>
+            <Field label="Registration fee (R)"><Input type="number" min={0} step="0.01" value={values.registration_fee} onChange={set("registration_fee")} placeholder={qualMap.get(values.qualification_id)?.registration_fee ? String(qualMap.get(values.qualification_id)!.registration_fee) : ""} /></Field>
+            <Field label="Monthly fee (R)"><Input type="number" min={0} step="0.01" value={values.monthly_fee} onChange={set("monthly_fee")} placeholder={qualMap.get(values.qualification_id)?.monthly_fee ? String(qualMap.get(values.qualification_id)!.monthly_fee) : ""} /></Field>
+            <Field label="Number of months"><Input type="number" min={1} max={60} value={values.monthly_payments} onChange={set("monthly_payments")} placeholder={qualMap.get(values.qualification_id)?.monthly_payments ? String(qualMap.get(values.qualification_id)!.monthly_payments) : ""} /></Field>
+            <Field label="Full tuition fee (R)" hint="If the learner pays everything at once."><Input type="number" min={0} step="0.01" value={values.course_fee} onChange={set("course_fee")} placeholder={qualMap.get(values.qualification_id)?.course_fee ? String(qualMap.get(values.qualification_id)!.course_fee) : ""} /></Field>
             {error && <div className="sm:col-span-2 lg:col-span-3"><Alert>{error}</Alert></div>}
             <div className="flex gap-2 sm:col-span-2 lg:col-span-3">
               <Button type="submit" variant="gold" loading={saving}>Save</Button>
@@ -123,6 +145,9 @@ export default function Groups() {
                     <Badge tone="blue">{facMap.get(g.facilitator_id ?? "")?.full_name ?? "No facilitator"}</Badge>
                     {(g.start_date || g.end_date) && <Badge tone="gold">{formatDate(g.start_date)} – {formatDate(g.end_date)}</Badge>}
                     {g.dates_on_hold && <Badge tone="gold">Dates on hold</Badge>}
+                    {hasClassFees(g)
+                      ? <Badge tone="gold">Class fees: {[g.registration_fee != null && `reg ${formatRand(g.registration_fee)}`, g.monthly_fee != null && `${formatRand(g.monthly_fee)}/month${g.monthly_payments ? ` × ${g.monthly_payments}` : ""}`, g.monthly_fee == null && g.monthly_payments != null && `${g.monthly_payments} months`, g.course_fee != null && `full ${formatRand(g.course_fee)}`].filter(Boolean).join(" · ")}</Badge>
+                      : <Badge>Course fees</Badge>}
                     {g.orientation_date ? <Badge tone="blue">Orientation {formatDate(g.orientation_date)}</Badge> : <Badge tone="red">No orientation date</Badge>}
                   </div>
                 </div>
