@@ -37,7 +37,8 @@ export function PortalSummary({ student }: { student: Student }) {
   const needsProof = rows.filter((r) => r.status === "absent" && !sent.has(r.id)).length;
   const unread = (contacts.data ?? []).reduce((n, c) => n + c.unread, 0);
   const fees = schedule.data ?? [];
-  const outstanding = fees.reduce((n, r) => n + Number(r.balance), 0);
+  const outstanding = fees.filter((r) => r.status === "overdue" || r.status === "open").reduce((n, r) => n + Number(r.balance), 0);
+  const lastPaid = fees.filter((r) => r.paid_on).map((r) => r.paid_on!).sort().at(-1);
   const overdue = fees.some((r) => r.status === "overdue");
   const nextPay = fees.find((r) => r.status === "open" || r.status === "overdue");
   const live = nextOnline && now >= sessionStart(nextOnline).getTime() - 15 * 60e3;
@@ -50,9 +51,9 @@ export function PortalSummary({ student }: { student: Student }) {
       <Tile to="/my-attendance" icon={<CalendarCheck className="h-4 w-4" />} label="Attendance" alert={needsProof > 0}
         value={rows.length ? `${Math.round((attended / rows.length) * 100)}%` : "—"}
         sub={needsProof > 0 ? <span className="font-semibold text-red-700">{needsProof} absence{needsProof === 1 ? "" : "s"} need proof</span> : `${attended} of ${rows.length} classes attended`} />
-      <Tile to="/my-payments" icon={<Wallet className="h-4 w-4" />} label="Fees outstanding" alert={overdue}
+      <Tile to="/my-payments" icon={<Wallet className="h-4 w-4" />} label="Fees to pay now" alert={overdue}
         value={plan.data ? formatRand(outstanding) : "—"}
-        sub={!plan.data ? "Payment plan not set up yet" : overdue ? <span className="font-semibold text-red-700">A payment is late</span> : nextPay ? `Next: ${formatRand(nextPay.balance)} by ${formatDate(nextPay.due_date)}` : "Up to date"} />
+        sub={!plan.data ? "Payment plan not set up yet" : overdue ? <span className="font-semibold text-red-700">A payment is late</span> : nextPay ? `Next: ${formatRand(nextPay.balance)} by ${formatDate(nextPay.due_date)}` : lastPaid ? `Up to date · last paid ${formatDate(lastPaid)}` : "Up to date"} />
       <Tile to="/messages" icon={<MessageCircle className="h-4 w-4" />} label="Messages" alert={unread > 0}
         value={unread ? `${unread} new` : "No new messages"} sub="Ask the office or your facilitator" />
     </div>

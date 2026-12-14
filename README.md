@@ -762,3 +762,12 @@ Run `supabase/migrations/20261212000085_colour_by_gender.sql`. Each colour of a 
 - When recording a tuition payment, tick **Late payment** and choose the month: that month is charged the late penalty (Late penalty % in System Settings, 33%).
 - "Payments before the system": each row has **Late payment (33% penalty)** – On time or Late – Month.
 - Run `supabase/migrations/20261214000090_edit_payments_late.sql` (after 088 and 089).
+
+### Update 091 – month paying for, date paid, on time / late
+- Recording a tuition payment: choose **Month paying for** and the **Date paid** – the form shows **On time** or **Late** by itself (late = paid after that month's due date; the late penalty is charged). The late tick box is gone.
+- The payment goes to that month (extra goes to the oldest unpaid month).
+- Tuition fees table: new **Date paid** column with On time / Late; the top box now shows **To pay now** and, separately, what is still to come in later months.
+- Learner portal: **Payments received** list (date paid, month, on time / late); home tile shows "Fees to pay now" and the last date paid.
+- Management: the Edit pencil can change the date paid and the month.
+- Payments before the system: each row has **Month paying for** with On time / Late.
+- Run `supabase/migrations/20261214000091_payment_month.sql` (after 090).

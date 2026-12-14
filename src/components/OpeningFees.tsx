@@ -6,8 +6,8 @@ import { approvalProblem, ManagerCodeChoice, ON_SITE_NEEDS_CODE, SENT_TO_MANAGEM
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import type { FeePlanType, Qualification } from "@/lib/types";
-import { formatRand, friendlyError } from "@/lib/utils";
-import { planMonths } from "@/lib/feeMonths";
+import { formatDate, formatRand, friendlyError } from "@/lib/utils";
+import { dueDateOf, paidLate, planMonths } from "@/lib/feeMonths";
 import { useInstitutionSettings } from "@/hooks/useReferenceData";
 
 /** Fees for a learner who was already with us before CNS-IMS. */
@@ -19,14 +19,14 @@ export type OpeningFeeValues = {
   firstMonth: string;
   registrationPaid: string;
   registrationDate: string;
-  /** Each tuition payment made before the system, with its own date (late ones get a penalty). */
-  payments: { key: number; date: string; amount: string; lateMonth: string }[];
+  /** Each tuition payment made before the system, with its own date and the month it paid for. */
+  payments: { key: number; date: string; amount: string; month: string }[];
 };
 
 let nextKey = 1;
-const blankPayment = (amount = "") => ({ key: nextKey++, date: "", amount, lateMonth: "" });
+const blankPayment = (amount = "") => ({ key: nextKey++, date: "", amount, month: "" });
 
-/** The plan's months for the "late" choice, from the form's plan fields. */
+/** The plan's months for the "month paid for" choice, from the form's plan fields. */
 export const monthsOfPlan = (v: OpeningFeeValues) => planMonths(`${v.firstMonth}-01`, v.plan === "monthly" ? Number(v.months) || 1 : 1);
 
 export const emptyOpeningFees = (q?: Qualification | null): OpeningFeeValues => ({
@@ -73,9 +73,10 @@ export function PlanFields({ v, set }: { v: OpeningFeeValues; set: (p: Partial<O
 /** What the learner already paid before the system: the registration fee and each tuition payment. */
 export function PaidBeforeFields({ v, set, months }: { v: OpeningFeeValues; set: (p: Partial<OpeningFeeValues>) => void; months: { value: string; label: string }[] }) {
   const today = new Date().toISOString().slice(0, 10);
-  const penaltyPct = Number(useInstitutionSettings().data?.late_penalty_percent ?? 33);
+  const st = useInstitutionSettings().data;
+  const penaltyPct = Number(st?.late_penalty_percent ?? 33);
   const total = v.payments.reduce((t, p) => t + num(p.amount), 0);
-  const change = (key: number, p: Partial<{ date: string; amount: string; lateMonth: string }>) => set({ payments: v.payments.map((x) => (x.key === key ? { ...x, ...p } : x)) });
+  const change = (key: number, p: Partial<{ date: string; amount: string; month: string }>) => set({ payments: v.payments.map((x) => (x.key === key ? { ...x, ...p } : x)) });
   return (
     <div className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -86,24 +87,30 @@ export function PaidBeforeFields({ v, set, months }: { v: OpeningFeeValues; set:
       </div>
       <div>
         <div className="mb-1 text-sm font-medium text-slate-700">Tuition payments already made</div>
-        <p className="mb-2 text-xs text-slate-500">Add every payment with the date it was paid. If a payment was late, choose <strong>Late</strong> and the month it was for: that month is charged the {penaltyPct}% penalty. (A month paid after its due date also gets the penalty automatically.)</p>
+        <p className="mb-2 text-xs text-slate-500">Add every payment with the date it was paid and the month it paid for. The system then shows <strong>On time</strong> or <strong>Late</strong> by itself: a month paid after its due date is charged the {penaltyPct}% penalty.</p>
         <div className="space-y-2">
-          {v.payments.map((p, i) => (
+          {v.payments.map((p, i) => {
+            const late = paidLate(p.month, p.date, st?.payment_due_day);
+            return (
             <div key={p.key} className="flex flex-wrap items-end gap-2">
               <span className="w-8 pb-2.5 text-sm text-slate-500">{i + 1}.</span>
               <Field label={i === 0 ? "Date paid" : ""} className="w-44"><Input type="date" max={today} value={p.date} onChange={(e) => change(p.key, { date: e.target.value })} /></Field>
               <Field label={i === 0 ? "Amount (R)" : ""} className="w-36"><Input type="number" min={0} step="0.01" value={p.amount} onChange={(e) => change(p.key, { amount: e.target.value })} /></Field>
-              <Field label={i === 0 ? `Late payment (${penaltyPct}% penalty)` : ""} className="w-64">
-                <Select value={p.lateMonth} onChange={(e) => change(p.key, { lateMonth: e.target.value })}
-                  className={p.lateMonth ? "border-red-300 bg-red-50 text-red-800" : ""}>
-                  <option value="">On time</option>
-                  {months.map((m, k) => <option key={m.value} value={m.value}>Late – {m.label}{k === i ? " ←" : ""}</option>)}
+              <Field label={i === 0 ? "Month paying for" : ""} className="w-64">
+                <Select value={p.month} onChange={(e) => change(p.key, { month: e.target.value })}>
+                  <option value="">Oldest unpaid month</option>
+                  {months.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
                 </Select>
               </Field>
+              <span className="w-56 pb-2.5 text-xs font-semibold">
+                {late === true && <span className="text-red-700">Late – {penaltyPct}% penalty (due {formatDate(dueDateOf(p.month, st?.payment_due_day))})</span>}
+                {late === false && <span className="text-brand-700">On time (due {formatDate(dueDateOf(p.month, st?.payment_due_day))})</span>}
+              </span>
               <button type="button" className="mb-2.5 text-slate-400 hover:text-red-600" aria-label="Remove this payment"
                 onClick={() => set({ payments: v.payments.length > 1 ? v.payments.filter((x) => x.key !== p.key) : [blankPayment()] })}><Trash2 className="h-4 w-4" /></button>
             </div>
-          ))}
+            );
+          })}
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-4">
           <Button type="button" size="sm" variant="outline" onClick={() => set({ payments: [...v.payments, blankPayment(v.payments.at(-1)?.amount ?? "")] })}>
@@ -143,9 +150,9 @@ export async function saveFeePlan(studentId: string, v: OpeningFeeValues) {
 export async function savePaidBefore(studentId: string, v: OpeningFeeValues, code: string): Promise<{ ok: boolean; message: string }> {
   const { data, error } = await supabase.rpc("record_opening_payments" as never, {
     _student_id: studentId, _registration: num(v.registrationPaid), _registration_date: v.registrationDate || null,
-    _tuition: v.payments.filter((p) => num(p.amount) > 0).map((p) => ({ date: p.date, amount: num(p.amount), late_month: p.lateMonth || null })), _key: code || null,
+    _tuition: v.payments.filter((p) => num(p.amount) > 0).map((p) => ({ date: p.date, amount: num(p.amount), for_month: p.month || null })), _key: code || null,
   } as never);
-  if (error) return { ok: false, message: /record_opening_payments/.test(error.message) ? "Run database updates 088 and 089 in Supabase first, then enter the old payments on the learner's file." : friendlyError(error) };
+  if (error) return { ok: false, message: /record_opening_payments/.test(error.message) ? "Run database updates 088, 089, 090 and 091 in Supabase first, then enter the old payments on the learner's file." : friendlyError(error) };
   const status = (data as { status?: string } | null)?.status;
   const problem = approvalProblem(status);
   if (problem) return { ok: false, message: problem };

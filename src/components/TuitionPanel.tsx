@@ -33,6 +33,9 @@ export function useFeeSchedule(studentId: string, enabled = true) {
     queryKey: ["fee_schedule", "rows", studentId],
     enabled,
     queryFn: async () => {
+      // With the date each month was paid (update 091); the older function otherwise.
+      const detail = await supabase.rpc("student_fee_schedule_detail" as never, { _student_id: studentId } as never);
+      if (!detail.error) return (detail.data ?? []) as FeeScheduleRow[];
       const { data, error } = await supabase.rpc("student_fee_schedule", { _student_id: studentId });
       if (error) throw error;
       return (data ?? []) as FeeScheduleRow[];
@@ -153,6 +156,9 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
   const reminders = usePaymentReminders(student.id, editable && Boolean(plan.data));
   const rows = schedule.data ?? [];
   const outstanding = rows.reduce((s, r) => s + Number(r.balance), 0);
+  // What must be paid now (late or payment window open) and what is still to come later in the course.
+  const owingNow = rows.filter((r) => r.status === "overdue" || r.status === "open").reduce((s, r) => s + Number(r.balance), 0);
+  const later = outstanding - owingNow;
   const overdue = rows.filter((r) => r.status === "overdue").reduce((s, r) => s + Number(r.balance), 0);
   const penalties = rows.reduce((s, r) => s + Number(r.penalty), 0);
   const next = rows.find((r) => r.status === "open" || r.status === "upcoming");
@@ -180,7 +186,11 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
       ) : schedule.isLoading ? <Spinner /> : schedule.error ? <div className="p-4"><Alert>{friendlyError(schedule.error)}</Alert></div> : (
         <>
           <div className="grid gap-3 border-b border-slate-100 p-5 sm:grid-cols-3">
-            <div className="rounded-xl bg-brand-50 p-3"><div className="text-xs text-slate-500">Outstanding</div><div className="text-lg font-bold text-brand-900">{formatRand(outstanding)}</div></div>
+            <div className="rounded-xl bg-brand-50 p-3">
+              <div className="text-xs text-slate-500">To pay now</div>
+              <div className="text-lg font-bold text-brand-900">{formatRand(owingNow)}</div>
+              <div className="text-xs text-slate-600">{later > 0 ? `${formatRand(later)} still to come in later months (not late)` : outstanding === 0 ? "Everything is paid" : ""}</div>
+            </div>
             <div className={overdue > 0 ? "rounded-xl bg-red-50 p-3" : "rounded-xl bg-brand-50 p-3"}>
               <div className="text-xs text-slate-500">Overdue (incl. penalties)</div>
               <div className={overdue > 0 ? "text-lg font-bold text-red-700" : "text-lg font-bold text-brand-900"}>{formatRand(overdue)}</div>
@@ -197,7 +207,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
             <table className="w-full text-left text-sm">
               <thead className="bg-brand-50 text-xs uppercase tracking-wide text-brand-800">
                 <tr><th className="px-4 py-2">#</th><th className="px-4 py-2">Pay between</th><th className="whitespace-nowrap px-4 py-2 text-right">Fee</th>
-                  <th className="whitespace-nowrap px-4 py-2 text-right">Penalty</th><th className="whitespace-nowrap px-4 py-2 text-right">Paid</th><th className="whitespace-nowrap px-4 py-2 text-right">Balance</th><th className="px-4 py-2">Status</th></tr>
+                  <th className="whitespace-nowrap px-4 py-2 text-right">Penalty</th><th className="whitespace-nowrap px-4 py-2 text-right">Paid</th><th className="whitespace-nowrap px-4 py-2 text-right">Balance</th><th className="whitespace-nowrap px-4 py-2">Date paid</th><th className="px-4 py-2">Status</th></tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {rows.map((r) => (
@@ -212,6 +222,14 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
                       {r.status === "overdue" && Number(r.paid) > 0 && <div className="text-xs font-normal text-red-600">only {formatRand(r.paid)} paid</div>}
                     </td>
                     <td className="whitespace-nowrap px-4 py-2">
+                      {r.paid_on ? (
+                        <>
+                          <div>{formatDate(r.paid_on)}</div>
+                          {r.late ? <div className="text-xs font-semibold text-red-700">Late</div> : <div className="text-xs font-semibold text-brand-700">On time</div>}
+                        </>
+                      ) : <span className="text-slate-300">—</span>}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-2">
                       {r.status === "open" && Number(r.paid) > 0
                         ? <Badge tone="gold">Partly paid – rest due {formatDate(r.due_date)}</Badge>
                         : <Badge tone={INSTALMENT_STATUS[r.status].tone}>{INSTALMENT_STATUS[r.status].label}</Badge>}
@@ -221,7 +239,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
               </tbody>
             </table>
           </div>
-          {editable && <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">Record payments below with the category <strong>Tuition</strong>. They are applied to the oldest month first, and the payment date decides whether a month was paid on time.</p>}
+          {editable && <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">Record payments below with the category <strong>Tuition</strong>. Choose the month each payment is for; the date paid decides whether it was on time or late. A payment without a month goes to the oldest unpaid month.</p>}
           {editable && (reminders.data?.length ?? 0) > 0 && (
             <div className="border-t border-slate-100 px-5 py-3 text-sm">
               <div className="mb-1 font-medium text-slate-700">Payment reminders sent</div>

@@ -196,6 +196,8 @@ export interface Payment {
   pop_path?: string | null;
   /** Marked "late payment": the late penalty is charged for this month (YYYY-MM-01). */
   late_for_month?: string | null;
+  /** The month (first day) this tuition payment pays for. */
+  for_month?: string | null;
   created_at: string;
 }
 
@@ -431,6 +433,9 @@ export interface FeeScheduleRow {
   paid: number;
   balance: number;
   status: InstalmentStatus;
+  /** Date of the (last) payment for this month – update 091. */
+  paid_on?: string | null;
+  late?: boolean;
 }
 
 export interface FeeAccount {

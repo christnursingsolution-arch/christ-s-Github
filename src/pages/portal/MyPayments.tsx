@@ -8,6 +8,39 @@ import { BursaryPanel, useBursary } from "@/components/BursaryPanel";
 import { useInstitutionSettings } from "@/hooks/useReferenceData";
 import { useMyStudent } from "@/lib/portal";
 import { NotLinked } from "./MyAttendance";
+import { usePayments } from "@/components/PaymentsPanel";
+import { dueDateOf, monthLabel, paidLate } from "@/lib/feeMonths";
+import { formatDate, formatRand, PAYMENT_CATEGORY_LABELS } from "@/lib/utils";
+
+/** The learner's own payments, with the date paid and the month each one was for. */
+function PaymentsReceived({ studentId }: { studentId: string }) {
+  const payments = usePayments({ studentId });
+  const st = useInstitutionSettings().data;
+  return (
+    <Card>
+      <CardHeader title="Payments received" description="Every payment on your account, with the date it was paid." />
+      {payments.isLoading ? <Spinner /> : !payments.data?.length ? (
+        <p className="px-5 py-4 text-sm text-slate-500">No payments recorded yet.</p>
+      ) : (
+        <ul className="divide-y divide-slate-100">
+          {payments.data.map((p) => {
+            const late = p.category === "tuition" ? paidLate(p.for_month, p.payment_date, st?.payment_due_day) : null;
+            return (
+              <li key={p.id} className="flex flex-wrap items-start justify-between gap-2 px-5 py-3 text-sm">
+                <div>
+                  <div className="font-semibold text-slate-800">{formatRand(p.amount)} <span className="font-normal text-slate-500">· {PAYMENT_CATEGORY_LABELS[p.category]}</span></div>
+                  <div className="text-xs text-slate-500">Paid on {formatDate(p.payment_date)}{p.for_month ? ` · for ${monthLabel(p.for_month)}` : ""}</div>
+                </div>
+                {late === true && <span className="text-xs font-semibold text-red-700">Late (due {formatDate(dueDateOf(p.for_month!, st?.payment_due_day))})</span>}
+                {late === false && <span className="text-xs font-semibold text-brand-700">On time</span>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Card>
+  );
+}
 
 /** Learner portal: fees, what was paid, invoices, and how to pay. */
 export default function MyPayments() {
@@ -30,6 +63,7 @@ export default function MyPayments() {
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
           <TuitionPanel student={s} editable={false} />
+          <PaymentsReceived studentId={s.id} />
           <UniformsPanel student={s} editable={false} />
         </div>
         <div className="space-y-6">

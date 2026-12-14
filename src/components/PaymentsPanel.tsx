@@ -7,7 +7,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { useStaffNames } from "@/hooks/useStaffNames";
 import { supabase } from "@/lib/supabase";
 import { useInstitutionSettings } from "@/hooks/useReferenceData";
-import { monthLabel, planMonths } from "@/lib/feeMonths";
+import { dueDateOf, monthLabel, paidLate, planMonths } from "@/lib/feeMonths";
+import { useFeeSchedule } from "@/components/TuitionPanel";
 import type { StudentFeePlan } from "@/lib/types";
 import type { Payment, PaymentCategory, PaymentMethod, PaymentRequest } from "@/lib/types";
 import { formatDate, formatRand, friendlyError, PAYMENT_CATEGORY_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/utils";
@@ -106,9 +107,8 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({ amount: "", payment_date: today(), method: "eft" as PaymentMethod, category: "registration_fee" as PaymentCategory, reference: "", notes: "" });
-  // "Late payment": the late penalty is charged for the month it was meant for.
-  const [late, setLate] = useState(false);
-  const [lateMonth, setLateMonth] = useState("");
+  // The month a tuition payment pays for: the date paid decides on time / late.
+  const [forMonth, setForMonth] = useState("");
   const [editing, setEditing] = useState<Payment | null>(null);
   const plan = useQuery({
     queryKey: ["fee_schedule", "plan", studentId],
@@ -119,7 +119,14 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
     },
   });
   const months = planMonths(plan.data?.first_month, plan.data?.plan === "monthly" ? plan.data?.months : 1);
-  const penaltyPct = Number(useInstitutionSettings().data?.late_penalty_percent ?? 33);
+  const st = useInstitutionSettings().data;
+  const penaltyPct = Number(st?.late_penalty_percent ?? 33);
+  const dueDay = st?.payment_due_day;
+  const schedule = useFeeSchedule(studentId ?? "", Boolean(studentId && plan.data));
+  const oldestUnpaid = () => {
+    const k = (schedule.data ?? []).find((r) => Number(r.balance) > 0)?.instalment;
+    return k ? months[k - 1]?.value ?? "" : "";
+  };
 
   const regPaid = (payments.data ?? []).filter((p) => p.category === "registration_fee").reduce((s, p) => s + Number(p.amount), 0);
   const due = Number(registrationFeeDue ?? 0);
@@ -134,8 +141,7 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
     setCode("");
     setOnSite(false);
     setNotice("");
-    setLate(false);
-    setLateMonth("");
+    setForMonth(oldestUnpaid());
     setOpen(true);
   }
 
@@ -147,8 +153,8 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
     if (isManagement && !code) return setError("Type your management security code to record this payment.");
     if (!isManagement && onSite && !code) return setError(ON_SITE_NEEDS_CODE);
     if (pop && pop.size > MAX_POP_MB * 1024 * 1024) return setError(`The proof of payment must be smaller than ${MAX_POP_MB} MB.`);
-    const markLate = late && form.category === "tuition" && Boolean(studentId);
-    if (markLate && !lateMonth) return setError("Choose the month this late payment was for.");
+    const withMonth = form.category === "tuition" && Boolean(studentId) && months.length > 0;
+    if (withMonth && !forMonth) return setError("Choose the month this payment is for.");
     setSaving(true);
     let popPath: string | null = null;
     if (pop) {
@@ -178,11 +184,14 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
     if (problem) { setCode(""); return setError(problem); }
     const requestId = (data as { request_id?: string })?.request_id;
     let lateNote = "";
-    if (markLate && requestId) {
-      const { error: lateErr } = await supabase.rpc("mark_late_payment" as never, { _request_id: requestId, _month: lateMonth } as never);
-      lateNote = lateErr
-        ? ` It could not be marked late: ${/mark_late_payment/.test(lateErr.message) ? "run database update 090 first" : friendlyError(lateErr)}.`
-        : ` Marked as a late payment for ${monthLabel(lateMonth)} – the ${penaltyPct}% penalty is charged for that month.`;
+    if (withMonth && requestId) {
+      const { error: monthErr } = await supabase.rpc("set_payment_month" as never, { _request_id: requestId, _month: forMonth } as never);
+      const late = paidLate(forMonth, form.payment_date, dueDay);
+      lateNote = monthErr
+        ? ` The month could not be saved: ${/set_payment_month/.test(monthErr.message) ? "run database update 091 first" : friendlyError(monthErr)}.`
+        : late
+          ? ` For ${monthLabel(forMonth)} – LATE (due ${formatDate(dueDateOf(forMonth, dueDay))}): the ${penaltyPct}% penalty is charged for that month.`
+          : ` For ${monthLabel(forMonth)} – on time.`;
     }
     setOpen(false);
     setNotice((status === "recorded"
@@ -251,7 +260,7 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
           {!payments.data?.length && <li className="px-5 py-4 text-sm text-slate-500">No payments recorded yet.</li>}
           {payments.data?.map((p) => editing?.id === p.id ? (
             <li key={p.id} className="px-5 py-3">
-              <EditPayment payment={p} months={months} penaltyPct={penaltyPct}
+              <EditPayment payment={p} months={months} penaltyPct={penaltyPct} dueDay={dueDay}
                 onDone={(m) => { setEditing(null); if (m) { setNotice(m); refresh(); } }} />
             </li>
           ) : (
@@ -260,7 +269,10 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
                 <div className="text-sm font-semibold text-slate-800">{formatRand(p.amount)} <span className="font-normal text-slate-500">· {PAYMENT_CATEGORY_LABELS[p.category]}</span></div>
                 <div className="text-xs text-slate-500">{formatDate(p.payment_date)} · {PAYMENT_METHOD_LABELS[p.method]}{p.reference ? ` · Ref ${p.reference}` : ""}</div>
                 {p.notes && <div className="text-xs text-slate-400">{p.notes}</div>}
-                {p.late_for_month && <div className="text-xs font-semibold text-red-700">Late payment – {penaltyPct}% penalty charged for {monthLabel(p.late_for_month)}</div>}
+                {p.category === "tuition" && p.for_month && (paidLate(p.for_month, p.payment_date, dueDay)
+                  ? <div className="text-xs font-semibold text-red-700">For {monthLabel(p.for_month)} · Late (due {formatDate(dueDateOf(p.for_month, dueDay))}) – {penaltyPct}% penalty</div>
+                  : <div className="text-xs font-semibold text-brand-700">For {monthLabel(p.for_month)} · On time</div>)}
+                {p.late_for_month && p.late_for_month !== p.for_month && <div className="text-xs font-semibold text-red-700">Late payment – {penaltyPct}% penalty charged for {monthLabel(p.late_for_month)}</div>}
                 {(() => { const a = acceptedText(p); return <div className={`text-xs font-medium ${a.tone === "green" ? "text-brand-700" : "text-slate-400"}`}>✓ {a.text}</div>; })()}
               </div>
               <div className="flex items-center gap-1">
@@ -293,22 +305,7 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
           <Field label="Reference / receipt no."><Input value={form.reference} onChange={set("reference")} /></Field>
           <Field label="Notes"><Input value={form.notes} onChange={set("notes")} /></Field>
           {studentId && form.category === "tuition" && (
-            <div className={`rounded-lg border p-3 text-sm sm:col-span-2 ${late ? "border-red-300 bg-red-50" : "border-slate-200 bg-white"}`}>
-              <label className="flex cursor-pointer items-start gap-2">
-                <input type="checkbox" className="mt-0.5 h-4 w-4 accent-red-600" checked={late} onChange={(e) => setLate(e.target.checked)} />
-                <span><span className="font-semibold text-slate-800">Late payment</span> <span className="text-slate-600">– charge the late penalty ({penaltyPct}% of the monthly fee) for the month it was meant for.</span></span>
-              </label>
-              {late && (
-                months.length ? (
-                  <Field label="Which month was paid late?" required className="mt-2 max-w-sm">
-                    <Select value={lateMonth} onChange={(e) => setLateMonth(e.target.value)}>
-                      <option value="">Choose the month…</option>
-                      {months.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-                    </Select>
-                  </Field>
-                ) : <p className="mt-2 text-amber-700">Set up the learner's payment plan first (Tuition fees), then the month can be chosen.</p>
-              )}
-            </div>
+            <MonthChoice months={months} value={forMonth} onChange={setForMonth} paidOn={form.payment_date} dueDay={dueDay} penaltyPct={penaltyPct} />
           )}
           <Field label="Proof of payment (POP)" required={!isManagement} hint="Bank slip, EFT confirmation or a photo of the receipt. PDF or picture, max 10 MB.">
             <Input type="file" accept="application/pdf,image/*" onChange={(e) => setPop(e.target.files?.[0] ?? null)} className="py-1.5" />
@@ -350,12 +347,13 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
 }
 
 /** Management: change a recorded payment. Security code and a reason are needed; every change is logged. */
-function EditPayment({ payment: p, months, penaltyPct, onDone }: {
-  payment: Payment; months: { value: string; label: string }[]; penaltyPct: number; onDone: (message: string) => void;
+function EditPayment({ payment: p, months, penaltyPct, dueDay, onDone }: {
+  payment: Payment; months: { value: string; label: string }[]; penaltyPct: number; dueDay?: number; onDone: (message: string) => void;
 }) {
   const [f, setF] = useState({
     amount: String(p.amount), payment_date: p.payment_date.slice(0, 10), method: p.method, category: p.category,
-    reference: p.reference ?? "", notes: p.notes ?? "", late_for_month: p.late_for_month?.slice(0, 10) ?? "",
+    reference: p.reference ?? "", notes: p.notes ?? "",
+    for_month: (p.for_month ?? p.late_for_month)?.slice(0, 10) ?? "",
   });
   const [reason, setReason] = useState("");
   const [code, setCode] = useState("");
@@ -363,8 +361,8 @@ function EditPayment({ payment: p, months, penaltyPct, onDone }: {
   const [saving, setSaving] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
   const payfast = p.method === "payfast";
-  const monthList = f.late_for_month && !months.some((m) => m.value === f.late_for_month)
-    ? [...months, { value: f.late_for_month, label: monthLabel(f.late_for_month) }] : months;
+  const monthList = f.for_month && !months.some((m) => m.value === f.for_month)
+    ? [...months, { value: f.for_month, label: monthLabel(f.for_month) }] : months;
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -378,8 +376,10 @@ function EditPayment({ payment: p, months, penaltyPct, onDone }: {
     if (f.category !== p.category) changes.category = f.category;
     if (f.reference.trim() !== (p.reference ?? "")) changes.reference = f.reference;
     if (f.notes.trim() !== (p.notes ?? "")) changes.notes = f.notes;
-    const lateNow = f.category === "tuition" ? f.late_for_month : "";
-    if (lateNow !== (p.late_for_month?.slice(0, 10) ?? "")) changes.late_for_month = lateNow || null;
+    const monthNow = f.category === "tuition" ? f.for_month : "";
+    if (monthNow !== (p.for_month?.slice(0, 10) ?? "")) changes.for_month = monthNow || null;
+    // On time / late now follows the date paid and the month (an old "late" mark is cleared).
+    if (p.late_for_month && (changes.for_month !== undefined || changes.payment_date !== undefined)) changes.late_for_month = null;
     if (!Object.keys(changes).length) return setError("Nothing was changed.");
     setSaving(true);
     const { data, error } = await supabase.rpc("edit_payment" as never, { _payment_id: p.id, _changes: changes, _reason: reason.trim(), _key: code } as never);
@@ -409,12 +409,7 @@ function EditPayment({ payment: p, months, penaltyPct, onDone }: {
       <Field label="Reference / receipt no."><Input value={f.reference} onChange={set("reference")} /></Field>
       <Field label="Notes"><Input value={f.notes} onChange={set("notes")} /></Field>
       {f.category === "tuition" && (
-        <Field label="Late payment" hint={`A late payment charges the ${penaltyPct}% penalty for that month.`}>
-          <Select value={f.late_for_month} onChange={set("late_for_month")}>
-            <option value="">Not late</option>
-            {monthList.map((m) => <option key={m.value} value={m.value}>Late – {m.label}</option>)}
-          </Select>
-        </Field>
+        <MonthChoice months={monthList} value={f.for_month} onChange={(v) => setF((x) => ({ ...x, for_month: v }))} paidOn={f.payment_date} dueDay={dueDay} penaltyPct={penaltyPct} />
       )}
       <Field label="Reason for the change" required className="sm:col-span-2"><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Wrong amount captured" /></Field>
       <Field label="Management security code" required><Input type="password" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} /></Field>
@@ -424,5 +419,29 @@ function EditPayment({ payment: p, months, penaltyPct, onDone }: {
         <Button type="button" variant="outline" onClick={() => onDone("")}>Cancel</Button>
       </div>
     </form>
+  );
+}
+
+/** "Month paying for" + the date paid → On time / Late (with the penalty). */
+function MonthChoice({ months, value, onChange, paidOn, dueDay, penaltyPct }: {
+  months: { value: string; label: string }[]; value: string; onChange: (v: string) => void; paidOn: string; dueDay?: number; penaltyPct: number;
+}) {
+  const late = paidLate(value, paidOn, dueDay);
+  return (
+    <div className={`rounded-lg border p-3 text-sm sm:col-span-2 ${late ? "border-red-300 bg-red-50" : late === false ? "border-brand-200 bg-brand-50" : "border-slate-200 bg-white"}`}>
+      {months.length ? (
+        <>
+          <Field label="Month paying for" required className="max-w-sm">
+            <Select value={value} onChange={(e) => onChange(e.target.value)}>
+              <option value="">Choose the month…</option>
+              {months.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+            </Select>
+          </Field>
+          {late === true && <p className="mt-2 font-semibold text-red-700">Late – this month was due on {formatDate(dueDateOf(value, dueDay))}. The {penaltyPct}% late penalty is charged for {monthLabel(value)}.</p>}
+          {late === false && <p className="mt-2 font-semibold text-brand-700">On time – paid by the due date {formatDate(dueDateOf(value, dueDay))}.</p>}
+          {late === null && <p className="mt-2 text-slate-500">Choose the month and the date paid: the system shows on time or late.</p>}
+        </>
+      ) : <p className="text-amber-700">Set up the learner's payment plan first (Tuition fees), then the month can be chosen.</p>}
+    </div>
   );
 }
