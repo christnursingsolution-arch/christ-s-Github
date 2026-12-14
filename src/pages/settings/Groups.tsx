@@ -48,17 +48,19 @@ export default function Groups() {
     setError("");
     const payload: Record<string, unknown> = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim() || null]));
     if ("dates_on_hold" in (groups.data?.[0] ?? { dates_on_hold: true })) payload.dates_on_hold = hold;
-    // Fees: only sent once database update 093 has added them (empty = the course's fees).
-    const feeColumns = !groups.data?.length || "monthly_fee" in groups.data[0];
+    // Fees (empty = the course's fees).
+    const anyFee = FEES.some((k) => payload[k] !== null);
     for (const k of FEES) {
-      if (!feeColumns) { if (payload[k] !== null) return (setSaving(false), setError("Run database update 093 in Supabase first, then the class fees can be saved.")); delete payload[k]; continue; }
       if (payload[k] !== null) payload[k] = Number(String(payload[k]).replace(",", "."));
+      else if (!anyFee) delete payload[k]; // classes without own fees also save before update 093
     }
     const { error } = editing === "new"
       ? await supabase.from("learner_groups").insert(payload as never)
       : await supabase.from("learner_groups").update(payload as never).eq("id", (editing as LearnerGroup).id);
     setSaving(false);
-    if (error) return setError(friendlyError(error));
+    if (error) return setError(/registration_fee|course_fee|monthly_fee|monthly_payments/.test(error.message)
+      ? "The class fees could not be saved: database update 093 is not in Supabase yet. Run it (SQL Editor), wait a minute and try again."
+      : friendlyError(error));
     queryClient.invalidateQueries({ queryKey: ["learner_groups"] });
     setEditing(null);
   }
