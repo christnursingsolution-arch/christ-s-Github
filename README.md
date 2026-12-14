@@ -764,7 +764,7 @@ Run `supabase/migrations/20261212000085_colour_by_gender.sql`. Each colour of a 
 - Run `supabase/migrations/20261214000090_edit_payments_late.sql` (after 088 and 089).
 
 ### Update 091 – month paying for, date paid, on time / late
-- Recording a tuition payment: choose **Month paying for** and the **Date paid** – the form shows **On time** or **Late** by itself (late = paid after that month's due date; the late penalty is charged). The late tick box is gone.
+- Recording a tuition payment: the **Date paid** picks the month by itself (25 July – 7 August = the July payment, on time); choose **Month paying for** to change it and the **Date paid** – the form shows **On time** or **Late** by itself (late = paid after that month's due date; the late penalty is charged). The late tick box is gone.
 - The payment goes to that month (extra goes to the oldest unpaid month).
 - Tuition fees table: new **Date paid** column with On time / Late; the top box now shows **To pay now** and, separately, what is still to come in later months.
 - Learner portal: **Payments received** list (date paid, month, on time / late); home tile shows "Fees to pay now" and the last date paid.

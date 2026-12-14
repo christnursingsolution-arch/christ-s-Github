@@ -7,7 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import type { FeePlanType, Qualification } from "@/lib/types";
 import { formatDate, formatRand, friendlyError } from "@/lib/utils";
-import { dueDateOf, paidLate, planMonths } from "@/lib/feeMonths";
+import { dueDateOf, monthForDate, paidLate, planMonths, withPeriods } from "@/lib/feeMonths";
 import { useInstitutionSettings } from "@/hooks/useReferenceData";
 
 /** Fees for a learner who was already with us before CNS-IMS. */
@@ -76,6 +76,12 @@ export function PaidBeforeFields({ v, set, months }: { v: OpeningFeeValues; set:
   const st = useInstitutionSettings().data;
   const penaltyPct = Number(st?.late_penalty_percent ?? 33);
   const total = v.payments.reduce((t, p) => t + num(p.amount), 0);
+  const choices = withPeriods(months, st?.payment_window_start_day, st?.payment_due_day);
+  // Typing the date picks its month (25 July – 7 August = July) unless a month was chosen already.
+  const dateChanged = (p: { key: number; month: string }, date: string) => {
+    const m = monthForDate(date, st?.payment_window_start_day, st?.payment_due_day);
+    change(p.key, p.month || !m || !months.some((x) => x.value === m) ? { date } : { date, month: m });
+  };
   const change = (key: number, p: Partial<{ date: string; amount: string; month: string }>) => set({ payments: v.payments.map((x) => (x.key === key ? { ...x, ...p } : x)) });
   return (
     <div className="space-y-4">
@@ -94,12 +100,12 @@ export function PaidBeforeFields({ v, set, months }: { v: OpeningFeeValues; set:
             return (
             <div key={p.key} className="flex flex-wrap items-end gap-2">
               <span className="w-8 pb-2.5 text-sm text-slate-500">{i + 1}.</span>
-              <Field label={i === 0 ? "Date paid" : ""} className="w-44"><Input type="date" max={today} value={p.date} onChange={(e) => change(p.key, { date: e.target.value })} /></Field>
+              <Field label={i === 0 ? "Date paid" : ""} className="w-44"><Input type="date" max={today} value={p.date} onChange={(e) => dateChanged(p, e.target.value)} /></Field>
               <Field label={i === 0 ? "Amount (R)" : ""} className="w-36"><Input type="number" min={0} step="0.01" value={p.amount} onChange={(e) => change(p.key, { amount: e.target.value })} /></Field>
-              <Field label={i === 0 ? "Month paying for" : ""} className="w-64">
+              <Field label={i === 0 ? "Month paying for" : ""} className="w-80">
                 <Select value={p.month} onChange={(e) => change(p.key, { month: e.target.value })}>
                   <option value="">Oldest unpaid month</option>
-                  {months.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+                  {choices.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
                 </Select>
               </Field>
               <span className="w-56 pb-2.5 text-xs font-semibold">

@@ -29,3 +29,30 @@ export function paidLate(month: string | null | undefined, paidOn: string | null
   if (!month || !paidOn) return null;
   return paidOn.slice(0, 10) > dueDateOf(month, dueDay);
 }
+
+const shortDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-ZA", { day: "numeric", month: "short", timeZone: "UTC" });
+
+/** Window of a plan month: e.g. July → "25 Jul – 7 Aug" (opens on the start day, due on the due day of the next month). */
+export function periodOf(month: string, startDay: number | null | undefined, dueDay: number | null | undefined) {
+  const [y, m] = month.slice(0, 7).split("-").map(Number);
+  const opens = new Date(Date.UTC(y, m - 1, Math.max(1, Number(startDay) || 25))).toISOString().slice(0, 10);
+  return `${shortDate(opens)} – ${shortDate(dueDateOf(month, dueDay))}`;
+}
+
+/** The months with their payment period in the label: "Month 1 – July 2026 (pay 25 Jul – 7 Aug)". */
+export function withPeriods(months: { value: string; label: string }[], startDay: number | null | undefined, dueDay: number | null | undefined) {
+  return months.map((m) => ({ ...m, label: `${m.label} (pay ${periodOf(m.value, startDay, dueDay)})` }));
+}
+
+/**
+ * The month a payment date falls in: 25 July – 7 August is the July payment.
+ * Between the due day and the start day (e.g. 8–24 August) it returns null: the caller decides.
+ */
+export function monthForDate(date: string, startDay: number | null | undefined, dueDay: number | null | undefined) {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(date)) return null;
+  const [y, m, d] = date.slice(0, 10).split("-").map(Number);
+  const first = (yy: number, mm: number) => new Date(Date.UTC(yy, mm - 1, 1)).toISOString().slice(0, 10);
+  if (d >= (Number(startDay) || 25)) return first(y, m);
+  if (d <= (Number(dueDay) || 7)) return first(y, m - 1);
+  return null;
+}

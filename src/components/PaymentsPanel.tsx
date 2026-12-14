@@ -7,7 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useStaffNames } from "@/hooks/useStaffNames";
 import { supabase } from "@/lib/supabase";
 import { useInstitutionSettings } from "@/hooks/useReferenceData";
-import { dueDateOf, monthLabel, paidLate, planMonths } from "@/lib/feeMonths";
+import { dueDateOf, monthForDate, monthLabel, paidLate, periodOf, planMonths, withPeriods } from "@/lib/feeMonths";
 import { useFeeSchedule } from "@/components/TuitionPanel";
 import type { StudentFeePlan } from "@/lib/types";
 import type { Payment, PaymentCategory, PaymentMethod, PaymentRequest } from "@/lib/types";
@@ -109,6 +109,7 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
   const [form, setForm] = useState({ amount: "", payment_date: today(), method: "eft" as PaymentMethod, category: "registration_fee" as PaymentCategory, reference: "", notes: "" });
   // The month a tuition payment pays for: the date paid decides on time / late.
   const [forMonth, setForMonth] = useState("");
+  const [monthPicked, setMonthPicked] = useState(false);
   const [editing, setEditing] = useState<Payment | null>(null);
   const plan = useQuery({
     queryKey: ["fee_schedule", "plan", studentId],
@@ -118,14 +119,31 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
       return (data as StudentFeePlan | null) ?? null;
     },
   });
-  const months = planMonths(plan.data?.first_month, plan.data?.plan === "monthly" ? plan.data?.months : 1);
   const st = useInstitutionSettings().data;
   const penaltyPct = Number(st?.late_penalty_percent ?? 33);
   const dueDay = st?.payment_due_day;
+  const startDay = st?.payment_window_start_day;
+  const months = withPeriods(planMonths(plan.data?.first_month, plan.data?.plan === "monthly" ? plan.data?.months : 1), startDay, dueDay);
   const schedule = useFeeSchedule(studentId ?? "", Boolean(studentId && plan.data));
   const oldestUnpaid = () => {
     const k = (schedule.data ?? []).find((r) => Number(r.balance) > 0)?.instalment;
     return k ? months[k - 1]?.value ?? "" : "";
+  };
+  // The month the date paid belongs to: 25 July – 7 August pays for July.
+  const suggestMonth = (date: string) => {
+    const has = (v: string | null) => Boolean(v && months.some((m) => m.value === v));
+    const m = monthForDate(date, startDay, dueDay);
+    if (has(m)) return m!;
+    if (!m && /^\d{4}-\d{2}/.test(date)) {
+      // Between the due day and the next window (e.g. 8–24 August): July if July is still unpaid (late), otherwise August.
+      const [y, mm] = date.split("-").map(Number);
+      const prev = new Date(Date.UTC(y, mm - 2, 1)).toISOString().slice(0, 10);
+      const cur = new Date(Date.UTC(y, mm - 1, 1)).toISOString().slice(0, 10);
+      const prevRow = (schedule.data ?? []).find((r) => months[r.instalment - 1]?.value === prev);
+      if (has(prev) && (!prevRow || Number(prevRow.balance) > 0)) return prev;
+      if (has(cur)) return cur;
+    }
+    return oldestUnpaid();
   };
 
   const regPaid = (payments.data ?? []).filter((p) => p.category === "registration_fee").reduce((s, p) => s + Number(p.amount), 0);
@@ -141,7 +159,8 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
     setCode("");
     setOnSite(false);
     setNotice("");
-    setForMonth(oldestUnpaid());
+    setForMonth(suggestMonth(today()));
+    setMonthPicked(false);
     setOpen(true);
   }
 
@@ -260,7 +279,7 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
           {!payments.data?.length && <li className="px-5 py-4 text-sm text-slate-500">No payments recorded yet.</li>}
           {payments.data?.map((p) => editing?.id === p.id ? (
             <li key={p.id} className="px-5 py-3">
-              <EditPayment payment={p} months={months} penaltyPct={penaltyPct} dueDay={dueDay}
+              <EditPayment payment={p} months={months} penaltyPct={penaltyPct} startDay={startDay} dueDay={dueDay}
                 onDone={(m) => { setEditing(null); if (m) { setNotice(m); refresh(); } }} />
             </li>
           ) : (
@@ -291,7 +310,7 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
       {editable && (open ? (
         <form onSubmit={save} className="grid gap-3 border-t border-slate-100 bg-brand-50/50 p-5 sm:grid-cols-2">
           <Field label="Amount (R)" required><Input type="number" min="0.01" step="0.01" value={form.amount} onChange={set("amount")} required /></Field>
-          <Field label="Date paid" required><Input type="date" value={form.payment_date} onChange={set("payment_date")} required /></Field>
+          <Field label="Date paid" required><Input type="date" value={form.payment_date} onChange={(e) => { set("payment_date")(e); if (!monthPicked) setForMonth(suggestMonth(e.target.value)); }} required /></Field>
           <Field label="Method" required>
             <Select value={form.method} onChange={set("method")}>
               {Object.entries(PAYMENT_METHOD_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -305,7 +324,7 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
           <Field label="Reference / receipt no."><Input value={form.reference} onChange={set("reference")} /></Field>
           <Field label="Notes"><Input value={form.notes} onChange={set("notes")} /></Field>
           {studentId && form.category === "tuition" && (
-            <MonthChoice months={months} value={forMonth} onChange={setForMonth} paidOn={form.payment_date} dueDay={dueDay} penaltyPct={penaltyPct} />
+            <MonthChoice months={months} value={forMonth} onChange={(v) => { setForMonth(v); setMonthPicked(true); }} paidOn={form.payment_date} startDay={startDay} dueDay={dueDay} penaltyPct={penaltyPct} />
           )}
           <Field label="Proof of payment (POP)" required={!isManagement} hint="Bank slip, EFT confirmation or a photo of the receipt. PDF or picture, max 10 MB.">
             <Input type="file" accept="application/pdf,image/*" onChange={(e) => setPop(e.target.files?.[0] ?? null)} className="py-1.5" />
@@ -347,8 +366,8 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
 }
 
 /** Management: change a recorded payment. Security code and a reason are needed; every change is logged. */
-function EditPayment({ payment: p, months, penaltyPct, dueDay, onDone }: {
-  payment: Payment; months: { value: string; label: string }[]; penaltyPct: number; dueDay?: number; onDone: (message: string) => void;
+function EditPayment({ payment: p, months, penaltyPct, startDay, dueDay, onDone }: {
+  payment: Payment; months: { value: string; label: string }[]; penaltyPct: number; startDay?: number; dueDay?: number; onDone: (message: string) => void;
 }) {
   const [f, setF] = useState({
     amount: String(p.amount), payment_date: p.payment_date.slice(0, 10), method: p.method, category: p.category,
@@ -409,7 +428,7 @@ function EditPayment({ payment: p, months, penaltyPct, dueDay, onDone }: {
       <Field label="Reference / receipt no."><Input value={f.reference} onChange={set("reference")} /></Field>
       <Field label="Notes"><Input value={f.notes} onChange={set("notes")} /></Field>
       {f.category === "tuition" && (
-        <MonthChoice months={monthList} value={f.for_month} onChange={(v) => setF((x) => ({ ...x, for_month: v }))} paidOn={f.payment_date} dueDay={dueDay} penaltyPct={penaltyPct} />
+        <MonthChoice months={monthList} value={f.for_month} onChange={(v) => setF((x) => ({ ...x, for_month: v }))} paidOn={f.payment_date} startDay={startDay} dueDay={dueDay} penaltyPct={penaltyPct} />
       )}
       <Field label="Reason for the change" required className="sm:col-span-2"><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Wrong amount captured" /></Field>
       <Field label="Management security code" required><Input type="password" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} /></Field>
@@ -423,8 +442,8 @@ function EditPayment({ payment: p, months, penaltyPct, dueDay, onDone }: {
 }
 
 /** "Month paying for" + the date paid → On time / Late (with the penalty). */
-function MonthChoice({ months, value, onChange, paidOn, dueDay, penaltyPct }: {
-  months: { value: string; label: string }[]; value: string; onChange: (v: string) => void; paidOn: string; dueDay?: number; penaltyPct: number;
+function MonthChoice({ months, value, onChange, paidOn, startDay, dueDay, penaltyPct }: {
+  months: { value: string; label: string }[]; value: string; onChange: (v: string) => void; paidOn: string; startDay?: number; dueDay?: number; penaltyPct: number;
 }) {
   const late = paidLate(value, paidOn, dueDay);
   return (
@@ -437,8 +456,9 @@ function MonthChoice({ months, value, onChange, paidOn, dueDay, penaltyPct }: {
               {months.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
             </Select>
           </Field>
-          {late === true && <p className="mt-2 font-semibold text-red-700">Late – this month was due on {formatDate(dueDateOf(value, dueDay))}. The {penaltyPct}% late penalty is charged for {monthLabel(value)}.</p>}
-          {late === false && <p className="mt-2 font-semibold text-brand-700">On time – paid by the due date {formatDate(dueDateOf(value, dueDay))}.</p>}
+          {value && <p className="mt-2 text-slate-600">The {monthLabel(value)} payment is paid from <strong>{periodOf(value, startDay, dueDay)}</strong>. Paid on or before {formatDate(dueDateOf(value, dueDay))} = on time.</p>}
+          {late === true && <p className="mt-1 font-semibold text-red-700">Late – paid after {formatDate(dueDateOf(value, dueDay))}. The {penaltyPct}% late penalty is charged for {monthLabel(value)}.</p>}
+          {late === false && <p className="mt-1 font-semibold text-brand-700">On time – this is the {monthLabel(value)} payment.</p>}
           {late === null && <p className="mt-2 text-slate-500">Choose the month and the date paid: the system shows on time or late.</p>}
         </>
       ) : <p className="text-amber-700">Set up the learner's payment plan first (Tuition fees), then the month can be chosen.</p>}
