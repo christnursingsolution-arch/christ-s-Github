@@ -194,6 +194,8 @@ export interface Payment {
   reference: string | null;
   notes: string | null;
   pop_path?: string | null;
+  /** Marked "late payment": the late penalty is charged for this month (YYYY-MM-01). */
+  late_for_month?: string | null;
   created_at: string;
 }
 

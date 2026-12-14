@@ -8,6 +8,7 @@ import type { FeePlanType, FeeScheduleRow, InstalmentStatus, Student, StudentFee
 import { cn, formatDate, formatRand, friendlyError } from "@/lib/utils";
 import { PaymentReturnNotice, PayOnlineButton } from "@/components/PayOnline";
 import { PaidBeforeForm } from "@/components/OpeningFees";
+import { planMonths } from "@/lib/feeMonths";
 
 export const INSTALMENT_STATUS: Record<InstalmentStatus, { label: string; tone: BadgeTone }> = {
   paid: { label: "Paid", tone: "green" },
@@ -169,7 +170,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
           </div>
         )} />
       {notice && <div className="px-5 pt-3"><Alert tone="green">{notice}</Alert></div>}
-      {editable && oldPayments && <PaidBeforeForm studentId={student.id} onDone={(m) => { setOldPayments(false); setNotice(m); }} />}
+      {editable && oldPayments && <PaidBeforeForm studentId={student.id} months={planMonths(plan.data?.first_month, plan.data?.plan === "monthly" ? plan.data?.months : 1)} onDone={(m) => { setOldPayments(false); setNotice(m); }} />}
       {plan.isLoading ? <Spinner /> : editing ? (
         <PlanForm student={student} plan={plan.data ?? null} onDone={() => setEditing(false)} />
       ) : !plan.data ? (

@@ -7,7 +7,7 @@ import { useFacilitators, useGroups, useQualifications } from "@/hooks/useRefere
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/useAuth";
 import { ManagerCodeChoice, ON_SITE_NEEDS_CODE } from "@/components/ApprovalDialog";
-import { emptyOpeningFees, hasPaidBefore, hasPlan, openingFeesProblem, PaidBeforeFields, PlanFields, saveFeePlan, savePaidBefore, type OpeningFeeValues } from "@/components/OpeningFees";
+import { emptyOpeningFees, hasPaidBefore, hasPlan, openingFeesProblem, PaidBeforeFields, PlanFields, monthsOfPlan, saveFeePlan, savePaidBefore, type OpeningFeeValues } from "@/components/OpeningFees";
 import type { Student } from "@/lib/types";
 import { DISABILITY_OPTIONS, EMPLOYMENT_OPTIONS, formatDate, friendlyError, fromSaId, HOME_LANGUAGES, MODE_LABELS, POPULATION_GROUPS, SA_PROVINCES, STATUS_LABELS } from "@/lib/utils";
 
@@ -317,7 +317,7 @@ export default function StudentForm() {
               </div>
               <div>
                 <h3 className="mb-2 text-sm font-semibold text-slate-800">Already paid before the system</h3>
-                <PaidBeforeFields v={fees} set={setFee} />
+                <PaidBeforeFields v={fees} set={setFee} months={monthsOfPlan(fees)} />
                 {hasPaidBefore(fees) && (
                   <div className="mt-4">
                     <ManagerCodeChoice management={isManagement} onSite={feeOnSite} onSiteChange={setFeeOnSite} code={feeCode} onCodeChange={setFeeCode}

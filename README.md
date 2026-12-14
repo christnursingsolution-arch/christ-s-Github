@@ -756,3 +756,9 @@ Run `supabase/migrations/20261212000085_colour_by_gender.sql`. Each colour of a 
 - "Payments before the system" now takes **each tuition payment with its own date and amount** (press **Add payment** for more), plus the registration fee and its date.
 - Because each payment has its real date, months paid after their due date get the **late penalty** automatically, as in the system.
 - Run `supabase/migrations/20261214000089_opening_payments_itemised.sql` (after 088).
+
+### Update 090 – edit payments and late payment option
+- Learner file → Payments: Management sees a **pencil (Edit)** on each recorded payment. Change the amount, date, method, category, reference, notes or late month; give a reason and the security code. Every change is logged (before and after). PayFast payments: amount, date and method cannot be changed.
+- When recording a tuition payment, tick **Late payment** and choose the month: that month is charged the late penalty (Late penalty % in System Settings, 33%).
+- "Payments before the system": each row has **Late payment (33% penalty)** – On time or Late – Month.
+- Run `supabase/migrations/20261214000090_edit_payments_late.sql` (after 088 and 089).
