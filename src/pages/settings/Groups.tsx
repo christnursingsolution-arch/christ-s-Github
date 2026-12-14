@@ -1,12 +1,15 @@
 import { useState, type FormEvent } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { Layers, Pencil, Plus } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/hooks/useAuth";
+import { approvalProblem } from "@/components/ApprovalDialog";
+import type { StudentFeePlan } from "@/lib/types";
+import { Layers, Pencil, Plus, Users } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, Select, Spinner } from "@/components/ui";
 import { lookup, useFacilitators, useGroups, useQualifications } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
 import type { LearnerGroup } from "@/lib/types";
 import { formatDate, formatRand, friendlyError, MODE_LABELS } from "@/lib/utils";
-import { hasClassFees } from "@/lib/classFees";
+import { classFees, hasClassFees } from "@/lib/classFees";
 
 const FIELDS = ["name", "qualification_id", "facilitator_id", "learning_mode", "start_date", "end_date",
   "orientation_date", "orientation_time", "class_start_time", "class_end_time", "class_days", "venue_address",
@@ -28,6 +31,8 @@ export default function Groups() {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [hold, setHold] = useState(false);
+  const isManagement = useAuth().hasRole("super_admin");
+  const [feesFor, setFeesFor] = useState<LearnerGroup | null>(null);
   const qualMap = lookup(quals.data);
   const facMap = lookup(facilitators.data);
 
@@ -153,12 +158,100 @@ export default function Groups() {
                     {g.orientation_date ? <Badge tone="blue">Orientation {formatDate(g.orientation_date)}</Badge> : <Badge tone="red">No orientation date</Badge>}
                   </div>
                 </div>
-                <Button size="sm" variant="outline" onClick={() => open(g)}><Pencil className="h-3.5 w-3.5" /> Edit</Button>
+                <div className="flex flex-wrap gap-2">
+                  {isManagement && <Button size="sm" variant="outline" onClick={() => setFeesFor(feesFor?.id === g.id ? null : g)}><Users className="h-3.5 w-3.5" /> Learners &amp; fees</Button>}
+                  <Button size="sm" variant="outline" onClick={() => open(g)}><Pencil className="h-3.5 w-3.5" /> Edit</Button>
+                </div>
+                {feesFor?.id === g.id && <div className="w-full"><ClassLearnerFees group={g} courseName={qualMap.get(g.qualification_id ?? "")?.title ?? ""} onClose={() => setFeesFor(null)} /></div>}
               </li>
             ))}
           </ul>
         )}
       </Card>
+    </div>
+  );
+}
+
+/** Management: give the learners already in this class the class's fees (their payment plan / portal). */
+function ClassLearnerFees({ group: g, courseName, onClose }: { group: LearnerGroup; courseName: string; onClose: () => void }) {
+  const quals = useQualifications();
+  const queryClient = useQueryClient();
+  const q = quals.data?.find((x) => x.id === g.qualification_id);
+  const f = classFees(q, g);
+  const data = useQuery({
+    queryKey: ["class_learner_fees", g.id],
+    queryFn: async () => {
+      const { data: learners, error } = await supabase.from("students").select("id, first_names, surname, student_number, status").eq("group_id", g.id).order("surname");
+      if (error) throw error;
+      const ids = (learners ?? []).map((l) => l.id);
+      const { data: plans } = ids.length ? await supabase.from("student_fee_plans").select("*").in("student_id", ids) : { data: [] };
+      const byId = new Map(((plans ?? []) as StudentFeePlan[]).map((p) => [p.student_id, p]));
+      return (learners ?? []).map((l) => ({ ...l, plan: byId.get(l.id) ?? null }));
+    },
+  });
+  const rows = data.data ?? [];
+  const newText = (plan: StudentFeePlan | null) => {
+    if (plan?.plan === "full" || (!plan && !(f.monthly_fee > 0))) return f.course_fee > 0 ? `${formatRand(f.course_fee)} full` : "—";
+    return f.monthly_fee > 0 ? `${formatRand(f.monthly_fee)} × ${f.monthly_payments ?? plan?.months ?? "?"} months` : "—";
+  };
+  const oldText = (plan: StudentFeePlan | null) => !plan ? "No payment plan yet" : plan.plan === "full" ? `${formatRand(plan.total_amount)} full` : `${formatRand(plan.monthly_amount)} × ${plan.months} months`;
+  const differs = (plan: StudentFeePlan | null) => newText(plan) !== "—" && oldText(plan) !== newText(plan);
+  const [picked, setPicked] = useState<Set<string> | null>(null);
+  const chosen = picked ?? new Set(rows.filter((r) => differs(r.plan)).map((r) => r.id));
+  const toggle = (id: string) => { const n = new Set(chosen); if (n.has(id)) n.delete(id); else n.add(id); setPicked(n); };
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function apply() {
+    setError(""); setNotice("");
+    if (!chosen.size) return setError("Tick the learners who must get the class fees.");
+    if (!code) return setError("Type your management security code.");
+    setSaving(true);
+    const { data: res, error } = await supabase.rpc("apply_class_fees" as never, { _group_id: g.id, _student_ids: [...chosen], _key: code } as never);
+    setSaving(false);
+    if (error) return setError(/apply_class_fees/.test(error.message) ? "Run database update 094 in Supabase first." : friendlyError(error));
+    const r = (res ?? {}) as { status?: string; count?: number };
+    const problem = approvalProblem(r.status);
+    if (problem) { setCode(""); return setError(problem); }
+    setCode(""); setPicked(null);
+    setNotice(`Done: ${r.count ?? 0} learner${r.count === 1 ? "" : "s"} now have the class fees. Their portal shows the new monthly fee. Payments already made stay as they are.`);
+    ["class_learner_fees", "fee_schedule", "fee_accounts"].forEach((k) => queryClient.invalidateQueries({ queryKey: [k] }));
+  }
+
+  return (
+    <div className="mt-3 space-y-3 rounded-xl border border-brand-200 bg-brand-50/40 p-4">
+      <div className="text-sm">
+        <div className="font-semibold text-brand-900">Learners in {g.name}{courseName ? ` (${courseName})` : ""}</div>
+        <div className="text-slate-600">Fees for this class: <strong>{f.monthly_fee > 0 ? `${formatRand(f.monthly_fee)} × ${f.monthly_payments ?? "?"} months` : "no monthly fee"}</strong>{f.course_fee > 0 && <> · full <strong>{formatRand(f.course_fee)}</strong></>}. Tick the learners who must get these fees on their payment plan.</div>
+      </div>
+      {data.isLoading ? <Spinner /> : !rows.length ? <p className="text-sm text-slate-500">No learners are in this class yet.</p> : (
+        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-brand-50 text-xs uppercase text-brand-800"><tr><th className="px-3 py-2"></th><th className="px-3 py-2">Learner</th><th className="px-3 py-2">Fees now</th><th className="px-3 py-2">New (class) fees</th></tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.map((r) => (
+                <tr key={r.id} className={differs(r.plan) ? "" : "text-slate-400"}>
+                  <td className="px-3 py-2"><input type="checkbox" className="h-4 w-4 accent-brand-700" checked={chosen.has(r.id)} onChange={() => toggle(r.id)} /></td>
+                  <td className="px-3 py-2">{r.first_names} {r.surname} <span className="text-xs text-slate-500">· {r.student_number}</span></td>
+                  <td className="px-3 py-2">{oldText(r.plan)}</td>
+                  <td className="px-3 py-2 font-medium">{differs(r.plan) ? newText(r.plan) : "Same – nothing to change"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {error && <Alert>{error}</Alert>}
+      {notice && <Alert tone="green">{notice}</Alert>}
+      {rows.length > 0 && (
+        <div className="flex flex-wrap items-end gap-2">
+          <Field label="Management security code" className="w-64"><Input type="password" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} /></Field>
+          <Button variant="gold" loading={saving} onClick={apply}>Give {chosen.size} learner{chosen.size === 1 ? "" : "s"} the class fees</Button>
+          <Button variant="outline" onClick={onClose}>Close</Button>
+        </div>
+      )}
     </div>
   );
 }

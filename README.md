@@ -787,3 +787,8 @@ Run `supabase/migrations/20261212000085_colour_by_gender.sql`. Each colour of a 
 
 ### Dates always day/month/year
 - Every date box now shows and takes **dd/mm/yyyy** (e.g. 07/08/2026 = 7 August 2026), whatever the language of the computer or phone. Type the digits (the slashes are added) or press the calendar icon.
+
+### Update 094 – give learners already in a class the class fees
+- System Settings → Classes & intakes → **Learners & fees** (Management): the learners in that class with their fees now and the class fees. Tick who must change, type the security code, press **Give … learners the class fees**.
+- Their payment plan (and portal) gets the class's monthly fee / months (or full fee); learners without a plan get one. Payments already made stay. Every change is logged.
+- Run `supabase/migrations/20261214000094_apply_class_fees.sql` (after 093).
