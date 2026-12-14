@@ -317,7 +317,7 @@ export default function StudentForm() {
               </div>
               <div>
                 <h3 className="mb-2 text-sm font-semibold text-slate-800">Already paid before the system</h3>
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"><PaidBeforeFields v={fees} set={setFee} /></div>
+                <PaidBeforeFields v={fees} set={setFee} />
                 {hasPaidBefore(fees) && (
                   <div className="mt-4">
                     <ManagerCodeChoice management={isManagement} onSite={feeOnSite} onSiteChange={setFeeOnSite} code={feeCode} onCodeChange={setFeeCode}

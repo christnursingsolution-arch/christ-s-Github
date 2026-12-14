@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Plus, Trash2 } from "lucide-react";
 import { Alert, Button, Field, Input, Select } from "@/components/ui";
 import { approvalProblem, ManagerCodeChoice, ON_SITE_NEEDS_CODE, SENT_TO_MANAGEMENT } from "@/components/ApprovalDialog";
 import { useAuth } from "@/hooks/useAuth";
@@ -15,9 +16,13 @@ export type OpeningFeeValues = {
   total: string;
   firstMonth: string;
   registrationPaid: string;
-  tuitionPaid: string;
-  paidBy: string;
+  registrationDate: string;
+  /** Each tuition payment made before the system, with its own date (late ones get a penalty). */
+  payments: { key: number; date: string; amount: string }[];
 };
+
+let nextKey = 1;
+const blankPayment = (amount = "") => ({ key: nextKey++, date: "", amount });
 
 export const emptyOpeningFees = (q?: Qualification | null): OpeningFeeValues => ({
   plan: Number(q?.monthly_fee) > 0 ? "monthly" : "full",
@@ -26,8 +31,8 @@ export const emptyOpeningFees = (q?: Qualification | null): OpeningFeeValues => 
   total: q?.course_fee ? String(q.course_fee) : "",
   firstMonth: new Date().toISOString().slice(0, 7),
   registrationPaid: "",
-  tuitionPaid: "",
-  paidBy: new Date().toISOString().slice(0, 10),
+  registrationDate: "",
+  payments: [blankPayment()],
 });
 
 const num = (v: string) => Math.round((Number(v.replace(",", ".")) || 0) * 100) / 100;
@@ -60,23 +65,53 @@ export function PlanFields({ v, set }: { v: OpeningFeeValues; set: (p: Partial<O
   );
 }
 
-/** What the learner already paid before the system. */
+/** What the learner already paid before the system: the registration fee and each tuition payment. */
 export function PaidBeforeFields({ v, set }: { v: OpeningFeeValues; set: (p: Partial<OpeningFeeValues>) => void }) {
+  const today = new Date().toISOString().slice(0, 10);
+  const total = v.payments.reduce((t, p) => t + num(p.amount), 0);
+  const change = (key: number, p: Partial<{ date: string; amount: string }>) => set({ payments: v.payments.map((x) => (x.key === key ? { ...x, ...p } : x)) });
   return (
-    <>
-      <Field label="Registration fee already paid (R)" hint="Leave empty if none."><Input type="number" min={0} step="0.01" value={v.registrationPaid} onChange={(e) => set({ registrationPaid: e.target.value })} /></Field>
-      <Field label="Tuition already paid so far (R)" hint="The total of all their tuition payments. It is applied to the oldest months first."><Input type="number" min={0} step="0.01" value={v.tuitionPaid} onChange={(e) => set({ tuitionPaid: e.target.value })} /></Field>
-      <Field label="Paid up to (date)" hint="The date of their last payment."><Input type="date" max={new Date().toISOString().slice(0, 10)} value={v.paidBy} onChange={(e) => set({ paidBy: e.target.value })} /></Field>
-    </>
+    <div className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Field label="Registration fee already paid (R)" hint="Leave empty if none."><Input type="number" min={0} step="0.01" value={v.registrationPaid} onChange={(e) => set({ registrationPaid: e.target.value })} /></Field>
+        {num(v.registrationPaid) > 0 && (
+          <Field label="Date the registration fee was paid" required><Input type="date" max={today} value={v.registrationDate} onChange={(e) => set({ registrationDate: e.target.value })} /></Field>
+        )}
+      </div>
+      <div>
+        <div className="mb-1 text-sm font-medium text-slate-700">Tuition payments already made</div>
+        <p className="mb-2 text-xs text-slate-500">Add every payment with the date it was paid. A month that was paid after its due date gets the late penalty automatically.</p>
+        <div className="space-y-2">
+          {v.payments.map((p, i) => (
+            <div key={p.key} className="flex flex-wrap items-end gap-2">
+              <span className="w-8 pb-2.5 text-sm text-slate-500">{i + 1}.</span>
+              <Field label={i === 0 ? "Date paid" : ""} className="w-44"><Input type="date" max={today} value={p.date} onChange={(e) => change(p.key, { date: e.target.value })} /></Field>
+              <Field label={i === 0 ? "Amount (R)" : ""} className="w-36"><Input type="number" min={0} step="0.01" value={p.amount} onChange={(e) => change(p.key, { amount: e.target.value })} /></Field>
+              <button type="button" className="mb-2.5 text-slate-400 hover:text-red-600" aria-label="Remove this payment"
+                onClick={() => set({ payments: v.payments.length > 1 ? v.payments.filter((x) => x.key !== p.key) : [blankPayment()] })}><Trash2 className="h-4 w-4" /></button>
+            </div>
+          ))}
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-4">
+          <Button type="button" size="sm" variant="outline" onClick={() => set({ payments: [...v.payments, blankPayment(v.payments.at(-1)?.amount ?? "")] })}>
+            <Plus className="h-4 w-4" /> Add payment
+          </Button>
+          {total > 0 && <span className="text-sm text-slate-600">{v.payments.filter((p) => num(p.amount) > 0).length} payments · total <strong>{formatRand(total)}</strong></span>}
+        </div>
+      </div>
+    </div>
   );
 }
 
 export const hasPlan = (v: OpeningFeeValues) => (v.plan === "monthly" ? num(v.monthly) > 0 && Number(v.months) > 0 : num(v.total) > 0);
-export const hasPaidBefore = (v: OpeningFeeValues) => num(v.registrationPaid) > 0 || num(v.tuitionPaid) > 0;
+export const hasPaidBefore = (v: OpeningFeeValues) => num(v.registrationPaid) > 0 || v.payments.some((p) => num(p.amount) > 0);
 
 export function openingFeesProblem(v: OpeningFeeValues): string | null {
   if (v.plan === "monthly" && (num(v.monthly) > 0) !== (Number(v.months) > 0)) return "Fill in both the monthly fee and the number of months (or leave both empty).";
-  if (num(v.registrationPaid) < 0 || num(v.tuitionPaid) < 0) return "Amounts cannot be negative.";
+  if (num(v.registrationPaid) < 0 || v.payments.some((p) => num(p.amount) < 0)) return "Amounts cannot be negative.";
+  if (num(v.registrationPaid) > 0 && !v.registrationDate) return "Type the date the registration fee was paid.";
+  const noDate = v.payments.findIndex((p) => num(p.amount) > 0 && !p.date);
+  if (noDate >= 0) return `Payment ${noDate + 1}: type the date it was paid.`;
   return null;
 }
 
@@ -94,9 +129,10 @@ export async function saveFeePlan(studentId: string, v: OpeningFeeValues) {
 /** Returns a message for the person: recorded, sent to Management, or what went wrong. */
 export async function savePaidBefore(studentId: string, v: OpeningFeeValues, code: string): Promise<{ ok: boolean; message: string }> {
   const { data, error } = await supabase.rpc("record_opening_payments" as never, {
-    _student_id: studentId, _registration: num(v.registrationPaid), _tuition: num(v.tuitionPaid), _paid_by: v.paidBy || null, _key: code || null,
+    _student_id: studentId, _registration: num(v.registrationPaid), _registration_date: v.registrationDate || null,
+    _tuition: v.payments.filter((p) => num(p.amount) > 0).map((p) => ({ date: p.date, amount: num(p.amount) })), _key: code || null,
   } as never);
-  if (error) return { ok: false, message: /record_opening_payments/.test(error.message) ? "Run database update 088 in Supabase first, then enter the old payments on the learner's file." : friendlyError(error) };
+  if (error) return { ok: false, message: /record_opening_payments/.test(error.message) ? "Run database updates 088 and 089 in Supabase first, then enter the old payments on the learner's file." : friendlyError(error) };
   const status = (data as { status?: string } | null)?.status;
   const problem = approvalProblem(status);
   if (problem) return { ok: false, message: problem };
@@ -107,7 +143,7 @@ export async function savePaidBefore(studentId: string, v: OpeningFeeValues, cod
 export function PaidBeforeForm({ studentId, onDone }: { studentId: string; onDone: (message: string) => void }) {
   const isManagement = useAuth().hasRole("super_admin");
   const queryClient = useQueryClient();
-  const [v, setV] = useState<OpeningFeeValues>(emptyOpeningFees());
+  const [v, setV] = useState<OpeningFeeValues>({ ...emptyOpeningFees(), payments: [blankPayment()] });
   const [code, setCode] = useState("");
   const [onSite, setOnSite] = useState(false);
   const [error, setError] = useState("");
@@ -116,6 +152,8 @@ export function PaidBeforeForm({ studentId, onDone }: { studentId: string; onDon
   async function save() {
     setError("");
     if (!hasPaidBefore(v)) return setError("Enter the amount already paid.");
+    const problem = openingFeesProblem(v);
+    if (problem) return setError(problem);
     if (isManagement && !code) return setError("Type your management security code.");
     if (!isManagement && onSite && !code) return setError(ON_SITE_NEEDS_CODE);
     setSaving(true);
@@ -128,8 +166,8 @@ export function PaidBeforeForm({ studentId, onDone }: { studentId: string; onDon
   return (
     <div className="space-y-4 border-b border-slate-100 bg-gold-50/40 p-5">
       <div className="text-sm font-semibold text-brand-900">Payments made before the system</div>
-      <p className="text-xs text-slate-600">For a learner who was already with us: enter what they paid before CNS-IMS. No proof of payment is needed.</p>
-      <div className="grid gap-4 sm:grid-cols-3"><PaidBeforeFields v={v} set={set} /></div>
+      <p className="text-xs text-slate-600">For a learner who was already with us: enter what they paid before CNS-IMS, one payment at a time with its date. No proof of payment is needed.</p>
+      <PaidBeforeFields v={v} set={set} />
       <ManagerCodeChoice management={isManagement} onSite={onSite} onSiteChange={setOnSite} code={code} onCodeChange={setCode}
         sendLabel="It goes to Management to approve on their Approvals page. You can carry on working." />
       {error && <Alert>{error}</Alert>}

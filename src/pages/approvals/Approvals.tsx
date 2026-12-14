@@ -337,7 +337,7 @@ export default function Approvals() {
                         <div><dt className="inline text-slate-400">Captured by: </dt><dd className="inline text-slate-700">{list.data!.name(r.requested_by)} on {formatDate(r.requested_at)}</dd></div>
                         {r.notes && <div><dt className="inline text-slate-400">Notes: </dt><dd className="inline text-slate-700">{r.notes}</dd></div>}
                       </dl>
-                      {r.pop_path ? <PopPreview path={r.pop_path} /> : r.reference === "Before CNS-IMS" ? <div className="mt-2 text-xs font-semibold text-amber-700">Paid before the system (existing learner) – no proof of payment</div> : <div className="mt-2 text-xs font-semibold text-red-600">No proof of payment attached</div>}
+                      {r.pop_path ? <PopPreview path={r.pop_path} /> : r.reference?.startsWith("Before CNS-IMS") ? <div className="mt-2 text-xs font-semibold text-amber-700">Paid before the system (existing learner) – no proof of payment</div> : <div className="mt-2 text-xs font-semibold text-red-600">No proof of payment attached</div>}
                       <div className="mt-1 text-xs">
                         {r.student_id ? <Link to={`/students/${r.student_id}`} className="font-medium text-brand-700 hover:underline">Learner's account →</Link>
                           : r.application_id && <Link to={`/admissions/${r.application_id}`} className="font-medium text-brand-700 hover:underline">Applicant →</Link>}

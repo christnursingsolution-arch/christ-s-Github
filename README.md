@@ -751,3 +751,8 @@ Run `supabase/migrations/20261212000085_colour_by_gender.sql`. Each colour of a 
 - Old payments need no POP. Management records them with the security code; an administrator's entry goes to Approvals.
 - Months that were due before the old payments' date get no late penalty.
 - Run `supabase/migrations/20261214000088_opening_payments.sql`.
+
+### Update 089 – old payments one by one (late penalties)
+- "Payments before the system" now takes **each tuition payment with its own date and amount** (press **Add payment** for more), plus the registration fee and its date.
+- Because each payment has its real date, months paid after their due date get the **late penalty** automatically, as in the system.
+- Run `supabase/migrations/20261214000089_opening_payments_itemised.sql` (after 088).
