@@ -744,3 +744,10 @@ Run `supabase/migrations/20261212000085_colour_by_gender.sql`. Each colour of a 
 - Admin Portal: the menus and pages exactly as administrators see them (Management keeps its own rights).
 - Student Portal: that learner's own portal, **look only** – every change, upload, payment or message is blocked while previewing.
 - A yellow bar shows what you are viewing, with **Back to Management**. Signing out ends the preview.
+
+### Update 088 – existing learners: own monthly fee and payments made before the system
+- Register a learner with **Existing learner** ticked → new box **Fees – existing learner**: payment plan with their own monthly fee / months / first month (filled in from the course, can be changed), and what they **already paid before the system** (registration fee, tuition so far, date of last payment).
+- Learner file → Tuition fees: **Change plan / monthly fee** and **Payments before the system** for learners already registered.
+- Old payments need no POP. Management records them with the security code; an administrator's entry goes to Approvals.
+- Months that were due before the old payments' date get no late penalty.
+- Run `supabase/migrations/20261214000088_opening_payments.sql`.

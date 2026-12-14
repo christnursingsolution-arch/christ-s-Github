@@ -5,6 +5,9 @@ import { ArrowLeft, Save } from "lucide-react";
 import { Alert, Button, Card, CardHeader, Field, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { useFacilitators, useGroups, useQualifications } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
+import { useAuth } from "@/hooks/useAuth";
+import { ManagerCodeChoice, ON_SITE_NEEDS_CODE } from "@/components/ApprovalDialog";
+import { emptyOpeningFees, hasPaidBefore, hasPlan, openingFeesProblem, PaidBeforeFields, PlanFields, saveFeePlan, savePaidBefore, type OpeningFeeValues } from "@/components/OpeningFees";
 import type { Student } from "@/lib/types";
 import { DISABILITY_OPTIONS, EMPLOYMENT_OPTIONS, formatDate, friendlyError, fromSaId, HOME_LANGUAGES, MODE_LABELS, POPULATION_GROUPS, SA_PROVINCES, STATUS_LABELS } from "@/lib/utils";
 
@@ -38,6 +41,13 @@ export default function StudentForm() {
   // Student number: blank on a new learner = created automatically.
   const [studentNumber, setStudentNumber] = useState("");
   const [error, setError] = useState("");
+  // Existing learner: their own monthly fee and what they already paid before the system.
+  const isManagement = useAuth().hasRole("super_admin");
+  const [fees, setFees] = useState<OpeningFeeValues>(emptyOpeningFees());
+  const [feesTouched, setFeesTouched] = useState(false);
+  const [feeCode, setFeeCode] = useState("");
+  const [feeOnSite, setFeeOnSite] = useState(false);
+  const setFee = (p: Partial<OpeningFeeValues>) => { setFeesTouched(true); setFees((f) => ({ ...f, ...p })); };
 
   // When may this learner be marked Completed? (needs update 071)
   const completeFrom = useQuery({
@@ -72,6 +82,13 @@ export default function StudentForm() {
     if (!isEdit && !pausedTouched) setPaused(!values.registration_date || Number(values.registration_date.slice(0, 4)) <= 2026);
   }, [values.registration_date, isEdit, pausedTouched]);
 
+  // The course's fees are filled in as a start; the office can change them.
+  useEffect(() => {
+    if (isEdit || feesTouched) return;
+    const q = quals.data?.find((x) => x.id === values.qualification_id) ?? null;
+    setFees((f) => ({ ...emptyOpeningFees(q), firstMonth: values.registration_date ? values.registration_date.slice(0, 7) : f.firstMonth }));
+  }, [values.qualification_id, values.registration_date, quals.data, isEdit, feesTouched]);
+
   function onIdNumberBlur() {
     const { dob, gender, nationality } = fromSaId(values.id_number.trim());
     setValues((v) => ({ ...v, date_of_birth: v.date_of_birth || dob || "", gender: v.gender || gender || "", nationality: v.nationality || nationality || "" }));
@@ -99,12 +116,30 @@ export default function StudentForm() {
     if (isEdit && !sn) { setSaving(false); return setError("The student number cannot be empty."); }
     if (sn && !/^[A-Z0-9/-]{3,20}$/.test(sn)) { setSaving(false); return setError("A student number may only have letters, numbers, - and / (3 to 20 characters)."); }
     if (sn) payload.student_number = sn;
+    const withFees = !isEdit && paused;
+    if (withFees) {
+      const problem = openingFeesProblem(fees);
+      if (problem) { setSaving(false); return setError(problem); }
+      if (hasPaidBefore(fees) && isManagement && !feeCode) { setSaving(false); return setError("Type your management security code for the payments already made (or leave those amounts empty)."); }
+      if (hasPaidBefore(fees) && !isManagement && feeOnSite && !feeCode) { setSaving(false); return setError(ON_SITE_NEEDS_CODE); }
+    }
     try {
       const query = isEdit
         ? supabase.from("students").update(payload as never).eq("id", id!).select("id").single()
         : supabase.from("students").insert(payload as never).select("id").single();
       const { data, error } = await query;
       if (error) throw error;
+      if (withFees) {
+        // The learner is saved; now their fees. A problem here is shown, but the learner stays registered.
+        const notes: string[] = [];
+        if (hasPlan(fees)) { const e = await saveFeePlan(data.id, fees); if (e) notes.push(`The payment plan was not saved: ${e}. Set it up on the learner's file under Tuition fees.`); }
+        if (hasPaidBefore(fees)) {
+          const r = await savePaidBefore(data.id, fees, feeCode);
+          notes.push(r.ok ? r.message : `The payments made before the system were not saved: ${r.message} You can enter them on the learner's file under Tuition fees → Payments before the system.`);
+        }
+        ["fee_schedule", "fee_accounts", "payments", "approvals"].forEach((k) => queryClient.invalidateQueries({ queryKey: [k] }));
+        if (notes.length) window.alert(`The learner was registered.\n\n${notes.join("\n\n")}`);
+      }
       await queryClient.invalidateQueries({ queryKey: ["students"] });
       await queryClient.invalidateQueries({ queryKey: ["student", data.id] });
       await queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
@@ -270,6 +305,29 @@ export default function StudentForm() {
             )}
           </div>
         </Card>
+
+        {!isEdit && paused && (
+          <Card>
+            <CardHeader title="Fees – existing learner"
+              description="For a learner who was already with us: type their own monthly fee (it may differ from the course) and what they already paid before the system. Leave empty to set it up later on their file." />
+            <div className="space-y-5 p-5">
+              <div>
+                <h3 className="mb-2 text-sm font-semibold text-slate-800">Payment plan</h3>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"><PlanFields v={fees} set={setFee} /></div>
+              </div>
+              <div>
+                <h3 className="mb-2 text-sm font-semibold text-slate-800">Already paid before the system</h3>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"><PaidBeforeFields v={fees} set={setFee} /></div>
+                {hasPaidBefore(fees) && (
+                  <div className="mt-4">
+                    <ManagerCodeChoice management={isManagement} onSite={feeOnSite} onSiteChange={setFeeOnSite} code={feeCode} onCodeChange={setFeeCode}
+                      sendLabel="The learner is registered now and these old payments go to Management to approve on their Approvals page." />
+                  </div>
+                )}
+              </div>
+            </div>
+          </Card>
+        )}
       </div>
 
       <div className="mt-6 flex justify-end">

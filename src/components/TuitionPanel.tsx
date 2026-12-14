@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase";
 import type { FeePlanType, FeeScheduleRow, InstalmentStatus, Student, StudentFeePlan } from "@/lib/types";
 import { cn, formatDate, formatRand, friendlyError } from "@/lib/utils";
 import { PaymentReturnNotice, PayOnlineButton } from "@/components/PayOnline";
+import { PaidBeforeForm } from "@/components/OpeningFees";
 
 export const INSTALMENT_STATUS: Record<InstalmentStatus, { label: string; tone: BadgeTone }> = {
   paid: { label: "Paid", tone: "green" },
@@ -146,6 +147,8 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
   const schedule = useFeeSchedule(student.id, Boolean(plan.data));
   const settings = useInstitutionSettings();
   const [editing, setEditing] = useState(false);
+  const [oldPayments, setOldPayments] = useState(false);
+  const [notice, setNotice] = useState("");
   const reminders = usePaymentReminders(student.id, editable && Boolean(plan.data));
   const rows = schedule.data ?? [];
   const outstanding = rows.reduce((s, r) => s + Number(r.balance), 0);
@@ -159,7 +162,14 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
     <Card>
       {!editable && <div className="px-5 pt-4 empty:hidden"><PaymentReturnNotice /></div>}
       <CardHeader title="Tuition fees" description={plan.data?.plan === "monthly" ? rule : undefined}
-        action={editable && plan.data && !editing && <Button size="sm" variant="outline" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" /> Change plan</Button>} />
+        action={editable && plan.data && !editing && (
+          <div className="flex flex-wrap gap-2">
+            {!oldPayments && <Button size="sm" variant="outline" onClick={() => { setOldPayments(true); setNotice(""); }}>Payments before the system</Button>}
+            <Button size="sm" variant="outline" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" /> Change plan / monthly fee</Button>
+          </div>
+        )} />
+      {notice && <div className="px-5 pt-3"><Alert tone="green">{notice}</Alert></div>}
+      {editable && oldPayments && <PaidBeforeForm studentId={student.id} onDone={(m) => { setOldPayments(false); setNotice(m); }} />}
       {plan.isLoading ? <Spinner /> : editing ? (
         <PlanForm student={student} plan={plan.data ?? null} onDone={() => setEditing(false)} />
       ) : !plan.data ? (
