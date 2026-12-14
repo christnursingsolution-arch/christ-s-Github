@@ -1225,21 +1225,37 @@ Deno.serve(async (req) => {
       auth: { persistSession: false },
     });
 
-    async function callerIsAdmin() {
+    /**
+     * Who is calling, and their roles. First the Auth server; if that cannot check the
+     * sign-in token, the database itself checks it (it only answers for a real token).
+     */
+    async function caller(): Promise<{ id: string; roles: string[] } | null> {
       const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-      if (!token) return false;
+      if (!token || token.split(".").length !== 3) return null;
       const { data: who } = await db.auth.getUser(token).catch(() => ({ data: { user: null } }));
-      if (!who?.user) return false;
-      const { data: roles } = await db.from("user_roles").select("role").eq("user_id", who.user.id);
-      return (roles ?? []).some((r: { role: string }) => r.role === "super_admin" || r.role === "admin");
+      if (who?.user) {
+        const { data: roles } = await db.from("user_roles").select("role").eq("user_id", who.user.id);
+        return { id: who.user.id, roles: (roles ?? []).map((r: { role: string }) => r.role) };
+      }
+      let sub = "";
+      try { sub = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).sub ?? ""; } catch { return null; }
+      if (!/^[0-9a-f-]{36}$/i.test(sub)) return null;
+      const anon = Deno.env.get("SUPABASE_ANON_KEY");
+      if (!anon) return null;
+      const asUser = createClient(Deno.env.get("SUPABASE_URL")!, anon, {
+        auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${token}` } },
+      });
+      const { data, error } = await asUser.from("user_roles").select("role").eq("user_id", sub);
+      if (error) return null; // the database did not accept the token
+      return { id: sub, roles: (data ?? []).map((r: { role: string }) => r.role) };
+    }
+    async function callerIsAdmin() {
+      const c = await caller();
+      return Boolean(c?.roles.some((r) => r === "super_admin" || r === "admin"));
     }
     async function callerIsManagement() {
-      const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-      if (!token) return false;
-      const { data: who } = await db.auth.getUser(token).catch(() => ({ data: { user: null } }));
-      if (!who?.user) return false;
-      const { data: roles } = await db.from("user_roles").select("role").eq("user_id", who.user.id);
-      return (roles ?? []).some((r: { role: string }) => r.role === "super_admin");
+      const c = await caller();
+      return Boolean(c?.roles.includes("super_admin"));
     }
 
     /** The signed-in staff member's name for "Kind regards" – from their staff file, else their login profile. */
@@ -1806,10 +1822,9 @@ Deno.serve(async (req) => {
       const validEmail = (v: unknown) => typeof v === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 
       const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-      const { data: who } = token ? await db.auth.getUser(token).catch(() => ({ data: { user: null } })) : { data: { user: null } };
-      const callerRoles: string[] = who?.user
-        ? ((await db.from("user_roles").select("role").eq("user_id", who.user.id)).data ?? []).map((r: { role: string }) => r.role)
-        : [];
+      const me = await caller();
+      const who = { user: me ? { id: me.id } : null };
+      const callerRoles: string[] = me?.roles ?? [];
       const isManagement = callerRoles.includes("super_admin");
       const isAdmin = isManagement || callerRoles.includes("admin");
 
@@ -1929,7 +1944,8 @@ Deno.serve(async (req) => {
         return json({ ok: true });
       }
 
-      if (!isAdmin) return json({ error: "Only administrators can send login details." }, 403);
+      if (!me) return json({ error: "Your sign-in could not be checked. Sign out, sign in again and try once more." }, 401);
+      if (!isAdmin) return json({ error: "Only Management and administrators can send login details." }, 403);
       const userId = (input as { user_id?: unknown }).user_id;
       const staffId = (input as { staff_id?: unknown }).staff_id;
       const studentId = (input as { student_id?: unknown }).student_id;
