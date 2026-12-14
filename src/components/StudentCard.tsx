@@ -117,7 +117,7 @@ export const CardFront = forwardRef<HTMLDivElement, { data: CardData }>(({ data 
       </div>
       <div className="absolute inset-x-0 bottom-0 flex h-[5.5mm] items-center justify-between bg-gold-400 px-[3mm] text-[5.5pt] font-semibold text-brand-950">
         <span>Valid until: {data.validUntil ? formatDate(data.validUntil) : "end of programme"}</span>
-        <span>Keep this card with you on campus</span>
+        <span>Keep this with you – campus &amp; practicals</span>
       </div>
     </div>
   );
@@ -133,7 +133,7 @@ export const CardBack = forwardRef<HTMLDivElement, { data: CardData }>(({ data }
       <div className="flex h-[51mm] flex-col justify-between px-[4mm] py-[3mm] text-[6pt] leading-snug text-slate-700">
         <div>
           <div className="mb-[1mm] text-[7.5pt] font-bold text-brand-900">This card belongs to {name}</div>
-          <p>It must be shown at the gate and on request. It is personal and may not be lent to anyone else.</p>
+          <p>It must be shown at the gate, at practicals and on request. It is personal and may not be lent to anyone else. You are responsible for this card; misuse may lead to disciplinary action.</p>
           <p className="mt-[1mm]">If found, please return it to our office or contact us:</p>
         </div>
         <div className="space-y-[0.4mm]">
