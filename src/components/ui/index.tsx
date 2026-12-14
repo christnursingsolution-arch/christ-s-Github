@@ -1,5 +1,5 @@
-import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
-import { Loader2 } from "lucide-react";
+import { forwardRef, useEffect, useRef, useState, type ButtonHTMLAttributes, type ChangeEvent, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { CalendarDays, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type Variant = "primary" | "gold" | "outline" | "ghost" | "danger";
@@ -46,7 +46,9 @@ export function nameCase(value: string) {
   return value.toLowerCase().replace(/(^|[\s\-'’.(/])(\p{L})/gu, (_m, before: string, letter: string) => before + letter.toUpperCase());
 }
 
-export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { capitalize?: boolean }>(({ className, capitalize, onChange, ...props }, ref) => (
+export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { capitalize?: boolean }>(({ className, capitalize, onChange, ...props }, ref) => props.type === "date" ? (
+  <DateInput ref={ref} className={className} onChange={onChange} {...props} />
+) : (
   <input ref={ref} className={cn(fieldBase, width(className), "h-10", className)} {...props}
     autoCapitalize={capitalize ? "words" : props.autoCapitalize}
     onChange={capitalize && onChange ? (e) => {
@@ -62,6 +64,85 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
     } : onChange} />
 ));
 Input.displayName = "Input";
+
+/** "2026-08-07" -> "07/08/2026" */
+export function isoToDmy(iso: string | null | undefined) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? "");
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
+}
+
+/** "7/8/2026", "07-08-2026", "07.08.2026" or "07082026" -> "2026-08-07"; null when it is not a real date. */
+export function dmyToIso(text: string) {
+  const t = text.trim();
+  const m = /^(\d{1,2})[/.\-\s](\d{1,2})[/.\-\s](\d{4})$/.exec(t) ?? /^(\d{2})(\d{2})(\d{4})$/.exec(t);
+  if (!m) return null;
+  const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (y < 1900 || dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  return dt.toISOString().slice(0, 10);
+}
+
+/**
+ * Date box that always reads day/month/year (dd/mm/yyyy), whatever the computer's or phone's language.
+ * Type the date, or press the calendar to pick it. The value stays "yyyy-mm-dd" for the rest of the system.
+ */
+const DateInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(({ className, value, defaultValue, onChange, min, max, required, disabled, id, name, title, autoFocus, onBlur }, ref) => {
+  const iso = String(value ?? defaultValue ?? "");
+  const [text, setText] = useState(isoToDmy(iso));
+  const picker = useRef<HTMLInputElement>(null);
+  // A new value from outside (e.g. the form was reset) shows in the box.
+  useEffect(() => {
+    setText((t) => (dmyToIso(t) === (iso || null) || (!iso && !t) ? t : isoToDmy(iso)));
+  }, [iso]);
+
+  const emit = (v: string) => {
+    if (!onChange) return;
+    const target = { value: v, name: name ?? "", type: "date" } as unknown as HTMLInputElement;
+    onChange({ target, currentTarget: target } as ChangeEvent<HTMLInputElement>);
+  };
+
+  function typed(e: ChangeEvent<HTMLInputElement>) {
+    let t = e.target.value.replace(/[^\d/.\-]/g, "");
+    // Add the slashes while typing digits: 07 -> 07/, 07/08 -> 07/08/.
+    const adding = t.length > text.length;
+    if (adding && /^\d{2}$/.test(t)) t += "/";
+    else if (adding && /^\d{1,2}\/\d{2}$/.test(t)) t += "/";
+    t = t.slice(0, 10);
+    setText(t);
+    const v = dmyToIso(t);
+    if (v) emit(v);
+    else if (t === "") emit("");
+  }
+
+  const bad = text !== "" && !dmyToIso(text);
+  const outside = !bad && dmyToIso(text) && ((min && dmyToIso(text)! < String(min)) || (max && dmyToIso(text)! > String(max)));
+
+  return (
+    <span className={cn("relative inline-block", width(className), className)}>
+      <input ref={ref} id={id} name={name} title={title} autoFocus={autoFocus} disabled={disabled} required={required}
+        inputMode="numeric" autoComplete="off" placeholder="dd/mm/yyyy" maxLength={10}
+        pattern="\d{1,2}[/.\-]\d{1,2}[/.\-]\d{4}"
+        className={cn(fieldBase, "h-10 w-full pr-10", (bad || outside) && "border-red-400 focus:border-red-500 focus:ring-red-100")}
+        value={text} onChange={typed}
+        onBlur={(e) => {
+          // Tidy "7/8/2026" into "07/08/2026".
+          const v = dmyToIso(text);
+          if (v) setText(isoToDmy(v));
+          onBlur?.(e);
+        }} />
+      <span className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-500">
+        <CalendarDays className="pointer-events-none h-4 w-4" />
+        {/* The phone's or computer's own calendar, invisible on top of the icon. */}
+        <input ref={picker} type="date" tabIndex={-1} aria-label="Choose the date on a calendar" disabled={disabled}
+          min={min} max={max} value={dmyToIso(text) ?? ""}
+          className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+          onClick={() => { try { picker.current?.showPicker?.(); } catch { /* the browser opens it itself */ } }}
+          onChange={(e) => { const v = e.target.value; setText(isoToDmy(v)); emit(v); }} />
+      </span>
+    </span>
+  );
+});
+DateInput.displayName = "DateInput";
 
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(({ className, ...props }, ref) => (
   <select ref={ref} className={cn(fieldBase, width(className), "h-10", className)} {...props} />

@@ -784,3 +784,6 @@ Run `supabase/migrations/20261212000085_colour_by_gender.sql`. Each colour of a 
 - Applications for that class owe the class's registration fee.
 - Learners already registered keep their own payment plan (change it on their file under Tuition fees if needed).
 - Run `supabase/migrations/20261214000093_class_fees.sql`.
+
+### Dates always day/month/year
+- Every date box now shows and takes **dd/mm/yyyy** (e.g. 07/08/2026 = 7 August 2026), whatever the language of the computer or phone. Type the digits (the slashes are added) or press the calendar icon.
