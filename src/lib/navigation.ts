@@ -2,6 +2,7 @@ import {
   BarChart3, CheckCheck, Shirt, BookOpen, BriefcaseBusiness, Globe, MessageCircle, MessagesSquare, Boxes, PackageOpen, CalendarCheck, CalendarDays, ClipboardCheck, FileText,
   GraduationCap, HeartPulse, Mail, History, House, LayoutDashboard, Megaphone, Video, Wallet as WalletIcon, CalendarRange, UserRoundCheck, ScanLine, Settings, ShieldCheck, UserCheck, UserPlus, Users, Wallet,
   type LucideIcon,
+  FileSignature,
 } from "lucide-react";
 import type { AppRole } from "./types";
 
@@ -53,6 +54,8 @@ export const NAV_ITEMS: NavItem[] = [
     summary: "Your fees, payments, invoices and how to pay.", planned: [] },
   { key: "my-uniform", label: "My Uniform", path: "/my-uniform", icon: Shirt, roles: ["student"], phase: "live", inHub: "home",
     summary: "Order and pay for your uniform online, and follow your orders.", planned: [] },
+  { key: "my-forms", label: "My Signed Forms", path: "/my-forms", icon: FileSignature, roles: ["student"], phase: "live", inHub: "home",
+    summary: "Forms you signed: early departures, warnings, code of conduct, terms and conditions.", planned: [] },
   { key: "my-portal", label: "My Staff Portal", path: "/my-portal", icon: BriefcaseBusiness, roles: ["admin", "facilitator", "staff"], phase: "live", inHub: "home",
     summary: "Your own staff portal: messages, work, register and payslips.", planned: [] },
   // LEARNERS
@@ -61,6 +64,8 @@ export const NAV_ITEMS: NavItem[] = [
     planned: ["Online application form", "Application review and approval", "Acceptance letters", "Convert approved applicant to learner", "Registration fee capture", "Pending applications report"] },
   { key: "students", label: "Learner files", path: "/students", icon: Users, roles: STAFF, phase: "live", section: "LEARNERS",
     summary: "Digital learner files with automatic student numbers.", planned: [] },
+  { key: "forms", label: "Forms & signatures", path: "/forms", icon: FileSignature, roles: STAFF, phase: "live", section: "LEARNERS",
+    summary: "Learners sign early departure forms, warnings, the code of conduct and terms on the signature pad.", planned: [] },
   { key: "documents", label: "Documents", path: "/documents", icon: FileText, roles: ADMIN, phase: "live", section: "LEARNERS",
     summary: "Institution-wide view of learner documents.",
     planned: ["Upload documents to each learner file", "Outstanding documents across all learners", "Document reminders", "Document type configuration"] },

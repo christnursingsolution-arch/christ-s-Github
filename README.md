@@ -817,3 +817,10 @@ Run `supabase/migrations/20261212000085_colour_by_gender.sql`. Each colour of a 
 - Management, administrators, facilitators and other staff (the "staff" role) can all see **Attendance → Day report** and **Class list** and print them. Learners cannot.
 - Other staff see only these two tabs (view and print, no taking registers) and only names, student numbers and attendance marks – no ID numbers or other personal details.
 - Facilitators see only their own classes; Management and administrators see every class.
+
+## Forms & signatures with the Wacom signature pad (database update 096)
+
+- Run `supabase/migrations/20261215000096_signed_forms.sql` in Supabase. It adds four starting forms: Early departure form, Written warning, Student code of conduct, Terms and conditions. Change their wording under **Forms & signatures → Form templates**.
+- **Forms & signatures → Sign a form**: choose the learner and the form, fill in the details (reason for leaving early, or the warning and what happened), tick that the learner read it, and the learner signs. **Save signed form** keeps the exact text, the details, the signature, the date and time and who witnessed it. It cannot be changed afterwards; only Management can delete one signed by mistake.
+- **Wacom STU signature pad** (STU-300/430/500/530/540): plug it into the computer, open the system in **Google Chrome or Microsoft Edge**, press **Connect signature pad** and choose the Wacom pad (first time only). The ink shows on the pad as the learner writes. No Wacom software is needed; close other signature programs if the pad says it is busy. Without the pad, the learner can sign in the box with a mouse, touch screen or phone.
+- Signed forms show on the learner file (with a "Sign a form" button), and learners see their own under **My Signed Forms** on the portal. Facilitators can sign and see forms for their own learners.
