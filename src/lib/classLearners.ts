@@ -1,5 +1,12 @@
 import { supabase } from "@/lib/supabase";
 
+/** Alphabetical order used for every class list and register: surname, then first names. */
+export function compareLearners(a: { surname?: string | null; first_names?: string | null }, b: { surname?: string | null; first_names?: string | null }) {
+  const opts = { sensitivity: "base" } as const;
+  return String(a.surname ?? "").trim().localeCompare(String(b.surname ?? "").trim(), "en", opts)
+    || String(a.first_names ?? "").trim().localeCompare(String(b.first_names ?? "").trim(), "en", opts);
+}
+
 /**
  * Learners in a class: those whose main course is in the class, plus those
  * doing it as their second course (student_courses).
@@ -23,7 +30,6 @@ export async function fetchClassLearners<T = Record<string, unknown>>(
     const b = await more;
     if (b.error) throw b.error;
     rows.push(...((b.data ?? []) as unknown as (T & { id: string })[]));
-    rows.sort((x, y) => String((x as { surname?: string }).surname ?? "").localeCompare(String((y as { surname?: string }).surname ?? "")));
   }
-  return rows;
+  return rows.sort((x, y) => compareLearners(x as never, y as never));
 }

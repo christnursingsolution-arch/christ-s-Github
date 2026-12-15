@@ -805,3 +805,8 @@ Run `supabase/migrations/20261212000085_colour_by_gender.sql`. Each colour of a 
 - Every payment instruction now tells learners (and applicants) to use their **name and surname** as the payment reference (e.g. "Thandi Mokoena"): My payments on the portal, invoices, the uniform order page, the application status page, payment-reminder emails and SMS, uniform reminder emails and the application email. Captured uniform payments and admin payment forms fill in the name and surname by default.
 - Learners are told that fees and payments are handled only at the admin desk or on their portal, never by a facilitator: on My payments, invoices, reminder emails, the portal's Messages tile and page, and a banner when a learner opens a chat with a facilitator. Facilitators' Messages page tells them to send fee questions to the admin desk.
 - The emails change only after the edge function is redeployed.
+
+## Class lists and alphabetical registers
+
+- Learners in registers, the day report, hours report and class lists are always in alphabetical order: surname, then first names (capital letters don't matter).
+- **Attendance → Class list**: choose a class to see a numbered list (No., Surname, First name(s), Student number, Signature). **Print / save as PDF** prints exactly the same list. The register page has a "Print the class list" link.

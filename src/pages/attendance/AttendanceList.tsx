@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarCheck, FileCheck, Plus, Video } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Input, PageHeader, Select, Spinner } from "@/components/ui";
@@ -10,6 +10,7 @@ import { supabase } from "@/lib/supabase";
 import { fetchClassLearners } from "@/lib/classLearners";
 import type { LearnerHours, Student } from "@/lib/types";
 import DayReport from "./DayReport";
+import ClassList from "./ClassList";
 import { useAbsenceReasons, type PortalSession } from "@/lib/portal";
 import { cn, formatDate, formatHours, friendlyError, fullName, shortTime, moduleLabel } from "@/lib/utils";
 
@@ -143,8 +144,9 @@ function HoursReport({ groupId }: { groupId: string }) {
 
 export default function AttendanceList() {
   const groups = useTeachingGroups();
-  const [groupId, setGroupId] = useState("");
-  const [tab, setTab] = useState<"registers" | "day" | "hours">("registers");
+  const [params] = useSearchParams();
+  const [groupId, setGroupId] = useState(params.get("group") ?? "");
+  const [tab, setTab] = useState<"registers" | "day" | "hours" | "list">((["day", "hours", "list"] as const).find((t) => t === params.get("tab")) ?? "registers");
   const sorted = useMemo(() => groups.data ?? [], [groups.data]);
   const reasons = useAbsenceReasons({ all: true });
   const toCheck = (reasons.data ?? []).filter((r) => r.status === "pending").length;
@@ -162,19 +164,19 @@ export default function AttendanceList() {
       )}
       <div className="mb-6 flex flex-wrap items-center gap-3 print:hidden">
         <Select className="w-full max-w-xs" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
-          <option value="">{tab === "hours" ? "Choose a group…" : "All my groups"}</option>
+          <option value="">{tab === "hours" || tab === "list" ? "Choose a group…" : "All my groups"}</option>
           {sorted.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
         </Select>
         <div className="flex gap-1 rounded-xl border border-slate-200 bg-white p-1">
-          {(["registers", "day", "hours"] as const).map((t) => (
+          {(["registers", "day", "list", "hours"] as const).map((t) => (
             <button key={t} onClick={() => setTab(t)}
               className={cn("rounded-lg px-4 py-1.5 text-sm font-medium", tab === t ? "bg-brand-800 text-white" : "text-slate-600 hover:bg-brand-50")}>
-              {t === "registers" ? "Registers" : t === "day" ? "Day report" : "Hours report"}
+              {t === "registers" ? "Registers" : t === "day" ? "Day report" : t === "list" ? "Class list" : "Hours report"}
             </button>
           ))}
         </div>
       </div>
-      {tab === "registers" ? <Registers groupId={groupId} /> : tab === "day" ? <DayReport groupId={groupId} /> : <HoursReport groupId={groupId} />}
+      {tab === "registers" ? <Registers groupId={groupId} /> : tab === "day" ? <DayReport groupId={groupId} /> : tab === "list" ? <ClassList groupId={groupId} /> : <HoursReport groupId={groupId} />}
     </div>
   );
 }

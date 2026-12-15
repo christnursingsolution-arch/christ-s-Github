@@ -10,7 +10,7 @@ import { supabase } from "@/lib/supabase";
 import { fetchClassLearners } from "@/lib/classLearners";
 import type { AttendanceRecord, AttendanceStatus, ClassSession, ModuleTopic, Student, TimetableSlot } from "@/lib/types";
 import { localToday } from "./DayReport";
-import { ATTENDANCE_LABELS, cn, formatHours, friendlyError, fullName, shortTime, moduleLabel } from "@/lib/utils";
+import { ATTENDANCE_LABELS, cn, formatHours, friendlyError, shortTime, moduleLabel } from "@/lib/utils";
 
 interface Mark { status: AttendanceStatus; arrival: string; departure: string; notes: string }
 const STATUSES: AttendanceStatus[] = ["present", "late", "absent", "excused"];
@@ -357,17 +357,21 @@ export default function Register() {
                   <CheckCheck className="h-4 w-4" /> Mark all present
                 </Button>
               )} />
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-2 text-xs text-slate-500">
+              <span>In alphabetical order by surname.</span>
+              <Link to={`/attendance?tab=list&group=${form.group_id}`} className="font-medium text-brand-700 hover:underline">Print the class list</Link>
+            </div>
             {learners.isLoading ? <Spinner /> : !roster.length ? (
               <EmptyState title="No active learners in this group" description="Allocate learners to this group from their learner file." />
             ) : (
               <ul className="divide-y divide-slate-100">
-                {roster.map((l) => {
+                {roster.map((l, i) => {
                   const m = marks[l.id] ?? { status: "present", arrival: "", departure: "", notes: "" };
                   const present = m.status === "present" || m.status === "late";
                   return (
                     <li key={l.id} className="grid gap-3 px-5 py-3 lg:grid-cols-[1fr_auto_auto] lg:items-center">
                       <div>
-                        <div className="font-medium text-slate-800">{fullName(l)}</div>
+                        <div className="font-medium text-slate-800"><span className="mr-1.5 text-slate-400">{i + 1}.</span>{l.surname}, {l.first_names}</div>
                         <div className="text-xs text-slate-500">{l.student_number} · {formatHours(hoursFor(m, form.start_time, form.end_time))} h</div>
                       </div>
                       <div className="flex flex-wrap gap-1">

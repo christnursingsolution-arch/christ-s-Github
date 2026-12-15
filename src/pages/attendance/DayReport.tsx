@@ -6,7 +6,7 @@ import { Alert, Badge, Button, Card, CardHeader, EmptyState, Input, Spinner } fr
 import { lookup, useModules } from "@/hooks/useReferenceData";
 import { useTeachingGroups } from "@/hooks/useTeachingGroups";
 import { supabase } from "@/lib/supabase";
-import { fetchClassLearners } from "@/lib/classLearners";
+import { compareLearners, fetchClassLearners } from "@/lib/classLearners";
 import type { AttendanceStatus, Student } from "@/lib/types";
 import { cn, formatDate, friendlyError, fullName, shortTime } from "@/lib/utils";
 
@@ -78,7 +78,7 @@ export default function DayReport({ groupId }: { groupId: string }) {
         if (missing.length) {
           const { data: extra } = await supabase.from("students").select("id, first_names, surname, student_number").in("id", missing);
           roster.push(...((extra ?? []) as Learner[]));
-          roster.sort((a, b) => a.surname.localeCompare(b.surname));
+          roster.sort(compareLearners);
         }
         return { groupId: gid, sessions: own, roster };
       }));
