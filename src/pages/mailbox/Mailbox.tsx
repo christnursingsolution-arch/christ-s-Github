@@ -5,6 +5,7 @@ import { Archive, ArchiveRestore, ArrowLeft, Inbox, Mail, Paperclip, PenSquare, 
 import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, Spinner, Textarea } from "@/components/ui";
 import { sendLoginEmail, supabase } from "@/lib/supabase";
 import { useInstitutionSettings } from "@/hooks/useReferenceData";
+import { useAuth } from "@/hooks/useAuth";
 import { cn, formatDateTime } from "@/lib/utils";
 
 interface Mail {
@@ -113,8 +114,10 @@ const MAX_ADDRESSES = 50;
 
 function Compose({ onClose, onSent, to: toInit = "", subject: subInit = "", replyToId, from: fromInit = "" }: { onClose?: () => void; onSent: () => void; to?: string; subject?: string; replyToId?: string | null; from?: string }) {
   const boxes = useMailboxes().filter((b) => !FREE_MAIL.test(b));
+  // Your own address (e.g. merentinoj@…) is used when it is one of the academy's mailboxes.
+  const mine = (useAuth().session?.user?.email ?? "").toLowerCase();
   const [from, setFrom] = useState(fromInit);
-  useEffect(() => { setFrom(fromInit && boxes.includes(fromInit) ? fromInit : boxes[0] ?? ""); }, [fromInit, boxes.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setFrom(fromInit && boxes.includes(fromInit) ? fromInit : boxes.includes(mine) ? mine : boxes[0] ?? ""); }, [fromInit, mine, boxes.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   const [to, setTo] = useState(toInit);
   const [cc, setCc] = useState("");
   const [showCc, setShowCc] = useState(false);
@@ -174,7 +177,7 @@ function Compose({ onClose, onSent, to: toInit = "", subject: subInit = "", repl
       {boxes.length > 0 && (
         <Field label="From">
           <select value={from} onChange={(e) => setFrom(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">
-            {boxes.map((b) => <option key={b} value={b}>{b}</option>)}
+            {boxes.map((b) => <option key={b} value={b}>{b}{b === mine ? " (you)" : ""}</option>)}
           </select>
         </Field>
       )}
