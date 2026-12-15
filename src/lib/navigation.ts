@@ -3,6 +3,7 @@ import {
   GraduationCap, HeartPulse, Mail, History, House, LayoutDashboard, Megaphone, Video, Wallet as WalletIcon, CalendarRange, UserRoundCheck, ScanLine, Settings, ShieldCheck, UserCheck, UserPlus, Users, Wallet,
   type LucideIcon,
   FileSignature,
+  Laptop,
 } from "lucide-react";
 import type { AppRole } from "./types";
 
@@ -54,6 +55,8 @@ export const NAV_ITEMS: NavItem[] = [
     summary: "Your fees, payments, invoices and how to pay.", planned: [] },
   { key: "my-uniform", label: "My Uniform", path: "/my-uniform", icon: Shirt, roles: ["student"], phase: "live", inHub: "home",
     summary: "Order and pay for your uniform online, and follow your orders.", planned: [] },
+  { key: "my-online", label: "Online Learning", path: "/my-online", icon: Laptop, roles: ["student"], phase: "live", inHub: "home",
+    summary: "Your textbook, videos, links, notes and tasks to hand in.", planned: [] },
   { key: "my-forms", label: "My Signed Forms", path: "/my-forms", icon: FileSignature, roles: ["student"], phase: "live", inHub: "home",
     summary: "Forms you signed: early departures, warnings, code of conduct, terms and conditions.", planned: [] },
   { key: "my-portal", label: "My Staff Portal", path: "/my-portal", icon: BriefcaseBusiness, roles: ["admin", "facilitator", "staff"], phase: "live", inHub: "home",
@@ -80,6 +83,8 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "attendance", label: "Attendance", path: "/attendance", icon: CalendarCheck, roles: ALL_STAFF, phase: "live", section: "TEACHING",
     summary: "Daily registers and notional hours.",
     planned: ["Daily registers by class and group", "Arrival and departure times", "Automatic hour calculation", "Accumulated hours towards the 1,350 notional hours", "Facilitator attendance", "Monthly and absentee reports"] },
+  { key: "online", label: "Online learning", path: "/online", icon: Laptop, roles: STAFF, phase: "live", section: "TEACHING",
+    summary: "Put work online for a class – textbook, videos, links, notes, tasks – and mark what learners hand in.", planned: [] },
   { key: "assessments", label: "Assessment", path: "/assessments", icon: ClipboardCheck, roles: MARKERS, phase: "live", section: "TEACHING",
     summary: "Marks, competence and moderation.",
     planned: ["Assessment schedules", "Facilitators capture marks directly", "Competent / Not Yet Competent results", "Assessment attempts and re-assessments", "Moderation status", "Management access to all records"] },

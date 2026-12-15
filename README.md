@@ -836,3 +836,19 @@ Gmail cannot be opened inside the system, but Gmail can forward a copy of every 
 3. Optional: add the Gmail address to Settings → Institution → "The academy's mailboxes" to filter those emails on the Email page.
 Answers are sent from the academy's address (Gmail addresses cannot be used as the sender); replies come back into the system.
 Everyone with access to the Email page (administrators and Management) can read these emails.
+
+## Online learning (update 098)
+
+Run `supabase/migrations/20261215000098_online_learning.sql` once in the Supabase SQL editor.
+
+- **Teaching → Online learning** (Management, admin, facilitators): choose the class, then **Add work**:
+  textbook (PDF), video (YouTube link or a file up to 50 MB), link, notes/worksheet, or a **task to hand in**
+  (instructions, optional file, hand-in date and total marks). The eye button hides/shows work for learners.
+- **Marking** tab: every learner of the class with *Not handed in / Handed in – mark it / Marked*. Open a learner,
+  read the answer or file, give a mark and feedback. After marking the learner can no longer change the answer.
+- Learners: **My Home → Online Learning** shows the work of their class (and extra courses): open the textbook,
+  watch videos inside the page, and hand in tasks (typed answer and/or a file). They see their mark and feedback there.
+- Facilitators only see and change work of classes they teach; learners only see published work of their own classes.
+  Files are in the private storage bucket `online-learning` (created by the update).
+- Long videos: upload them to YouTube as **Unlisted** and paste the link (files are limited to 50 MB).
+- Only upload textbooks the academy has the right to share with its learners.

@@ -1,0 +1,104 @@
+import { useQuery } from "@tanstack/react-query";
+import { BookOpen, ClipboardList, FileText, Link2, PlayCircle, type LucideIcon } from "lucide-react";
+import { supabase } from "@/lib/supabase";
+
+/** Online learning (database update 098). */
+export type OnlineKind = "textbook" | "video" | "link" | "notes" | "task";
+
+export interface OnlineItem {
+  id: string;
+  group_id: string;
+  module_id: string | null;
+  kind: OnlineKind;
+  title: string;
+  description: string | null;
+  url: string | null;
+  file_path: string | null;
+  file_name: string | null;
+  due_date: string | null;
+  total_marks: number | null;
+  published: boolean;
+  sort_order: number;
+  created_at: string;
+}
+
+export interface OnlineSubmission {
+  id: string;
+  item_id: string;
+  student_id: string;
+  answer_text: string | null;
+  file_path: string | null;
+  file_name: string | null;
+  submitted_at: string;
+  mark: number | null;
+  feedback: string | null;
+  marked_at: string | null;
+}
+
+export const KIND_ORDER: OnlineKind[] = ["textbook", "video", "link", "notes", "task"];
+export const KINDS: Record<OnlineKind, { label: string; plural: string; icon: LucideIcon; hint: string }> = {
+  textbook: { label: "Textbook (PDF)", plural: "Textbooks", icon: BookOpen, hint: "Upload the textbook or a chapter as a PDF." },
+  video: { label: "Video", plural: "Videos", icon: PlayCircle, hint: "Paste a YouTube link (best: “Unlisted”), or upload a short video (50 MB at most)." },
+  link: { label: "Link", plural: "Links", icon: Link2, hint: "A web page learners must read or use." },
+  notes: { label: "Notes / worksheet", plural: "Notes & worksheets", icon: FileText, hint: "Class notes, slides or a worksheet – type them and/or upload a PDF or Word file." },
+  task: { label: "Task to hand in", plural: "Tasks to hand in", icon: ClipboardList, hint: "Work learners must do and hand in (typed answer and/or a file). You mark it here." },
+};
+
+export const MISSING_TABLE = (e: unknown) => /online_items|online_submissions|schema cache|does not exist/i.test(String((e as { message?: string })?.message ?? e));
+export const BUCKET = "online-learning";
+export const MAX_FILE = 50 * 1024 * 1024;
+
+export const safeName = (n: string) => n.replace(/[^\w.\- ]+/g, "_").slice(0, 100) || "file";
+
+/** Open a stored file (signed link, 10 minutes). */
+export async function openOnlineFile(path: string) {
+  const w = window.open("", "_blank");
+  const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path, 600);
+  if (error || !data?.signedUrl) { w?.close(); alert("The file could not be opened."); return; }
+  if (w) w.location.href = data.signedUrl; else window.location.href = data.signedUrl;
+}
+
+/** YouTube / Vimeo link → address that can be shown inside the page. */
+export function embedUrl(url: string | null | undefined) {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\.|^m\./, "");
+    let id = "";
+    if (host === "youtu.be") id = u.pathname.slice(1);
+    else if (host.endsWith("youtube.com")) id = u.searchParams.get("v") ?? (u.pathname.match(/\/(embed|shorts|live)\/([\w-]+)/)?.[2] ?? "");
+    if (/^[\w-]{6,}$/.test(id)) return `https://www.youtube-nocookie.com/embed/${id}`;
+    const vimeo = host === "vimeo.com" && u.pathname.match(/^\/(\d+)/)?.[1];
+    if (vimeo) return `https://player.vimeo.com/video/${vimeo}`;
+  } catch { /* not a link */ }
+  return null;
+}
+
+export function useOnlineItems(groupIds: string[]) {
+  const key = [...groupIds].sort().join(",");
+  return useQuery({
+    queryKey: ["online_items", key],
+    enabled: groupIds.length > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("online_items" as never).select("*").in("group_id", groupIds)
+        .order("sort_order").order("created_at", { ascending: false });
+      if (error) { if (MISSING_TABLE(error)) return null; throw error; }
+      return data as unknown as OnlineItem[];
+    },
+  });
+}
+
+export function useOnlineSubmissions(itemIds: string[], studentId?: string) {
+  const key = [...itemIds].sort().join(",");
+  return useQuery({
+    queryKey: ["online_submissions", key, studentId ?? "all"],
+    enabled: itemIds.length > 0,
+    queryFn: async () => {
+      let q = supabase.from("online_submissions" as never).select("*").in("item_id", itemIds);
+      if (studentId) q = q.eq("student_id", studentId);
+      const { data, error } = await q;
+      if (error) { if (MISSING_TABLE(error)) return []; throw error; }
+      return data as unknown as OnlineSubmission[];
+    },
+  });
+}

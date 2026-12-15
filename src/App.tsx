@@ -60,6 +60,8 @@ import UniformOrderPage from "@/pages/UniformOrderPage";
 import OnlineClasses from "@/pages/classes/OnlineClasses";
 import Notices from "@/pages/classes/Notices";
 import AbsenceReasons from "@/pages/attendance/AbsenceReasons";
+import OnlineLearning from "@/pages/online/OnlineLearning";
+import MyOnlineLearning from "@/pages/portal/MyOnlineLearning";
 import { MySignedForms, SignedFormsPage, SignedFormView, SignFormPage } from "@/pages/forms/Forms";
 import Uniforms from "@/pages/uniforms/Uniforms";
 import UniformTrack from "@/pages/UniformTrack";
@@ -140,6 +142,8 @@ export default function App() {
               <Route path="my-attendance" element={<RequireRole roles={["student"]}><MyAttendance /></RequireRole>} />
               <Route path="my-payments" element={<RequireRole roles={["student"]}><MyPayments /></RequireRole>} />
               <Route path="my-uniform" element={<RequireRole roles={["student"]}><MyUniform /></RequireRole>} />
+              <Route path="my-online" element={<RequireRole roles={["student"]}><MyOnlineLearning /></RequireRole>} />
+              <Route path="online" element={<RequireRole roles={STAFF}><OnlineLearning /></RequireRole>} />
               <Route path="my-forms" element={<RequireRole roles={["student"]}><MySignedForms /></RequireRole>} />
               <Route path="forms" element={<RequireRole roles={STAFF}><SignedFormsPage /></RequireRole>} />
               <Route path="forms/new" element={<RequireRole roles={STAFF}><SignFormPage /></RequireRole>} />
