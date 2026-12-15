@@ -933,7 +933,16 @@ async function handleBrevoInbound(req: Request) {
     const fromName = String(pick(Array.isArray(fromObj) ? fromObj[0] : fromObj, "Name", "name") ?? "").slice(0, 120) || null;
     const subject = String(pick(it, "Subject", "subject") ?? "").slice(0, 300);
     const text = String(pick(it, "RawTextBody", "ExtractedMarkdownMessage", "text") ?? "").slice(0, 20000);
-    const html = String(pick(it, "RawHtmlBody", "html") ?? "").slice(0, 200000) || null;
+    let html = String(pick(it, "RawHtmlBody", "html") ?? "").slice(0, 200000) || null;
+    if (!html) {
+      // No HTML part: keep everything Brevo sent (subject, headers, all text
+      // versions) as the "original", with web links clickable – so nothing is
+      // lost when the short text cuts a link (e.g. Gmail's forwarding link).
+      const { Attachments: _a, attachments: _b, ...rest } = it ?? {};
+      const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const raw = esc(JSON.stringify(rest, null, 2).replace(/\\n/g, "\n").replace(/\\"/g, '"').replace(/\\u0026/g, "&").replace(/\\u003d/g, "=")).slice(0, 200000);
+      html = `<pre style="white-space:pre-wrap;word-break:break-all;font:12px monospace">${raw.replace(/https?:\/\/[^\s"<>]+/g, (u) => `<a href="${u}">${u}</a>`)}</pre>`;
+    }
     const messageId = String(pick(it, "MessageId", "messageId") ?? "").slice(0, 300) || null;
     const toList = pick(it, "To", "to");
     const toEmail = cleanEmail(addr(Array.isArray(toList) ? toList[0] : toList));
