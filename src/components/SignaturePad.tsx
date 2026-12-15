@@ -20,6 +20,7 @@ export function SignaturePad({ onChange, disabled }: { onChange: (v: SignatureVa
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState("");
   const [hasInk, setHasInk] = useState(false);
+  const [notice, setNotice] = useState("");
   const off = useRef(disabled);
   off.current = disabled;
 
@@ -35,8 +36,8 @@ export function SignaturePad({ onChange, disabled }: { onChange: (v: SignatureVa
   function paper() {
     const c = ctx(); if (!c) return;
     c.fillStyle = "#ffffff"; c.fillRect(0, 0, W, H);
-    c.strokeStyle = "#cbd5e1"; c.lineWidth = 2; c.beginPath(); c.moveTo(60, H - 90); c.lineTo(W - 60, H - 90); c.stroke();
-    c.fillStyle = "#94a3b8"; c.font = "22px sans-serif"; c.fillText("✕  Sign above the line", 60, H - 55);
+    c.strokeStyle = "#cbd5e1"; c.lineWidth = 2; c.beginPath(); c.moveTo(60, H - 155); c.lineTo(W - 60, H - 155); c.stroke();
+    c.fillStyle = "#94a3b8"; c.font = "22px sans-serif"; c.fillText("✕  Sign above the line", 60, H - 120);
   }
   useEffect(paper, []);
 
@@ -73,9 +74,10 @@ export function SignaturePad({ onChange, disabled }: { onChange: (v: SignatureVa
     onChange({ dataUrl: exportInk(), via });
   }
 
-  function clear() {
+  function clear(fromPad = false) {
     paper(); inkCtx()?.clearRect(0, 0, W, H); box.current = { x0: W, y0: H, x1: 0, y1: 0 }; last.current = null; inked.current = null; setHasInk(false); onChange(null);
-    void pad?.clear(); void pad?.inking(true);
+    if (pad) void pad.clear().then(() => pad.showSignScreen());
+    if (fromPad) setNotice("Cleared – the learner can sign again.");
   }
 
   // ---- On screen: mouse, touch, pen ----
@@ -88,13 +90,21 @@ export function SignaturePad({ onChange, disabled }: { onChange: (v: SignatureVa
   // ---- The Wacom pad ----
   useEffect(() => {
     if (!pad) return;
-    let down = false;
+    let down = false, onClear = false;
     pad.onPen((s: PenSample) => {
       if (off.current) return;
+      // The Clear button on the pad's screen: clears when the pen lifts off it.
+      if (pad.inButtonStrip(s.y)) {
+        if (s.down) { onClear = pad.onClearButton(s.x, s.y); if (down) { down = false; finishStroke("pad"); } }
+        else if (onClear) { onClear = false; clear(true); }
+        return;
+      }
+      onClear = false;
       if (s.down) {
         if (!down) last.current = null;
         down = true;
         inked.current = "pad";
+        setNotice("");
         line(s.x * W, s.y * H, s.pressure);
       } else if (down) {
         down = false;
@@ -120,9 +130,10 @@ export function SignaturePad({ onChange, disabled }: { onChange: (v: SignatureVa
         ) : (
           <Button type="button" size="sm" variant="gold" onClick={connect} loading={connecting} disabled={disabled}><Plug className="h-4 w-4" /> Connect signature pad</Button>
         ))}
-        <Button type="button" size="sm" variant="outline" onClick={clear} disabled={!hasInk || disabled}><Eraser className="h-4 w-4" /> Clear and sign again</Button>
+        <Button type="button" size="sm" variant="danger" onClick={() => clear()} disabled={!hasInk || disabled}><Eraser className="h-4 w-4" /> Clear – sign again</Button>
       </div>
       {error && <Alert>{error}</Alert>}
+      {notice && <p className="text-sm font-medium text-brand-700">{notice}</p>}
       <canvas ref={canvas} width={W} height={H}
         className={cn("block w-full max-w-2xl touch-none rounded-xl border-2 border-dashed bg-white", hasInk ? "border-brand-300" : "border-slate-300", disabled && "opacity-60")}
         style={{ aspectRatio: `${W} / ${H}` }}
@@ -133,8 +144,8 @@ export function SignaturePad({ onChange, disabled }: { onChange: (v: SignatureVa
       />
       <p className="text-xs text-slate-500">
         {padSupported()
-          ? "Press “Connect signature pad” and choose the Wacom pad (first time only), then the learner signs on the pad. You can also sign in the box with a mouse, touch screen or phone."
-          : "Sign in the box with a finger, pen or mouse. To use the Wacom signature pad, open the system in Google Chrome or Microsoft Edge on the computer the pad is plugged into."}
+          ? "Press “Connect signature pad” and choose the Wacom pad (first time only), then the learner signs on the pad. Made a mistake? The learner taps CLEAR on the pad with the pen, or press “Clear – sign again” here. You can also sign in the box with a mouse, touch screen or phone."
+          : "Sign in the box with a finger, pen or mouse. Made a mistake? Press “Clear – sign again”. To use the Wacom signature pad, open the system in Google Chrome or Microsoft Edge on the computer the pad is plugged into."}
       </p>
     </div>
   );
