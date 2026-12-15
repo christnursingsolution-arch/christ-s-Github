@@ -148,7 +148,7 @@ export default function App() {
               <Route path="admissions" element={<RequireRole roles={ADMIN}><AdmissionsList /></RequireRole>} />
               <Route path="admissions/:id" element={<RequireRole roles={ADMIN}><ApplicationDetail /></RequireRole>} />
               <Route path="academics" element={<RequireRole roles={ADMIN}><Academics /></RequireRole>} />
-              <Route path="attendance" element={<RequireRole roles={STAFF}><AttendanceList /></RequireRole>} />
+              <Route path="attendance" element={<RequireRole roles={[...STAFF, "staff"]}><AttendanceList /></RequireRole>} />
               <Route path="attendance/new" element={<RequireRole roles={STAFF}><Register /></RequireRole>} />
               <Route path="attendance/:id" element={<RequireRole roles={STAFF}><Register /></RequireRole>} />
               <Route path="assessments" element={<RequireRole roles={MARKERS}><AssessmentList /></RequireRole>} />

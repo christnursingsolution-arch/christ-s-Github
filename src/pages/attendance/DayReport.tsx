@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CalendarCheck, Printer } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Input, Spinner } from "@/components/ui";
 import { lookup, useModules } from "@/hooks/useReferenceData";
-import { useTeachingGroups } from "@/hooks/useTeachingGroups";
+import { isMissingFunction, useReportGroups, useReportsOnly } from "@/lib/attendanceReports";
 import { supabase } from "@/lib/supabase";
 import { compareLearners, fetchClassLearners } from "@/lib/classLearners";
 import type { AttendanceStatus, Student } from "@/lib/types";
@@ -17,7 +17,7 @@ export function localToday() {
 }
 
 interface DaySession {
-  id: string; group_id: string; module_id: string | null; start_time: string; end_time: string;
+  id: string; group_id: string; module_id: string | null; module?: string | null; start_time: string; end_time: string;
   delivery?: string | null; status?: string | null;
   attendance: { student_id: string; status: AttendanceStatus }[];
 }
@@ -51,7 +51,8 @@ function dayResult(marks: (AttendanceStatus | undefined)[]): DayResult {
 
 /** Who was present and absent on one day, per class and per period. Printable. */
 export default function DayReport({ groupId }: { groupId: string }) {
-  const groups = useTeachingGroups();
+  const groups = useReportGroups();
+  const reportsOnly = useReportsOnly();
   const modules = useModules();
   const moduleMap = lookup(modules.data);
   const [date, setDate] = useState(localToday());
@@ -61,6 +62,11 @@ export default function DayReport({ groupId }: { groupId: string }) {
     queryKey: ["attendance-day", date, groupId, myGroupIds.join(",")],
     enabled: Boolean(date) && !groups.isLoading,
     queryFn: async () => {
+      const r = await supabase.rpc("attendance_day", { _date: date, _group_id: groupId || null });
+      if (!r.error) return ((r.data ?? []) as { group_id: string; sessions: DaySession[]; roster: Learner[] }[])
+        .map((c) => ({ groupId: c.group_id, sessions: c.sessions, roster: c.roster }))
+        .filter((c) => groupId || !groups.data || myGroupIds.includes(c.groupId));
+      if (!isMissingFunction(r.error)) throw r.error;
       let q = supabase.from("class_sessions").select("id, group_id, module_id, start_time, end_time, delivery, status, attendance(student_id, status)")
         .eq("session_date", date).order("start_time");
       if (groupId) q = q.eq("group_id", groupId);
@@ -131,7 +137,7 @@ export default function DayReport({ groupId }: { groupId: string }) {
                 {absent.map((x) => `${fullName(x.l)}${x.result === "part" ? " (part)" : ""}`).join(", ")}
               </p>
             )}
-            {!sessions.length ? (
+            {!sessions.length ? (reportsOnly ? null :
               <div className="p-5 print:hidden"><Link to={`/attendance/new?group=${gid}`}><Button size="sm" variant="outline">Take register</Button></Link></div>
             ) : (
               <div className="mt-3 overflow-x-auto">
@@ -143,8 +149,9 @@ export default function DayReport({ groupId }: { groupId: string }) {
                         const m = s.module_id ? moduleMap.get(s.module_id) : undefined;
                         return (
                           <th key={s.id} className="px-2 py-2 text-center normal-case">
-                            <Link to={`/attendance/${s.id}`} className="hover:underline">{shortTime(s.start_time)}–{shortTime(s.end_time)}</Link>
-                            <div className="font-normal text-slate-500">{m ? (m.code ?? m.title) : "General"}</div>
+                            {reportsOnly ? <span>{shortTime(s.start_time)}–{shortTime(s.end_time)}</span>
+                              : <Link to={`/attendance/${s.id}`} className="hover:underline">{shortTime(s.start_time)}–{shortTime(s.end_time)}</Link>}
+                            <div className="font-normal text-slate-500">{s.module ?? (m ? (m.code ?? m.title) : "General")}</div>
                           </th>
                         );
                       })}

@@ -11,6 +11,7 @@ import { fetchClassLearners } from "@/lib/classLearners";
 import type { LearnerHours, Student } from "@/lib/types";
 import DayReport from "./DayReport";
 import ClassList from "./ClassList";
+import { useReportGroups, useReportsOnly } from "@/lib/attendanceReports";
 import { useAbsenceReasons, type PortalSession } from "@/lib/portal";
 import { cn, formatDate, formatHours, friendlyError, fullName, shortTime, moduleLabel } from "@/lib/utils";
 
@@ -143,32 +144,34 @@ function HoursReport({ groupId }: { groupId: string }) {
 }
 
 export default function AttendanceList() {
-  const groups = useTeachingGroups();
+  const groups = useReportGroups();
+  const reportsOnly = useReportsOnly();
+  const tabs = reportsOnly ? (["day", "list"] as const) : (["registers", "day", "list", "hours"] as const);
   const [params] = useSearchParams();
   const [groupId, setGroupId] = useState(params.get("group") ?? "");
-  const [tab, setTab] = useState<"registers" | "day" | "hours" | "list">((["day", "hours", "list"] as const).find((t) => t === params.get("tab")) ?? "registers");
+  const [tab, setTab] = useState<"registers" | "day" | "hours" | "list">(tabs.find((t) => t === params.get("tab")) ?? tabs[0]);
   const sorted = useMemo(() => groups.data ?? [], [groups.data]);
   const reasons = useAbsenceReasons({ all: true });
   const toCheck = (reasons.data ?? []).filter((r) => r.status === "pending").length;
 
   return (
     <div>
-      <div className="print:hidden"><PageHeader title="Attendance Management" description="Class registers, accumulated hours and attendance rates."
-        actions={<>
+      <div className="print:hidden"><PageHeader title="Attendance Management" description={reportsOnly ? "Day attendance reports and class lists (view and print)." : "Class registers, accumulated hours and attendance rates."}
+        actions={reportsOnly ? undefined : <>
           <Link to="/attendance/reasons"><Button variant="outline"><FileCheck className="h-4 w-4" /> Absence reasons{toCheck ? ` (${toCheck} to check)` : ""}</Button></Link>
           <Link to="/online-classes"><Button variant="outline"><Video className="h-4 w-4" /> Online classes</Button></Link>
           <Link to="/attendance/new"><Button variant="gold"><Plus className="h-4 w-4" /> Take register</Button></Link>
         </>} /></div>
-      {!groups.isLoading && !sorted.length && (
+      {!groups.isLoading && !sorted.length && !reportsOnly && (
         <div className="mb-4"><Alert tone="gold">You aren't allocated to any group yet. An administrator can allocate you under Academic Management → Facilitator allocation, or as a group's facilitator.</Alert></div>
       )}
       <div className="mb-6 flex flex-wrap items-center gap-3 print:hidden">
         <Select className="w-full max-w-xs" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
-          <option value="">{tab === "hours" || tab === "list" ? "Choose a group…" : "All my groups"}</option>
+          <option value="">{tab === "hours" || tab === "list" ? "Choose a group…" : reportsOnly ? "All classes" : "All my groups"}</option>
           {sorted.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
         </Select>
         <div className="flex gap-1 rounded-xl border border-slate-200 bg-white p-1">
-          {(["registers", "day", "list", "hours"] as const).map((t) => (
+          {tabs.map((t) => (
             <button key={t} onClick={() => setTab(t)}
               className={cn("rounded-lg px-4 py-1.5 text-sm font-medium", tab === t ? "bg-brand-800 text-white" : "text-slate-600 hover:bg-brand-50")}>
               {t === "registers" ? "Registers" : t === "day" ? "Day report" : t === "list" ? "Class list" : "Hours report"}

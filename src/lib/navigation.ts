@@ -72,7 +72,7 @@ export const NAV_ITEMS: NavItem[] = [
     planned: ["Programme and module timetables", "Facilitator schedules", "Classroom and group allocation", "Assessment and practical training dates"] },
   { key: "online-classes", label: "Online Classes", path: "/online-classes", icon: Video, roles: STAFF, phase: "live", inHub: "calendar",
     summary: "Schedule classes on Teams, Google Meet or Zoom; learners are notified. Full history.", planned: [] },
-  { key: "attendance", label: "Attendance", path: "/attendance", icon: CalendarCheck, roles: STAFF, phase: "live", section: "TEACHING",
+  { key: "attendance", label: "Attendance", path: "/attendance", icon: CalendarCheck, roles: ALL_STAFF, phase: "live", section: "TEACHING",
     summary: "Daily registers and notional hours.",
     planned: ["Daily registers by class and group", "Arrival and departure times", "Automatic hour calculation", "Accumulated hours towards the 1,350 notional hours", "Facilitator attendance", "Monthly and absentee reports"] },
   { key: "assessments", label: "Assessment", path: "/assessments", icon: ClipboardCheck, roles: MARKERS, phase: "live", section: "TEACHING",

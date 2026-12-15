@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Printer, Users } from "lucide-react";
 import { Alert, Badge, Button, Card, EmptyState, Spinner } from "@/components/ui";
-import { lookup, useFacilitators, useQualifications } from "@/hooks/useReferenceData";
-import { useTeachingGroups } from "@/hooks/useTeachingGroups";
 import { fetchClassLearners } from "@/lib/classLearners";
+import { isMissingFunction, useReportGroups } from "@/lib/attendanceReports";
+import { supabase } from "@/lib/supabase";
 import type { Student } from "@/lib/types";
 import { formatDate, friendlyError } from "@/lib/utils";
 import { localToday } from "./DayReport";
@@ -15,17 +15,18 @@ type Learner = Pick<Student, "id" | "first_names" | "surname" | "student_number"
  * What you see on screen is exactly what prints.
  */
 export default function ClassList({ groupId }: { groupId: string }) {
-  const groups = useTeachingGroups();
-  const quals = useQualifications();
-  const facilitators = useFacilitators();
+  const groups = useReportGroups();
   const group = groups.data?.find((g) => g.id === groupId);
-  const course = quals.data?.find((q) => q.id === group?.qualification_id);
-  const facilitator = lookup(facilitators.data).get(group?.facilitator_id ?? "");
 
   const list = useQuery({
     queryKey: ["class-list", groupId],
     enabled: Boolean(groupId),
-    queryFn: () => fetchClassLearners<Learner>(groupId, ["active", "pending"], "id, first_names, surname, student_number, status"),
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("attendance_class_list", { _group_id: groupId });
+      if (!error) return data as Learner[];
+      if (!isMissingFunction(error)) throw error;
+      return fetchClassLearners<Learner>(groupId, ["active", "pending"], "id, first_names, surname, student_number, status");
+    },
   });
 
   if (!groupId) return <Card><EmptyState icon={<Users className="h-6 w-6" />} title="Choose a class" description="Select a class above to see and print its class list." /></Card>;
@@ -44,8 +45,8 @@ export default function ClassList({ groupId }: { groupId: string }) {
           <div className="text-xs font-semibold uppercase tracking-wide text-brand-700">Christ Nursing Solution Academy · Class list</div>
           <h2 className="mt-1 text-xl font-bold text-brand-900">{group?.name ?? "Class"}</h2>
           <div className="mt-1 grid gap-x-6 gap-y-0.5 text-sm text-slate-600 sm:grid-cols-2 print:grid-cols-2">
-            {course && <div>Course: <span className="text-slate-800">{course.title}</span></div>}
-            <div>Facilitator: <span className="text-slate-800">{facilitator?.full_name || "—"}</span></div>
+            {group?.course && <div>Course: <span className="text-slate-800">{group.course}</span></div>}
+            <div>Facilitator: <span className="text-slate-800">{group?.facilitator || "—"}</span></div>
             <div>Learners: <span className="text-slate-800">{rows.length}</span></div>
             <div>Date: <span className="text-slate-800">{formatDate(localToday())}</span></div>
           </div>

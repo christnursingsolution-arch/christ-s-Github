@@ -810,3 +810,10 @@ Run `supabase/migrations/20261212000085_colour_by_gender.sql`. Each colour of a 
 
 - Learners in registers, the day report, hours report and class lists are always in alphabetical order: surname, then first names (capital letters don't matter).
 - **Attendance → Class list**: choose a class to see a numbered list (No., Surname, First name(s), Student number, Signature). **Print / save as PDF** prints exactly the same list. The register page has a "Print the class list" link.
+
+## Day report and class list on every staff portal (database update 095)
+
+- Run `supabase/migrations/20261215000095_attendance_reports_all_staff.sql` in Supabase.
+- Management, administrators, facilitators and other staff (the "staff" role) can all see **Attendance → Day report** and **Class list** and print them. Learners cannot.
+- Other staff see only these two tabs (view and print, no taking registers) and only names, student numbers and attendance marks – no ID numbers or other personal details.
+- Facilitators see only their own classes; Management and administrators see every class.
