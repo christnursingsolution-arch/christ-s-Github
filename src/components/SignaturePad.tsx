@@ -12,7 +12,7 @@ const W = 800, H = 500; // drawing size (same shape as the Wacom pad: 16 × 10)
  * A box to sign in: with the Wacom signature pad (Chrome / Edge on a computer),
  * or with a mouse, touch screen, phone or pen on screen.
  */
-export function SignaturePad({ onChange, disabled }: { onChange: (v: SignatureValue | null) => void; disabled?: boolean }) {
+export function SignaturePad({ onChange, disabled, who = "the learner" }: { onChange: (v: SignatureValue | null) => void; disabled?: boolean; who?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const last = useRef<{ x: number; y: number } | null>(null);
   const inked = useRef<"pad" | "screen" | null>(null);
@@ -90,6 +90,7 @@ export function SignaturePad({ onChange, disabled }: { onChange: (v: SignatureVa
   // ---- The Wacom pad ----
   useEffect(() => {
     if (!pad) return;
+    pad.onReleased = () => setPad(null);
     let down = false, onClear = false;
     pad.onPen((s: PenSample) => {
       if (off.current) return;
@@ -124,7 +125,7 @@ export function SignaturePad({ onChange, disabled }: { onChange: (v: SignatureVa
       <div className="flex flex-wrap items-center gap-2">
         {padSupported() && (pad ? (
           <>
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-brand-50 px-3 py-1.5 text-sm font-medium text-brand-800"><PenLine className="h-4 w-4" /> {pad.name} connected – the learner signs on the pad</span>
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-brand-50 px-3 py-1.5 text-sm font-medium text-brand-800"><PenLine className="h-4 w-4" /> {pad.name} connected – {who} signs on the pad</span>
             <Button type="button" size="sm" variant="outline" onClick={() => setPad(null)}><Unplug className="h-4 w-4" /> Disconnect pad</Button>
           </>
         ) : (
@@ -144,7 +145,7 @@ export function SignaturePad({ onChange, disabled }: { onChange: (v: SignatureVa
       />
       <p className="text-xs text-slate-500">
         {padSupported()
-          ? "Press “Connect signature pad” and choose the Wacom pad (first time only), then the learner signs on the pad. Made a mistake? The learner taps CLEAR on the pad with the pen, or press “Clear – sign again” here. You can also sign in the box with a mouse, touch screen or phone."
+          ? `Press “Connect signature pad” and choose the Wacom pad (first time only), then ${who} signs on the pad. Made a mistake? Tap CLEAR on the pad with the pen, or press “Clear – sign again” here. You can also sign in the box with a mouse, touch screen or phone.`
           : "Sign in the box with a finger, pen or mouse. Made a mistake? Press “Clear – sign again”. To use the Wacom signature pad, open the system in Google Chrome or Microsoft Edge on the computer the pad is plugged into."}
       </p>
     </div>

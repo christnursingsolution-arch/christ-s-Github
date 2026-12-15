@@ -41,6 +41,10 @@ export class StuPad {
   /** Bottom part of the pad (0–1 from the top) that holds the Clear button; null when there is no button. */
   buttonsTop: number | null = null;
   private listener: ((e: Event) => void) | null = null;
+  /** Only one signing box uses the pad at a time (e.g. the learner, then the witness). */
+  private static active: StuPad | null = null;
+  /** Called when another signing box takes over the pad. */
+  onReleased: (() => void) | null = null;
   private constructor(private device: HidDevice) {}
 
   get name() { return this.device.productName || "Wacom signature pad"; }
@@ -61,7 +65,10 @@ export class StuPad {
         throw new Error("The signature pad is busy. Close other signature programs (e.g. Wacom sign pro PDF), unplug the pad, plug it in again and try once more.");
       }
     }
+    const before = StuPad.active;
+    if (before) { before.detach(); before.onReleased?.(); }
     const pad = new StuPad(device);
+    StuPad.active = pad;
     await pad.readCapability();
     await pad.clear();
     await pad.showSignScreen();
@@ -169,9 +176,15 @@ export class StuPad {
     this.device.addEventListener("inputreport", this.listener);
   }
 
-  async disconnect() {
+  private detach() {
     if (this.listener) this.device.removeEventListener("inputreport", this.listener);
     this.listener = null;
+  }
+
+  async disconnect() {
+    this.detach();
+    if (StuPad.active !== this) return; // another signing box is using the pad now
+    StuPad.active = null;
     await this.inking(false);
     await this.clear();
     try { await this.device.close(); } catch { /* already closed */ }

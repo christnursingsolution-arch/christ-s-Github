@@ -20,6 +20,7 @@ const KIND_TONE: Record<FormKind, "green" | "red" | "gold" | "blue" | "slate"> =
   early_departure: "gold", warning: "red", code_of_conduct: "green", terms: "blue", other: "slate",
 };
 const RUN_096 = "Run database update 096 in Supabase first (see the README), then forms can be signed.";
+const RUN_097 = "Run database update 097 in Supabase first (see the README), then the witness signature can be saved.";
 const nowTime = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 
 /* ------------------------------------------------------------------ list */
@@ -187,6 +188,7 @@ export function SignFormPage() {
   const [d, setD] = useState({ date: localToday(), time: nowTime(), reason: "", level: WARNING_LEVELS[1], expected: "", note: "" });
   const [read, setRead] = useState(false);
   const [sig, setSig] = useState<SignatureValue | null>(null);
+  const [witnessSig, setWitnessSig] = useState<SignatureValue | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -227,15 +229,16 @@ export function SignFormPage() {
     if ((kind === "early_departure" || kind === "warning") && !d.reason.trim()) return setError(kind === "warning" ? "Write what happened." : "Write the reason for leaving early.");
     if (!read) return setError("Tick that the learner has read the form (or that it was read to them).");
     if (!sig) return setError("The learner must sign first.");
+    if (!witnessSig) return setError("The witness must sign as well.");
     setSaving(true);
     const q = lookup(quals.data).get(learner.qualification_id ?? ""), g = lookup(groups.data).get(learner.group_id ?? "");
     const { data, error } = await supabase.from("signed_forms").insert({
       student_id: learner.id, template_id: template.id, kind: template.kind, title: template.title, body: template.body,
       details: { learner: { name: fullName(learner), number: learner.student_number, course: q?.title ?? null, class: g?.name ?? null }, items: items() },
-      signature: sig.dataUrl, signed_with: sig.via, witnessed_by: session?.user.id, witness_name: profile?.full_name || session?.user.email || null,
+      signature: sig.dataUrl, signed_with: sig.via, witness_signature: witnessSig.dataUrl, witnessed_by: session?.user.id, witness_name: profile?.full_name || session?.user.email || null,
     }).select("id").single();
     setSaving(false);
-    if (error) return setError(formsMissing(error) ? RUN_096 : friendlyError(error));
+    if (error) return setError(/witness_signature/.test(error.message) ? RUN_097 : formsMissing(error) ? RUN_096 : friendlyError(error));
     queryClient.invalidateQueries({ queryKey: ["signed_forms"] });
     navigate(`/forms/${data.id}`);
   }
@@ -315,9 +318,19 @@ export function SignFormPage() {
           <Card>
             <CardHeader title="3. Learner signs" description={`Witnessed by ${profile?.full_name || "you"} · ${formatDateTime(new Date().toISOString())}`} />
             <div className="space-y-4 p-5">
-              <SignaturePad onChange={setSig} disabled={!read} />
+              <SignaturePad onChange={setSig} disabled={!read} who={fullName(learner)} />
               {!read && <p className="text-sm text-gold-700">Tick that the learner has read the form first.</p>}
-              <Button type="submit" variant="gold" loading={saving} disabled={!sig || !read}><Save className="h-4 w-4" /> Save signed form</Button>
+            </div>
+          </Card>
+        )}
+
+        {template && learner && (
+          <Card>
+            <CardHeader title={`4. Witness signs – ${profile?.full_name || "you"}`} description="After the learner has signed, the staff member who witnessed it signs here. Using the pad? Press “Connect signature pad” in this box so the pad switches to the witness." />
+            <div className="space-y-4 p-5">
+              <SignaturePad onChange={setWitnessSig} disabled={!sig} who={profile?.full_name || "the witness"} />
+              {!sig && <p className="text-sm text-gold-700">The learner signs first.</p>}
+              <Button type="submit" variant="gold" loading={saving} disabled={!sig || !witnessSig || !read}><Save className="h-4 w-4" /> Save signed form</Button>
             </div>
           </Card>
         )}
@@ -390,7 +403,7 @@ export function SignedFormView() {
             <div className="text-xs text-slate-500">Signed {formatDateTime(f.signed_at)} {f.signed_with === "pad" ? "on the signature pad" : "on screen"}</div>
           </div>
           <div className="flex flex-col justify-end">
-            <div className="h-28 border-b border-slate-400" />
+            <div className="flex h-28 items-end border-b border-slate-400">{f.witness_signature && <img src={f.witness_signature} alt="Witness signature" className="max-h-full max-w-full object-contain object-left-bottom" />}</div>
             <div className="mt-1 text-xs text-slate-500">Witnessed by {f.witness_name ?? "—"}</div>
           </div>
         </div>
