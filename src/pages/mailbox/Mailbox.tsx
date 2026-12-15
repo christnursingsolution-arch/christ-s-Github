@@ -97,6 +97,20 @@ function AttachButton({ att }: { att: ReturnType<typeof useAttachments> }) {
   );
 }
 
+/** Split "a@x.co, b@y.co; c@z.co" into clean addresses (duplicates removed). */
+function splitEmails(v: string) {
+  const all = v.split(/[,;\s]+/).map((x) => x.trim().replace(/^<|>$/g, "")).filter(Boolean);
+  const seen = new Set<string>();
+  const good: string[] = []; const bad: string[] = [];
+  for (const x of all) {
+    if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(x)) { bad.push(x); continue; }
+    const k = x.toLowerCase();
+    if (!seen.has(k)) { seen.add(k); good.push(x); }
+  }
+  return { good, bad };
+}
+const MAX_ADDRESSES = 50;
+
 function Compose({ onClose, onSent, to: toInit = "", subject: subInit = "", replyToId, from: fromInit = "" }: { onClose?: () => void; onSent: () => void; to?: string; subject?: string; replyToId?: string | null; from?: string }) {
   const boxes = useMailboxes().filter((b) => !FREE_MAIL.test(b));
   const [from, setFrom] = useState(fromInit);
@@ -107,17 +121,54 @@ function Compose({ onClose, onSent, to: toInit = "", subject: subInit = "", repl
   const [subject, setSubject] = useState(subInit);
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
   const att = useAttachments();
-  useEffect(() => { setTo(toInit); setSubject(subInit); setResult(null); }, [toInit, subInit]);
+  useEffect(() => { setTo(toInit); setSubject(subInit); setResult(null); setChecking(false); }, [toInit, subInit]);
+  const toL = splitEmails(to);
+  const ccL = splitEmails(cc);
+  const ccGood = ccL.good.filter((x) => !toL.good.some((t) => t.toLowerCase() === x.toLowerCase()));
+  const total = toL.good.length + ccGood.length;
+  const bad = [...toL.bad, ...ccL.bad];
+  const problem = !toL.good.length ? "Type a valid email address in “To”."
+    : bad.length ? `These are not valid email addresses: ${bad.join(", ")}`
+    : total > MAX_ADDRESSES ? `At most ${MAX_ADDRESSES} addresses per email (now ${total}).` : "";
   async function send() {
     setBusy(true); setResult(null);
-    const r = await sendLoginEmail({ run: "mail-send", to, cc, subject, body, attachments: att.files.map(({ path, name }) => ({ path, name })), reply_to_id: replyToId ?? null, ...(from ? { from } : {}) });
+    const r = await sendLoginEmail({ run: "mail-send", to: toL.good.join(", "), cc: ccGood.join(", "), subject, body, attachments: att.files.map(({ path, name }) => ({ path, name })), reply_to_id: replyToId ?? null, ...(from ? { from } : {}) });
     setBusy(false);
     setResult(r);
-    if (r.ok) { setBody(""); att.clear(); onSent(); }
+    if (r.ok) { setBody(""); setCc(""); setShowCc(false); setChecking(false); att.clear(); onSent(); }
   }
   const reply = Boolean(replyToId);
+  const List = ({ items }: { items: string[] }) => (
+    <ol className="mt-1 list-decimal space-y-0.5 pl-6">{items.map((x) => <li key={x} className="break-all">{x}</li>)}</ol>
+  );
+
+  if (checking) {
+    return (
+      <div className="space-y-3 rounded-xl border-2 border-amber-300 bg-amber-50 p-4 text-sm">
+        <div className="text-base font-semibold text-slate-800">Check before you send</div>
+        <p className="text-slate-600">Is everything right? Look carefully at the email addresses.</p>
+        {from && <div><span className="font-semibold">From:</span> {from}</div>}
+        <div><span className="font-semibold">To ({toL.good.length}):</span><List items={toL.good} /></div>
+        {ccGood.length > 0 && <div><span className="font-semibold">Cc ({ccGood.length}):</span><List items={ccGood} /></div>}
+        <div><span className="font-semibold">Subject:</span> {subject}</div>
+        <div>
+          <span className="font-semibold">Message:</span>
+          <div className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap rounded-lg border border-amber-200 bg-white p-3 text-slate-700">{body}</div>
+        </div>
+        {att.files.length > 0 && <div><span className="font-semibold">Attachments ({att.files.length}):</span> {att.files.map((f) => f.name).join(", ")}</div>}
+        <div className="text-xs text-slate-500">{total} {total === 1 ? "person receives" : "people receive"} this email. Everyone can see the addresses in To and Cc.</div>
+        {result && <Alert tone={result.ok ? "green" : "red"}>{result.message}</Alert>}
+        <div className="flex flex-wrap gap-2">
+          <Button variant="primary" onClick={send} loading={busy}><Send className="h-4 w-4" /> Yes, send it</Button>
+          <Button variant="ghost" onClick={() => { setChecking(false); setResult(null); }} disabled={busy}><ArrowLeft className="h-4 w-4" /> Go back and change</Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3">
       {boxes.length > 0 && (
@@ -127,25 +178,28 @@ function Compose({ onClose, onSent, to: toInit = "", subject: subInit = "", repl
           </select>
         </Field>
       )}
-      {!reply && (
-        <>
-          <Field label="To" hint="One or more email addresses, separated by commas.">
-            <Input value={to} onChange={(e) => setTo(e.target.value)} placeholder="name@example.com" />
-          </Field>
-          {showCc ? (
-            <Field label="Cc"><Input value={cc} onChange={(e) => setCc(e.target.value)} placeholder="optional" /></Field>
-          ) : <button onClick={() => setShowCc(true)} className="text-xs text-brand-700 underline">Add Cc</button>}
-        </>
+      {reply ? (
+        <div className="text-xs text-slate-500">To: <span className="font-medium text-slate-700">{to}</span></div>
+      ) : (
+        <Field label="To" hint="One or more email addresses, separated by commas.">
+          <Input value={to} onChange={(e) => setTo(e.target.value)} placeholder="name@example.com" />
+        </Field>
       )}
+      {showCc ? (
+        <Field label={`Cc${ccGood.length ? ` (${ccGood.length})` : ""}`} hint={`Copy to other people – as many as you need (up to ${MAX_ADDRESSES - 1}). Separate them with commas, or paste a list (one per line).`}>
+          <Textarea rows={3} value={cc} onChange={(e) => setCc(e.target.value)} placeholder="name1@example.com, name2@example.com, …" />
+        </Field>
+      ) : <button onClick={() => setShowCc(true)} className="text-xs text-brand-700 underline">Add Cc (copy to more people)</button>}
       <Field label="Subject"><Input value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
       <Field label={reply ? "Your reply" : "Message"}>
         <Textarea rows={reply ? 4 : 8} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Type your message… (“Kind regards”, your name and surname and the academy’s details are added at the bottom)" />
       </Field>
       <AttachButton att={att} />
+      {(to.trim() || cc.trim()) && problem && <p className="text-xs text-red-700">{problem}</p>}
       {result && <Alert tone={result.ok ? "green" : "red"}>{result.message}</Alert>}
       <div className="flex gap-2">
-        <Button variant="primary" onClick={send} loading={busy} disabled={att.busy || !to.trim() || !subject.trim() || !body.trim()}>
-          <Send className="h-4 w-4" /> Send
+        <Button variant="primary" onClick={() => { setResult(null); setChecking(true); }} disabled={att.busy || !!problem || !subject.trim() || !body.trim()}>
+          <Send className="h-4 w-4" /> Check and send
         </Button>
         {onClose && <Button variant="ghost" onClick={onClose}>Cancel</Button>}
       </div>

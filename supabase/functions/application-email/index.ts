@@ -2196,7 +2196,7 @@ Deno.serve(async (req) => {
       const toList = [...new Set(list(inp.to))];
       const ccList = [...new Set(list(inp.cc))].filter((x) => !toList.includes(x));
       if (!toList.length) return json({ error: "Type a valid email address in “To”." }, 400);
-      if (toList.length + ccList.length > 20) return json({ error: "At most 20 addresses per email." }, 400);
+      if (toList.length + ccList.length > 50) return json({ error: "At most 50 addresses per email." }, 400);
       const text = typeof inp.body === "string" ? inp.body.trim().slice(0, 20000) : "";
       const subject = typeof inp.subject === "string" ? inp.subject.trim().slice(0, 250) : "";
       if (!subject) return json({ error: "Type a subject." }, 400);
