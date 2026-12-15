@@ -826,3 +826,13 @@ Run `supabase/migrations/20261212000085_colour_by_gender.sql`. Each colour of a 
 - Signed forms show on the learner file (with a "Sign a form" button), and learners see their own under **My Signed Forms** on the portal. Facilitators can sign and see forms for their own learners.
 - **Mistakes when signing**: the learner taps **CLEAR** at the bottom left of the pad's screen with the pen, or staff press **Clear – sign again** on the computer. Both wipe the signature so the learner can sign again.
 - **Witness signature (database update 097)**: run `supabase/migrations/20261215000097_witness_signature.sql`. After the learner signs, the staff member who witnessed it signs in box 4 (press **Connect signature pad** in that box so the pad switches to the witness, or sign on screen). Both signatures print on the form.
+
+## Gmail emails on the Email page
+
+Gmail cannot be opened inside the system, but Gmail can forward a copy of every email to the system's inbox address
+(update 078, `replies@reply.christnursingsolution.co.za`). The original stays in Gmail.
+1. The reply inbox (update 078) must work first: MX records for `reply.christnursingsolution.co.za` → `inbound1.sendinblue.com` (priority 10) and `inbound2.sendinblue.com` (priority 20), Settings → Institution → reply inbox → Connect to Brevo.
+2. Gmail → Settings → See all settings → Forwarding and POP/IMAP → Add a forwarding address → the inbox address → Gmail sends a confirmation email, which appears on the Email page → open it and use the code or link → choose "Forward a copy of incoming mail to …" and "keep Gmail's copy in the Inbox" → Save.
+3. Optional: add the Gmail address to Settings → Institution → "The academy's mailboxes" to filter those emails on the Email page.
+Answers are sent from the academy's address (Gmail addresses cannot be used as the sender); replies come back into the system.
+Everyone with access to the Email page (administrators and Management) can read these emails.

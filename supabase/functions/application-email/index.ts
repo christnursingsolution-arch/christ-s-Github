@@ -2178,7 +2178,9 @@ Deno.serve(async (req) => {
       const inp = input as { to?: unknown; cc?: unknown; subject?: unknown; body?: unknown; attachments?: unknown; reply_to_id?: unknown; from?: unknown };
       // Send from one of the academy's mailboxes (update 080), else the normal sender.
       const ours = (await mailSettings()).mailboxes;
-      const wanted = typeof inp.from === "string" ? inp.from.trim().toLowerCase() : "";
+      // Gmail / Yahoo / Outlook addresses only receive (through forwarding): answers go from the academy's address.
+      const freeMail = /@(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|aol)\./i;
+      const wanted = typeof inp.from === "string" && !freeMail.test(inp.from) ? inp.from.trim().toLowerCase() : "";
       if (wanted && !ours.includes(wanted)) return json({ error: "That “From” address is not one of the academy's mailboxes (Settings → Institution)." }, 400);
       const sender = wanted || fromEmail;
       const list = (v: unknown) => String(typeof v === "string" ? v : "").split(/[,;\s]+/).map((x) => cleanEmail(x)).filter(Boolean) as string[];

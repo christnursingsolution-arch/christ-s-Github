@@ -33,7 +33,9 @@ function useMailboxes() {
   const raw = (settings.data as { mailboxes?: string | null } | null | undefined)?.mailboxes ?? "";
   return [...new Set(raw.split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)))];
 }
-const short = (box: string) => box.split("@")[0] + "@";
+const short = (box: string) => (FREE_MAIL.test(box) ? box : box.split("@")[0] + "@");
+/** Gmail, Yahoo, Outlook… addresses can be received here (via forwarding) but emails cannot be sent from them. */
+const FREE_MAIL = /@(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|aol)\./i;
 
 type Folder = "inbox" | "unread" | "sent" | "archived";
 const contactOf = (m: Mail) => ((m.direction === "in" ? m.from_email : m.to_email) ?? "").trim().toLowerCase() || "(unknown)";
@@ -90,7 +92,7 @@ function AttachButton({ att }: { att: ReturnType<typeof useAttachments> }) {
 }
 
 function Compose({ onClose, onSent, to: toInit = "", subject: subInit = "", replyToId, from: fromInit = "" }: { onClose?: () => void; onSent: () => void; to?: string; subject?: string; replyToId?: string | null; from?: string }) {
-  const boxes = useMailboxes();
+  const boxes = useMailboxes().filter((b) => !FREE_MAIL.test(b));
   const [from, setFrom] = useState(fromInit);
   useEffect(() => { setFrom(fromInit && boxes.includes(fromInit) ? fromInit : boxes[0] ?? ""); }, [fromInit, boxes.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   const [to, setTo] = useState(toInit);

@@ -106,7 +106,7 @@ export default function InstitutionSettingsTab() {
             </Field>
           )}
           {settings.data && "mailboxes" in settings.data && (
-            <Field label="The academy's mailboxes" className="sm:col-span-3" hint="The email addresses that are connected to the system, separated by commas – e.g. admin@christnursingsolution.co.za, info@christnursingsolution.co.za, payments@christnursingsolution.co.za. On the Email page you choose which one you send from, and incoming emails show which mailbox they were sent to. (Each one needs a forwarder to the system's inbox address – see the README.)">
+            <Field label="The academy's mailboxes" className="sm:col-span-3" hint="The email addresses that are connected to the system, separated by commas – e.g. admin@christnursingsolution.co.za, info@christnursingsolution.co.za, payments@christnursingsolution.co.za. On the Email page you choose which one you send from, and incoming emails show which mailbox they were sent to. (Each one needs a forwarder to the system's inbox address – see the README.) A Gmail address may be listed too: its emails arrive here through Gmail forwarding, and answers go from the academy's address.">
               <Input value={values.mailboxes} onChange={set("mailboxes")} placeholder="admin@christnursingsolution.co.za, info@christnursingsolution.co.za, payments@christnursingsolution.co.za" />
             </Field>
           )}
