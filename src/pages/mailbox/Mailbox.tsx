@@ -41,7 +41,13 @@ type Folder = "inbox" | "unread" | "sent" | "archived";
 const contactOf = (m: Mail) => ((m.direction === "in" ? m.from_email : m.to_email) ?? "").trim().toLowerCase() || "(unknown)";
 
 function cleanBody(text: string | null) {
-  const t = (text ?? "").replace(/\r/g, "");
+  let t = (text ?? "").replace(/\r/g, "");
+  // Some emails arrive as (escaped) HTML: turn that back into plain text.
+  const decode = (v: string) => v.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&");
+  if (/&lt;\/?[a-z!]/i.test(t)) t = decode(t);
+  if (/<\/?(html|meta|div|p|br|body|span|table)\b/i.test(t)) {
+    t = decode(t.replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, "").replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi, "\n").replace(/<a\s[^>]*href="([^"]+)"[^>]*>[\s\S]*?<\/a>/gi, " $1 ").replace(/<[^>]+>/g, "")).replace(/\n{3,}/g, "\n\n");
+  }
   const cut = t.search(/\n(On .{5,200}wrote:|-{2,} ?Original Message|From: .+\nSent: )/i);
   return (cut > 0 ? t.slice(0, cut) : t).trim();
 }
@@ -147,13 +153,19 @@ function Compose({ onClose, onSent, to: toInit = "", subject: subInit = "", repl
   );
 }
 
+/** Plain text with the web links clickable (opened in a new tab). */
+function Linked({ text }: { text: string }) {
+  const parts = text.split(/(https?:\/\/[^\s<>"')\]]+)/g);
+  return <>{parts.map((p, i) => (i % 2 ? <a key={i} href={p} target="_blank" rel="noopener noreferrer" className="break-all text-brand-700 underline">{p}</a> : p))}</>;
+}
+
 function Original({ html }: { html: string }) {
   const [open, setOpen] = useState(false);
   if (!open) return <button onClick={() => setOpen(true)} className="text-xs text-brand-700 underline">Show the original email</button>;
   return (
     <div className="mt-2 rounded-lg border border-slate-200">
       <div className="flex justify-end p-1"><button onClick={() => setOpen(false)} className="text-xs text-slate-500 underline">Hide</button></div>
-      <iframe title="Original email" sandbox="" srcDoc={html} className="h-[420px] w-full rounded-b-lg bg-white" />
+      <iframe title="Original email" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={`<base target="_blank">${html}`} className="h-[420px] w-full rounded-b-lg bg-white" />
     </div>
   );
 }
@@ -331,7 +343,7 @@ export default function Mailbox() {
                       <span>{formatDateTime(m.created_at)}</span>
                     </div>
                     {m.subject && <div className="mb-1 font-semibold text-slate-800">{m.subject}</div>}
-                    <div className="whitespace-pre-wrap break-words text-slate-700">{cleanBody(m.body_text) || (m.body_html ? "" : "(no text)")}</div>
+                    <div className="whitespace-pre-wrap break-words text-slate-700">{cleanBody(m.body_text) ? <Linked text={cleanBody(m.body_text)} /> : (m.body_html ? "" : "(no text)")}</div>
                     {!!m.attachments?.length && (
                       <div className="mt-2 flex flex-wrap gap-2">
                         {m.attachments.map((f) => (

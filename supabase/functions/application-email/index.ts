@@ -932,7 +932,7 @@ async function handleBrevoInbound(req: Request) {
     const fromEmail = cleanEmail(addr(Array.isArray(fromObj) ? fromObj[0] : fromObj));
     const fromName = String(pick(Array.isArray(fromObj) ? fromObj[0] : fromObj, "Name", "name") ?? "").slice(0, 120) || null;
     const subject = String(pick(it, "Subject", "subject") ?? "").slice(0, 300);
-    const text = String(pick(it, "ExtractedMarkdownMessage", "RawTextBody", "text") ?? "").slice(0, 20000);
+    const text = String(pick(it, "RawTextBody", "ExtractedMarkdownMessage", "text") ?? "").slice(0, 20000);
     const html = String(pick(it, "RawHtmlBody", "html") ?? "").slice(0, 200000) || null;
     const messageId = String(pick(it, "MessageId", "messageId") ?? "").slice(0, 300) || null;
     const toList = pick(it, "To", "to");
