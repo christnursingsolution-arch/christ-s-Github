@@ -876,3 +876,8 @@ Learners whose class is an online class (or whose learning mode is "online") get
 ## Subjects per staff member (update 102)
 
 Run `supabase/migrations/20261216000102_staff_subjects.sql`. When adding or editing a staff member, tick the subjects (class + module) they teach – also before they have a login. When their login is linked later, they see only those classes' learners and those learners see them.
+
+### Course per staff member (update 103)
+When adding or editing a staff member, tick the course(s) they teach under
+"Which course do they teach?". Once their login is linked (Facilitator role),
+they see only the learners of those courses, and those learners see them.
