@@ -168,6 +168,7 @@ export async function sendLoginEmail(body:
   | { run: "inbox-reply"; application_id?: string | null; student_id?: string | null; body: string }
   | { run: "inbox-setup"; fn: string }
   | { run: "learner-reminder"; student_id: string; kind: "uniform" | "stationery" }
+  | { run: "mail-resend"; log_id: string; reminder: boolean }
   | { run: "mail-send"; to: string; cc?: string; subject: string; body: string; attachments?: { path: string; name: string }[]; reply_to_id?: string | null; from?: string },
 ): Promise<{ ok: boolean; message: string; status?: string }> {
   try {
@@ -182,7 +183,8 @@ export async function sendLoginEmail(body:
         return { ok: false, message: text || error.message };
       }
     }
-    const d = (data ?? {}) as { sent?: string; skipped?: string; error?: string; status?: string; created?: boolean };
+    const d = (data ?? {}) as { sent?: string; skipped?: string; error?: string; status?: string; created?: boolean; message?: string };
+    if (d.sent && d.message) return { ok: true, message: d.message };
     if (d.sent && body.run === "inbox-setup") return { ok: true, message: d.sent };
     if (d.sent) return { ok: true, message: d.created ? `Login created and emailed to ${d.sent}.` : `Emailed to ${d.sent}.` };
     if (d.status) return { ok: false, message: "", status: d.status };

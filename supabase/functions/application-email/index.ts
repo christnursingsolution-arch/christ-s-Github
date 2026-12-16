@@ -2182,6 +2182,51 @@ Deno.serve(async (req) => {
     // ------------------------------------------------------------------
     // Email page (update 079): write to any address, with attachments
     // ------------------------------------------------------------------
+    // ------------------------------------------------------------------
+    // Resend an email that was already sent, or send it again as a reminder
+    // (update 099 – buttons under every email in the lists). The exact copy the
+    // system kept (update 075) is sent again to the same address.
+    // ------------------------------------------------------------------
+    if (run === "mail-resend") {
+      if (!(await callerIsAdmin())) return json({ error: "Only administrators can resend emails." }, 403);
+      const inp = input as { log_id?: unknown; reminder?: unknown };
+      const logId = typeof inp.log_id === "string" && /^[0-9a-f-]{36}$/i.test(inp.log_id) ? inp.log_id : null;
+      if (!logId) return json({ error: "Which email?" }, 400);
+      const reminder = inp.reminder === true;
+      const { data: row } = await db.from("email_log").select("*").eq("id", logId).maybeSingle();
+      if (!row) return json({ error: "That email was not found." }, 404);
+      if (/^(sms|whatsapp):/.test(String(row.email_type))) return json({ error: "Only emails can be resent here (not SMS / WhatsApp)." }, 400);
+      const to = cleanEmail(String(row.to_email ?? "").split(/[,;]/)[0]);
+      if (!to) return json({ error: "The email address of this email is not valid." }, 400);
+      const at = new Date(row.created_at).getTime();
+      const { data: copies } = await db.from("email_copies").select("html, created_at")
+        .ilike("to_email", to).eq("subject", String(row.subject).replace(/\s+/g, " ").trim())
+        .gte("created_at", new Date(at - 10 * 60_000).toISOString()).lte("created_at", new Date(at + 10 * 60_000).toISOString())
+        .order("created_at", { ascending: false }).limit(5);
+      const copy = ((copies ?? []) as { html: string; created_at: string }[])
+        .sort((a, b) => Math.abs(new Date(a.created_at).getTime() - at) - Math.abs(new Date(b.created_at).getTime() - at))[0];
+      if (!copy?.html) return json({ error: row.success ? "No copy of this email was kept (it was sent before update 075), so it cannot be resent. Use “Send email now” instead." : "This email was never sent (it failed), so there is no copy. Use “Send email now” instead." }, 400);
+      const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
+      const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
+      const baseSubject = String(row.subject).replace(/^\s*(reminder|herinnering)\s*:\s*/i, "").trim();
+      const subject = reminder ? `Reminder: ${baseSubject}` : baseSubject;
+      const sentOn = new Date(row.created_at).toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Johannesburg" });
+      const banner = reminder
+        ? `<div style="max-width:600px;margin:12px auto;padding:12px 16px;border:1px solid #facc15;background:#fefce8;border-radius:10px;font-family:Arial,sans-serif;font-size:14px;color:#713f12"><strong>Friendly reminder</strong> – we sent you this email on ${esc(sentOn)}. Please read it and follow the next steps. If you have already done so, thank you – you can ignore this reminder.</div>`
+        : "";
+      const html = banner ? (/<body[^>]*>/i.test(copy.html) ? copy.html.replace(/<body[^>]*>/i, (b) => b + banner) : banner + copy.html) : copy.html;
+      const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution }, { email: to, name: "" },
+        settings?.contact_email ?? null, subject, html);
+      const me = await callerName();
+      const baseType = String(row.email_type).replace(/:(resend|reminder)$/, "");
+      const logRow = { application_id: row.application_id, student_id: row.student_id, email_type: `${baseType}:${reminder ? "reminder" : "resend"}`,
+        to_email: to, subject, success: r.ok, error: r.error, message_id: (r as { messageId?: string | null }).messageId ?? null, sent_by: me.id };
+      let { error: logErr } = await db.from("email_log").insert(logRow);
+      if (logErr) { const { message_id: _m, sent_by: _s, ...older } = logRow; ({ error: logErr } = await db.from("email_log").insert(older)); }
+      if (!r.ok) return json({ error: r.error }, 502);
+      return json({ sent: to, message: `${reminder ? "Reminder" : "Email"} sent again to ${to}.` });
+    }
+
     if (run === "mail-send") {
       if (!(await callerIsAdmin())) return json({ error: "Only administrators can send emails." }, 403);
       const inp = input as { to?: unknown; cc?: unknown; subject?: unknown; body?: unknown; attachments?: unknown; reply_to_id?: unknown; from?: unknown };

@@ -14,7 +14,7 @@ import { useOnboardingDocuments } from "@/pages/settings/OnboardingTab";
 import { BursaryPanel } from "@/components/BursaryPanel";
 import { LearnerTick } from "@/components/BulkDelete";
 import { InboxThread } from "@/components/InboxThread";
-import { EmailDelivery, ViewSentEmail, type EmailDeliveryInfo } from "@/components/EmailDelivery";
+import { EmailDelivery, ResendButtons, ViewSentEmail, type EmailDeliveryInfo } from "@/components/EmailDelivery";
 import { managementDelete, notifyApplicant, sendApplicantEmail, supabase } from "@/lib/supabase";
 import type { ActionRequest, Application, ApplicationStatus } from "@/lib/types";
 import { formatDate, formatDateTime, formatRand, friendlyError, fullName, MODE_LABELS, payReference } from "@/lib/utils";
@@ -592,6 +592,7 @@ export default function ApplicationDetail() {
                       </div>
                       {e.delivery_note && e.delivery_status && ["bounced", "blocked", "spam"].includes(e.delivery_status) && <div className="text-xs text-red-600">{e.delivery_note}</div>}
                       {!e.success && e.error && <div className="truncate text-xs text-red-600" title={e.error}>{e.error}</div>}
+                      <ResendButtons e={e} />
                     </div>
                   </li>
                 ))}

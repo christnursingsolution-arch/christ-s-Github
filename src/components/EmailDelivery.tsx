@@ -1,9 +1,9 @@
 import type React from "react";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Eye, X } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { BellRing, Eye, RotateCcw, X } from "lucide-react";
 import { Card, CardHeader, Spinner } from "@/components/ui";
-import { supabase } from "@/lib/supabase";
+import { sendLoginEmail, supabase } from "@/lib/supabase";
 import { formatDateTime } from "@/lib/utils";
 
 /** Delivery fields Brevo reports back (update 070). All optional: older rows have none. */
@@ -84,6 +84,7 @@ export function EmailHistory({ studentId, action }: { studentId: string; action?
                 </div>
                 {!e.success && e.error && <div className="truncate text-xs text-red-600" title={e.error}>{e.error}</div>}
                 {e.delivery_note && e.delivery_status && ["bounced", "blocked", "spam"].includes(e.delivery_status) && <div className="text-xs text-red-600">{e.delivery_note}</div>}
+                <ResendButtons e={e} />
               </li>
             ))}
           </ul>
@@ -134,5 +135,44 @@ export function ViewSentEmail({ e }: { e: { email_type: string; to_email: string
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * "Resend" and "Send reminder" – directly under an email that was already sent.
+ * Sends the exact same email again (the copy the system kept); a reminder gets
+ * "Reminder:" in the subject and a short yellow note at the top.
+ */
+export function ResendButtons({ e }: { e: { id: string; email_type: string; to_email: string; subject: string; success: boolean } }) {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState<"resend" | "reminder" | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  if (!e.success || /^(sms|whatsapp):/.test(e.email_type)) return null;
+  async function go(reminder: boolean) {
+    const what = reminder ? `a reminder of “${e.subject}”` : `“${e.subject}” again`;
+    if (!confirm(`Send ${what} to ${e.to_email}?`)) return;
+    setBusy(reminder ? "reminder" : "resend"); setMsg(null);
+    const r = await sendLoginEmail({ run: "mail-resend", log_id: e.id, reminder });
+    setBusy(null);
+    setMsg({ ok: r.ok, text: r.ok ? r.message : /mail-resend|Unknown run|not supported/i.test(r.message) ? "Redeploy the email function (Application-email) first, then try again." : r.message });
+    if (r.ok) {
+      queryClient.invalidateQueries({ queryKey: ["email_log"] });
+      queryClient.invalidateQueries({ queryKey: ["email_log_student"] });
+    }
+  }
+  return (
+    <div className="mt-2">
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={busy !== null} onClick={() => go(false)}
+          className="inline-flex items-center gap-1 rounded-lg border border-brand-300 bg-white px-3 py-1 text-xs font-semibold text-brand-800 hover:bg-brand-50 disabled:opacity-50">
+          <RotateCcw className="h-3.5 w-3.5" /> {busy === "resend" ? "Sending…" : "Resend"}
+        </button>
+        <button type="button" disabled={busy !== null} onClick={() => go(true)}
+          className="inline-flex items-center gap-1 rounded-lg border border-gold-400 bg-gold-100 px-3 py-1 text-xs font-semibold text-gold-700 hover:bg-gold-200 disabled:opacity-50">
+          <BellRing className="h-3.5 w-3.5" /> {busy === "reminder" ? "Sending…" : "Send reminder"}
+        </button>
+      </div>
+      {msg && <div className={`mt-1 text-xs ${msg.ok ? "text-brand-700" : "text-red-600"}`}>{msg.text}</div>}
+    </div>
   );
 }
