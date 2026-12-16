@@ -15,6 +15,7 @@ import Finance from "@/pages/finance/Finance";
 import Inventory, { StockDesk } from "@/pages/inventory/Inventory";
 import Reports from "@/pages/reports/Reports";
 import InvoicePrint from "@/pages/finance/InvoicePrint";
+import NewInvoice from "@/pages/finance/NewInvoice";
 import StudentsList from "@/pages/students/StudentsList";
 import StudentForm from "@/pages/students/StudentForm";
 import StudentProfile from "@/pages/students/StudentProfile";
@@ -179,6 +180,7 @@ export default function App() {
               <Route path="inventory" element={<RequireRole roles={MGMT}><Inventory /></RequireRole>} />
               <Route path="stock-desk" element={<RequireRole roles={ADMIN}><StockDesk /></RequireRole>} />
               <Route path="finance" element={<RequireRole roles={MGMT}><Finance /></RequireRole>} />
+              <Route path="finance/new" element={<RequireRole roles={["super_admin", "admin"]}><NewInvoice /></RequireRole>} />
               <Route path="website" element={<RequireRole roles={MGMT}><WebsiteAdmin /></RequireRole>} />
               <Route path="communication" element={<RequireRole roles={MGMT}><Communication /></RequireRole>} />
               <Route path="talk" element={<RequireRole roles={STAFF}><Talk /></RequireRole>} />

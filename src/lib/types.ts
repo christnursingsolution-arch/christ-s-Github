@@ -465,9 +465,15 @@ export interface Invoice {
   id: string;
   invoice_number: string;
   student_id: string | null;
+  /** 'invoice' (INV…) or 'quotation' (QUO…). Missing before update 099. */
+  doc_type?: "invoice" | "quotation";
+  bursary_id?: string | null;
   student_snapshot: {
     student_number: string; first_names: string; surname: string; id_number: string;
-    phone: string | null; email: string | null; address: string | null; course: string | null; plan: FeePlanType;
+    phone: string | null; email: string | null; address: string | null; course: string | null; plan: FeePlanType | null;
+    /** From update 099: who is billed – the learner, a bursary sponsor or another person/company. */
+    kind?: "student" | "sponsor" | "customer";
+    bill_name?: string | null; company?: string | null; contact?: string | null; vat_number?: string | null; sponsor_reference?: string | null;
   };
   issue_date: string;
   pay_by_date: string | null;

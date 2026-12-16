@@ -852,3 +852,11 @@ Run `supabase/migrations/20261215000098_online_learning.sql` once in the Supabas
   Files are in the private storage bucket `online-learning` (created by the update).
 - Long videos: upload them to YouTube as **Unlisted** and paste the link (files are limited to 50 MB).
 - Only upload textbooks the academy has the right to share with its learners.
+
+## Money report, invoices & quotations, bursaries (update 099)
+
+Run `supabase/migrations/20261215000099_quotations_custom_invoices.sql` in the Supabase SQL editor.
+
+- **Finance → Monthly report** (Management): total money received in a month, by payment type, and per class: how many learners paid, how many did not, and the amount. Click a class to see the names (learners on a bursary or already paid up are marked).
+- **New invoice / quotation** (Finance, or a learner's file → Invoices → "Own lines / quotation"): for a learner, a bursary sponsor, or someone who is not a learner. Invoices are numbered INV2026-0001, quotations QUO2026-0001.
+- **Finance → Bursaries**: every bursary with sponsor, amount and status, with "Invoice sponsor" / "Quotation" links.

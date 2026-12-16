@@ -72,6 +72,11 @@ export default function InvoicePrint() {
   if (!inv) return <div className="p-6"><Alert>Invoice not found.</Alert></div>;
   const st = settings.data;
   const sn = inv.student_snapshot;
+  const isQuote = inv.doc_type === "quotation";
+  const word = isQuote ? "quotation" : "invoice";
+  const kind = sn.kind ?? "student";
+  const hasLearner = kind !== "customer" && Boolean(sn.student_number || sn.surname);
+  const reference = kind === "customer" ? inv.invoice_number : payReference(sn);
 
   return (
     <div className="min-h-screen bg-slate-100 py-6 print:bg-white print:py-0">
@@ -81,7 +86,7 @@ export default function InvoicePrint() {
           {isAdmin && <Link to={`/history?q=${encodeURIComponent(inv.invoice_number)}`} className="text-xs text-slate-500 hover:underline" title="See who printed it">Printed {inv.print_count}×{inv.last_printed_at ? `, last ${formatDate(inv.last_printed_at)}` : ""}</Link>}
           {isAdmin && !inv.cancelled && (waiting.data
             ? <span className="text-xs text-gold-800">Cancel request waiting for Management · <button className="font-semibold underline" onClick={withdraw}>withdraw</button></span>
-            : <Button variant="outline" onClick={() => { setInfo(""); setAsking(true); }}><Ban className="h-4 w-4" /> Cancel invoice</Button>)}
+            : <Button variant="outline" onClick={() => { setInfo(""); setAsking(true); }}><Ban className="h-4 w-4" /> Cancel {word}</Button>)}
           <Button variant="gold" onClick={print}><Printer className="h-4 w-4" /> Print / save as PDF</Button>
         </div>
       </div>
@@ -89,18 +94,18 @@ export default function InvoicePrint() {
       {info && <div className="mx-auto mb-4 max-w-[210mm] px-4 print:hidden"><Alert tone="green">{info}</Alert></div>}
       <ApprovalDialog
         open={asking}
-        title={`Cancel invoice ${inv.invoice_number}`}
-        description="The invoice stays on record, marked Cancelled. Cancelling an invoice needs Management."
-        reasonLabel="Why is this invoice being cancelled?"
+        title={`Cancel ${word} ${inv.invoice_number}`}
+        description={`The ${word} stays on record, marked Cancelled. Cancelling needs Management.`}
+        reasonLabel={`Why is this ${word} being cancelled?`}
         reasonRequired
         code={isManagement ? "required" : "optional"}
-        confirmLabel="Cancel invoice now"
+        confirmLabel={`Cancel ${word} now`}
         danger
         onClose={() => setAsking(false)}
         onSubmit={async ({ reason, code }) => {
           const r = await requestAction("invoice_cancel", inv.id, { reason }, code);
           if (r.problem) return r.problem;
-          setInfo(r.status === "pending" ? SENT_TO_MANAGEMENT : "The invoice has been cancelled.");
+          setInfo(r.status === "pending" ? SENT_TO_MANAGEMENT : `The ${word} has been cancelled.`);
           queryClient.invalidateQueries({ queryKey: ["invoices"] });
           queryClient.invalidateQueries({ queryKey: ["invoice", id] });
           waiting.refetch();
@@ -125,26 +130,52 @@ export default function InvoicePrint() {
             </div>
           </div>
           <div className="text-right">
-            <div className="text-3xl font-bold tracking-wide text-brand-800">INVOICE</div>
+            <div className="text-3xl font-bold tracking-wide text-brand-800">{isQuote ? "QUOTATION" : "INVOICE"}</div>
             <div className="mt-1 font-mono text-base font-semibold">{inv.invoice_number}</div>
             <div className="text-slate-600">Date: {formatDate(inv.issue_date)}</div>
           </div>
         </div>
 
         <div className="mt-6 grid grid-cols-2 gap-6">
+          {kind === "student" ? (
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wide text-brand-700">{isQuote ? "Prepared for" : "Bill to"}</div>
+              <div className="mt-1 font-semibold">{sn.first_names} {sn.surname}</div>
+              <div>Student no: <span className="font-mono">{sn.student_number}</span></div>
+              {sn.id_number && <div>ID: {sn.id_number}</div>}
+              {sn.address && <div>{sn.address}</div>}
+              {sn.phone && <div>{sn.phone}</div>}
+              {sn.email && <div>{sn.email}</div>}
+            </div>
+          ) : (
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wide text-brand-700">{isQuote ? "Prepared for" : "Bill to"}</div>
+              <div className="mt-1 font-semibold">{sn.bill_name}</div>
+              {sn.company && sn.company !== sn.bill_name && <div>{sn.company}</div>}
+              {sn.contact && <div>Attention: {sn.contact}</div>}
+              {sn.vat_number && <div>VAT no: {sn.vat_number}</div>}
+              {sn.sponsor_reference && <div>Bursary reference: {sn.sponsor_reference}</div>}
+              {sn.address && <div className="whitespace-pre-line">{sn.address}</div>}
+              {sn.phone && <div>{sn.phone}</div>}
+              {sn.email && <div>{sn.email}</div>}
+            </div>
+          )}
           <div>
-            <div className="text-xs font-semibold uppercase tracking-wide text-brand-700">Bill to</div>
-            <div className="mt-1 font-semibold">{sn.first_names} {sn.surname}</div>
-            <div>Student no: <span className="font-mono">{sn.student_number}</span></div>
-            <div>ID: {sn.id_number}</div>
-            {sn.address && <div>{sn.address}</div>}
-            {sn.phone && <div>{sn.phone}</div>}
-            {sn.email && <div>{sn.email}</div>}
-          </div>
-          <div>
-            <div className="text-xs font-semibold uppercase tracking-wide text-brand-700">Course</div>
-            <div className="mt-1">{sn.course ?? "—"}</div>
-            <div className="text-slate-600">Payment plan: {sn.plan === "monthly" ? "Monthly" : "Full tuition fee"}</div>
+            {hasLearner && kind === "sponsor" && (
+              <div className="mb-3">
+                <div className="text-xs font-semibold uppercase tracking-wide text-brand-700">Learner</div>
+                <div className="mt-1 font-semibold">{sn.first_names} {sn.surname}</div>
+                {sn.student_number && <div>Student no: <span className="font-mono">{sn.student_number}</span></div>}
+                {sn.id_number && <div>ID: {sn.id_number}</div>}
+              </div>
+            )}
+            {hasLearner && (
+              <>
+                <div className="text-xs font-semibold uppercase tracking-wide text-brand-700">Course</div>
+                <div className="mt-1">{sn.course ?? "—"}</div>
+                {sn.plan && <div className="text-slate-600">Payment plan: {sn.plan === "monthly" ? "Monthly" : "Full tuition fee"}</div>}
+              </>
+            )}
             {inv.cancelled && <div className="mt-2"><Badge tone="red">Cancelled: {inv.cancelled_reason}</Badge></div>}
           </div>
         </div>
@@ -164,6 +195,14 @@ export default function InvoicePrint() {
               </tr>
             ))}
           </tbody>
+          {isQuote ? (
+          <tfoot>
+            <tr>
+              <td className="px-3 pt-3 text-right font-bold text-brand-900">TOTAL</td>
+              <td className="whitespace-nowrap bg-gold-100 px-3 pt-3 pb-2 text-right text-lg font-bold text-brand-900">{formatRand(inv.total_charges)}</td>
+            </tr>
+          </tfoot>
+          ) : (
           <tfoot>
             <tr><td className="px-3 pt-3 text-right text-slate-600">Total charges</td><td className="whitespace-nowrap px-3 pt-3 text-right">{formatRand(inv.total_charges)}</td></tr>
             <tr><td className="px-3 py-1 text-right text-slate-600">Less payments received</td><td className="whitespace-nowrap px-3 py-1 text-right">– {formatRand(inv.total_paid)}</td></tr>
@@ -172,9 +211,13 @@ export default function InvoicePrint() {
               <td className="whitespace-nowrap bg-gold-100 px-3 py-2 text-right text-lg font-bold text-brand-900">{formatRand(inv.amount_due)}</td>
             </tr>
           </tfoot>
+          )}
         </table>
 
-        {Number(inv.amount_due) > 0 && inv.pay_by_date && (
+        {isQuote && inv.pay_by_date && (
+          <p className="mt-4 font-medium text-brand-900">This quotation is valid until {formatDate(inv.pay_by_date)}.</p>
+        )}
+        {!isQuote && Number(inv.amount_due) > 0 && inv.pay_by_date && (
           <p className="mt-4 font-medium text-brand-900">Please pay by {formatDate(inv.pay_by_date)}. Overdue amounts are payable immediately.</p>
         )}
 
@@ -188,20 +231,24 @@ export default function InvoicePrint() {
                 <div>Account number: {st.account_number}</div>
                 <div>Branch code: {st.branch_code}</div>
                 {st.account_type && <div>Account type: {st.account_type}</div>}
-                <div className="mt-1 font-semibold">Reference: {payReference(sn)} (your name and surname)</div>
+                <div className="mt-1 font-semibold">Reference: {reference}{kind === "customer" ? "" : kind === "sponsor" ? " (the learner's name)" : " (your name and surname)"}</div>
               </>
             ) : <div className="text-slate-500">Banking details not captured.</div>}
           </div>
           <div className="text-xs text-slate-600">
-            {sn.plan === "monthly" && st && (
+            {kind === "student" && !isQuote && sn.plan === "monthly" && st && (
               <p>Monthly fees are payable between the {st.payment_window_start_day}th and the {st.payment_due_day}th of the following month. A late fee of {Number(st.late_penalty_percent)}% of the monthly fee is added if a month is not paid in full by the {st.payment_due_day}th.</p>
             )}
             {inv.notes && <p className="mt-2">{inv.notes}</p>}
-            <p className="mt-2">Always use your name and surname as the payment reference and send proof of payment to the admin desk or through your portal.</p>
-            <p className="mt-2">Fees and payments are handled only at the admin desk or on your portal – please do not ask your facilitator about fees.</p>
+            {kind === "student" ? <>
+              <p className="mt-2">Always use your name and surname as the payment reference and send proof of payment to the admin desk or through your portal.</p>
+              <p className="mt-2">Fees and payments are handled only at the admin desk or on your portal – please do not ask your facilitator about fees.</p>
+            </> : (
+              <p className="mt-2">Please use the reference shown and email the proof of payment to {st?.contact_email || "the academy"}{isQuote ? " once you accept this quotation" : ""}.</p>
+            )}
           </div>
         </div>
-        <p className="mt-8 text-center text-xs text-slate-400">Thank you for studying with {st?.institution_name || "Christ Nursing Solution Academy"}.</p>
+        <p className="mt-8 text-center text-xs text-slate-400">{kind === "student" ? "Thank you for studying with" : "Thank you for choosing"} {st?.institution_name || "Christ Nursing Solution Academy"}.</p>
       </div>
     </div>
   );

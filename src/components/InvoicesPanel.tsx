@@ -41,7 +41,10 @@ export function InvoicesPanel({ studentId, editable }: { studentId: string; edit
   return (
     <Card>
       <CardHeader title="Invoices" description={editable ? "Every invoice you create is saved here with its number." : "Your invoices."}
-        action={editable && <Button size="sm" variant="gold" onClick={create} loading={busy}><Plus className="h-4 w-4" /> Create invoice</Button>} />
+        action={editable && <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={() => navigate(`/finance/new?student=${studentId}`)}>Own lines / quotation</Button>
+          <Button size="sm" variant="gold" onClick={create} loading={busy}><Plus className="h-4 w-4" /> Create invoice</Button>
+        </div>} />
       {error && <div className="px-5 pt-4"><Alert>{error}</Alert></div>}
       {invoices.isLoading ? <Spinner /> : !invoices.data?.length ? (
         <p className="px-5 py-4 text-sm text-slate-500">No invoices yet.</p>
@@ -53,6 +56,7 @@ export function InvoicesPanel({ studentId, editable }: { studentId: string; edit
                 <div className="flex items-center gap-2">
                   <FileText className="h-4 w-4 text-brand-600" />
                   <span className="font-mono text-sm font-semibold text-brand-900">{inv.invoice_number}</span>
+                  {inv.doc_type === "quotation" && <Badge tone="gold">Quotation</Badge>}
                   {inv.cancelled && <Badge tone="red">Cancelled</Badge>}
                 </div>
                 <div className="text-xs text-slate-500">
