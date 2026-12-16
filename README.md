@@ -872,3 +872,7 @@ Run `supabase/migrations/20261215000101_history_sent_items.sql`. Every email, SM
 ## Online Campus for online learners
 
 Learners whose class is an online class (or whose learning mode is "online") get **My Home → My Online Campus** (`/my-learning`) and land there when they log in. One page with its own menu: Home (programme progress, next online class with Join and a countdown, upcoming assessments, latest announcement), My Programme, Learning Materials, Formative Assessments, Practical Learning, Online Classes, Announcements and My Profile. Face-to-face learners do not see it. No database update is needed.
+
+## Subjects per staff member (update 102)
+
+Run `supabase/migrations/20261216000102_staff_subjects.sql`. When adding or editing a staff member, tick the subjects (class + module) they teach – also before they have a login. When their login is linked later, they see only those classes' learners and those learners see them.

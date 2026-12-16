@@ -6,7 +6,7 @@ import { useGroups, useModules, useQualifications } from "@/hooks/useReferenceDa
 import { supabase } from "@/lib/supabase";
 import { cn, moduleLabel } from "@/lib/utils";
 
-type Alloc = { group_id: string; module_id: string; facilitator_id: string | null };
+type Alloc = { group_id: string; module_id: string; facilitator_id: string | null; staff_id?: string | null };
 export const key = (g: string, m: string) => `${g}|${m}`;
 
 /** All subject allocations (class + subject → facilitator). */
@@ -14,23 +14,27 @@ export function useAllocations() {
   return useQuery({
     queryKey: ["group_modules", "all"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("group_modules").select("group_id, module_id, facilitator_id");
-      if (error) throw error;
+      const { data, error } = await supabase.from("group_modules").select("group_id, module_id, facilitator_id, staff_id");
+      if (error) {
+        if (/staff_id/.test(error.message)) throw new Error("Please run update 102 in Supabase first (SQL editor), then refresh.");
+        throw error;
+      }
       return data as Alloc[];
     },
   });
 }
 
 /**
- * Save which subjects (class + module) this facilitator teaches. Ticked ones are given to them;
- * ones they had and are no longer ticked become unallocated. The facilitator then sees only the
- * learners of these classes, and those learners see this facilitator.
+ * Save which subjects (class + module) this staff member teaches – also before they have a login.
+ * Ticked ones are given to them; ones they had and are no longer ticked become unallocated.
+ * Once they have a login (update 102 links it automatically), they see only the learners of these
+ * classes, and those learners see them.
  */
-export async function saveSubjects(userId: string, chosen: Set<string>, current: Alloc[]) {
-  const mine = current.filter((a) => a.facilitator_id === userId);
+export async function saveSubjects(staffId: string, chosen: Set<string>, current: Alloc[]) {
+  const mine = current.filter((a) => a.staff_id === staffId);
   const add = [...chosen].filter((k) => !mine.some((a) => key(a.group_id, a.module_id) === k)).map((k) => {
     const [group_id, module_id] = k.split("|");
-    return { group_id, module_id, facilitator_id: userId };
+    return { group_id, module_id, staff_id: staffId };
   });
   const remove = mine.filter((a) => !chosen.has(key(a.group_id, a.module_id)));
   if (add.length) {
@@ -38,15 +42,15 @@ export async function saveSubjects(userId: string, chosen: Set<string>, current:
     if (error) throw error;
   }
   for (const r of remove) {
-    const { error } = await supabase.from("group_modules").update({ facilitator_id: null } as never)
-      .eq("group_id", r.group_id).eq("module_id", r.module_id).eq("facilitator_id", userId);
+    const { error } = await supabase.from("group_modules").update({ staff_id: null } as never)
+      .eq("group_id", r.group_id).eq("module_id", r.module_id).eq("staff_id", staffId);
     if (error) throw error;
   }
 }
 
 /** Tick the subjects a facilitator teaches, class by class. */
-export function SubjectPicker({ userId, value, onChange, loginIsFacilitator }: {
-  userId: string | null; value: Set<string>; onChange: (v: Set<string>) => void; loginIsFacilitator: boolean | undefined;
+export function SubjectPicker({ staffId, hasLogin, value, onChange, loginIsFacilitator }: {
+  staffId: string | null; hasLogin: boolean; value: Set<string>; onChange: (v: Set<string>) => void; loginIsFacilitator: boolean | undefined;
 }) {
   const groups = useGroups();
   const modules = useModules();
@@ -54,18 +58,19 @@ export function SubjectPicker({ userId, value, onChange, loginIsFacilitator }: {
   const allocs = useAllocations();
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const active = (groups.data ?? []).filter((g) => g.is_active);
-  const others = useMemo(() => new Map((allocs.data ?? []).filter((a) => a.facilitator_id && a.facilitator_id !== userId).map((a) => [key(a.group_id, a.module_id), a.facilitator_id])), [allocs.data, userId]);
+  const others = useMemo(() => new Map((allocs.data ?? []).filter((a) => (a.staff_id || a.facilitator_id) && (!staffId || a.staff_id !== staffId)).map((a) => [key(a.group_id, a.module_id), a.staff_id ?? a.facilitator_id])), [allocs.data, staffId]);
 
   if (groups.isLoading || modules.isLoading || allocs.isLoading) return <Spinner />;
+  if (allocs.error) return <Card><CardHeader title="Subjects they teach" /><div className="p-5"><Alert tone="gold">{(allocs.error as Error).message}</Alert></div></Card>;
   const toggle = (k: string) => { const n = new Set(value); if (n.has(k)) n.delete(k); else n.add(k); onChange(n); };
 
   return (
     <Card>
-      <CardHeader title="Subjects this facilitator teaches"
-        description="Tick the subjects per class. The facilitator then sees only the learners of those classes on their portal, and those learners see only their own facilitators." />
+      <CardHeader title="Subjects they teach"
+        description="Tick the subjects per class – you can do this now, before they have a login. Once they get a login, they see only the learners of these classes on their portal, and those learners see only their own facilitators." />
       <div className="space-y-3 p-5">
-        {!userId && <Alert tone="gold">Choose their <strong>CNS-IMS login</strong> above first. Subjects are linked to the login, so the facilitator sees their learners when they log in.</Alert>}
-        {userId && loginIsFacilitator === false && <Alert tone="gold">This login does not have the <strong>Facilitator</strong> role yet. Give it under System Settings → Users & roles, otherwise they cannot see their learners.</Alert>}
+        {!hasLogin && value.size > 0 && <p className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-800">No login yet – that is fine. The subjects are saved with this staff member and switch on as soon as you link their login.</p>}
+        {hasLogin && value.size > 0 && loginIsFacilitator === false && <Alert tone="gold">This login does not have the <strong>Facilitator</strong> role yet. Give it under System Settings → Users & roles, otherwise they cannot see their learners.</Alert>}
         {!active.length && <p className="text-sm text-slate-500">No active classes yet. Create a class under System Settings → Classes & intakes.</p>}
         {active.map((g) => {
           const mods = (modules.data ?? []).filter((m) => m.qualification_id === g.qualification_id && m.is_active !== false);
@@ -96,7 +101,7 @@ export function SubjectPicker({ userId, value, onChange, loginIsFacilitator }: {
                             <label key={m.id} className={cn("flex items-start gap-2 rounded-lg px-2 py-1.5 text-sm", value.has(k) ? "bg-brand-50" : "hover:bg-slate-50")}>
                               <input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand-700" checked={value.has(k)} onChange={() => toggle(k)} />
                               <span><BookOpen className="mr-1 inline h-3.5 w-3.5 text-brand-600" />{m.code ? `${m.code} · ` : ""}{m.title} <span className="text-xs text-slate-400">({moduleLabel(m).short})</span>
-                                {taken && !value.has(k) && <span className="block text-xs text-gold-700">Another facilitator teaches this now – ticking it moves it to this facilitator.</span>}
+                                {taken && !value.has(k) && <span className="block text-xs text-gold-700">Someone else teaches this now – ticking it moves it to this staff member.</span>}
                               </span>
                             </label>
                           );
@@ -114,16 +119,16 @@ export function SubjectPicker({ userId, value, onChange, loginIsFacilitator }: {
   );
 }
 
-/** The subjects ticked now for a facilitator's login, kept in sync when the login changes. */
-export function useSubjectSelection(userId: string | null) {
+/** The subjects ticked now for a staff member (empty for a new one). */
+export function useSubjectSelection(staffId: string | null) {
   const allocs = useAllocations();
   const [value, setValue] = useState<Set<string>>(new Set());
   const [loadedFor, setLoadedFor] = useState<string | null | undefined>(undefined);
   useEffect(() => {
-    if (!allocs.data || loadedFor === userId) return;
-    setValue(new Set(allocs.data.filter((a) => userId && a.facilitator_id === userId).map((a) => key(a.group_id, a.module_id))));
-    setLoadedFor(userId);
-  }, [allocs.data, userId, loadedFor]);
+    if (!allocs.data || loadedFor === staffId) return;
+    setValue(new Set(allocs.data.filter((a) => staffId && a.staff_id === staffId).map((a) => key(a.group_id, a.module_id))));
+    setLoadedFor(staffId);
+  }, [allocs.data, staffId, loadedFor]);
   return { value, setValue, allocs: allocs.data ?? [] };
 }
 
