@@ -864,3 +864,7 @@ Run `supabase/migrations/20261215000099_quotations_custom_invoices.sql` in the S
 ## Course duration, due date and no-refund rule on invoices (update 100)
 
 Run `supabase/migrations/20261215000100_invoice_duration_refund.sql` (after 099). Invoices and quotations now show the course, its duration (Settings → Courses → Duration, or typed on the form) and the class dates, a payment due date, and the no-refund rule.
+
+## Everything sent goes into the History (update 101)
+
+Run `supabase/migrations/20261215000101_history_sent_items.sql`. Every email, SMS and WhatsApp message (also resends, reminders, mailbox replies and automatic emails) appears in History under "Emails, SMS & WhatsApp sent", and every new invoice / quotation under "Payments". Prints of signed forms, class lists, attendance reports and the monthly money report are now recorded too.

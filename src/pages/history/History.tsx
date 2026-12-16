@@ -24,7 +24,7 @@ interface Row {
 const LIMIT = 5000;
 const ACTION_TONE: Record<ActivityAction, BadgeTone> = {
   print: "gold", download: "blue", export: "slate", create: "blue", submit: "gold", request: "gold", record: "green",
-  approve: "green", reject: "red", cancel: "slate", register: "green", status: "blue", delete: "red",
+  approve: "green", reject: "red", cancel: "slate", register: "green", status: "blue", delete: "red", send: "green",
 };
 const PLURAL: Record<string, string> = {
   invoice: "invoices", payslip: "payslips", learner_document: "learner documents", application_document: "applicant documents",
@@ -32,10 +32,12 @@ const PLURAL: Record<string, string> = {
   timetable: "timetables", marksheet: "mark sheets", logbook: "logbooks", compliance_report: "compliance reports", history: "history reports", student_card: "student cards", enrolment_letter: "enrolment letters",
   payment: "payments", uniform_order: "uniform orders", uniform_item: "uniform items", application: "applications", learner: "learners",
   learner_course: "second courses", learner_request: "learner requests", portal_access: "portal registrations",
+  quotation: "quotations", email: "emails", sms: "SMS messages", whatsapp: "WhatsApp messages", signed_form: "signed forms",
+  class_list: "class lists", attendance_report: "attendance reports", money_report: "money reports",
 };
 const VERB: Record<ActivityAction, string> = {
   print: "printed", download: "opened", export: "exported", create: "captured", submit: "sent for approval / received", request: "requested",
-  record: "done with the code", approve: "approved", reject: "rejected", cancel: "cancelled", register: "registered", status: "updated", delete: "deleted",
+  record: "done with the code", approve: "approved", reject: "rejected", cancel: "cancelled", register: "registered", status: "updated", delete: "deleted", send: "sent",
 };
 const categoryOf = (r: Row) => r.category || "prints";
 

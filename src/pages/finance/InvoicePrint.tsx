@@ -43,7 +43,7 @@ export default function InvoicePrint() {
 
   // Every print is recorded in the History (who, when) – the button, Ctrl+P and "Save as PDF" all count.
   const invData = invoice.data;
-  usePrintLog(invData ? { type: "invoice", id: invData.id, label: `${invData.invoice_number} – ${[invData.student_snapshot?.first_names, invData.student_snapshot?.surname].filter(Boolean).join(" ")}` } : null, () => {
+  usePrintLog(invData ? { type: invData.doc_type === "quotation" ? "quotation" : "invoice", id: invData.id, label: `${invData.invoice_number} – ${invData.student_snapshot?.bill_name || [invData.student_snapshot?.first_names, invData.student_snapshot?.surname].filter(Boolean).join(" ")}` } : null, () => {
     if (!isAdmin || !invData) return;
     void supabase.from("invoices")
       .update({ print_count: invData.print_count + 1, last_printed_at: new Date().toISOString() } as never).eq("id", invData.id)

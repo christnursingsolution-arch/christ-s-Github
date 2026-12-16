@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase";
 import type { Student } from "@/lib/types";
 import { formatDate, friendlyError } from "@/lib/utils";
 import { localToday } from "./DayReport";
+import { usePrintLog } from "@/lib/activity";
 
 type Learner = Pick<Student, "id" | "first_names" | "surname" | "student_number" | "status">;
 
@@ -17,6 +18,7 @@ type Learner = Pick<Student, "id" | "first_names" | "surname" | "student_number"
 export default function ClassList({ groupId }: { groupId: string }) {
   const groups = useReportGroups();
   const group = groups.data?.find((g) => g.id === groupId);
+  usePrintLog(group ? { type: "class_list", id: group.id, label: `Class list – ${group.name}` } : null);
 
   const list = useQuery({
     queryKey: ["class-list", groupId],

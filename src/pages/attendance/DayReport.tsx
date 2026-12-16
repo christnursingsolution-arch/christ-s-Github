@@ -9,6 +9,7 @@ import { supabase } from "@/lib/supabase";
 import { compareLearners, fetchClassLearners } from "@/lib/classLearners";
 import type { AttendanceStatus, Student } from "@/lib/types";
 import { cn, formatDate, friendlyError, fullName, shortTime } from "@/lib/utils";
+import { usePrintLog } from "@/lib/activity";
 
 /** Today's date on this device (not UTC), as yyyy-mm-dd. */
 export function localToday() {
@@ -56,6 +57,8 @@ export default function DayReport({ groupId }: { groupId: string }) {
   const modules = useModules();
   const moduleMap = lookup(modules.data);
   const [date, setDate] = useState(localToday());
+  const shownGroup = groups.data?.find((g) => g.id === groupId);
+  usePrintLog({ type: "attendance_report", id: groupId || null, label: `Attendance ${date}${shownGroup ? ` – ${shownGroup.name}` : ""}` });
   const myGroupIds = useMemo(() => (groups.data ?? []).map((g) => g.id), [groups.data]);
 
   const report = useQuery({

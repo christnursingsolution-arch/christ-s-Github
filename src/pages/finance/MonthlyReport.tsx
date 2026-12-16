@@ -6,6 +6,7 @@ import { Alert, Badge, Button, Card, Select, Spinner } from "@/components/ui";
 import { supabase } from "@/lib/supabase";
 import type { FeeAccount, LearnerGroup, Payment, PaymentCategory, Student } from "@/lib/types";
 import { cn, formatDate, formatRand, friendlyError, fullName, PAYMENT_CATEGORY_LABELS } from "@/lib/utils";
+import { usePrintLog } from "@/lib/activity";
 
 type Learner = Pick<Student, "id" | "first_names" | "surname" | "student_number" | "group_id" | "status">;
 type Pay = Pick<Payment, "id" | "student_id" | "application_id" | "category" | "amount" | "payment_date">;
@@ -32,6 +33,7 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
   const [ym, setYm] = useState(() => new Date().toISOString().slice(0, 7));
   const [only, setOnly] = useState<"all" | PaymentCategory>("all");
   const [open, setOpen] = useState<string | null>(null);
+  usePrintLog({ type: "money_report", id: ym, label: `Money received – ${monthLabel(ym)}${only !== "all" ? ` (${PAYMENT_CATEGORY_LABELS[only]} only)` : ""}` });
 
   const data = useQuery({
     queryKey: ["monthly-report", ym],

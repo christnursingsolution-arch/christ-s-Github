@@ -7,7 +7,7 @@ import { supabase } from "@/lib/supabase";
  */
 export type ActivityAction =
   | "print" | "download" | "export"
-  | "create" | "submit" | "record" | "approve" | "reject" | "cancel" | "register" | "status" | "delete" | "request";
+  | "create" | "submit" | "record" | "approve" | "reject" | "cancel" | "register" | "status" | "delete" | "request" | "send";
 
 export const ACTION_LABELS: Record<ActivityAction, string> = {
   print: "Printed / saved as PDF",
@@ -23,6 +23,7 @@ export const ACTION_LABELS: Record<ActivityAction, string> = {
   register: "Registered / enrolled",
   status: "Updated",
   delete: "Deleted",
+  send: "Sent",
 };
 
 /** History categories (migration 043). */
@@ -35,10 +36,19 @@ export const HISTORY_CATEGORIES: Record<string, string> = {
   access: "Staff & learner registration approvals",
   classes: "Online classes & absence reasons",
   prints: "Prints & downloads",
+  sent: "Emails, SMS & WhatsApp sent",
 };
 
 export const ITEM_TYPES: Record<string, string> = {
   invoice: "Invoice",
+  quotation: "Quotation",
+  email: "Email",
+  sms: "SMS",
+  whatsapp: "WhatsApp",
+  signed_form: "Signed form",
+  class_list: "Class list",
+  attendance_report: "Attendance report",
+  money_report: "Monthly money report",
   payslip: "Payslip",
   learner_document: "Learner document",
   application_document: "Applicant document",

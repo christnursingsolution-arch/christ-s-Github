@@ -16,6 +16,7 @@ import {
 } from "@/lib/signedForms";
 import { cn, formatDate, formatDateTime, friendlyError, fullName } from "@/lib/utils";
 import { Watermark } from "@/components/Watermark";
+import { usePrintLog } from "@/lib/activity";
 
 const KIND_TONE: Record<FormKind, "green" | "red" | "gold" | "blue" | "slate"> = {
   early_departure: "gold", warning: "red", code_of_conduct: "green", terms: "blue", other: "slate",
@@ -357,6 +358,7 @@ export function SignedFormView() {
       return data as SignedForm | null;
     },
   });
+  usePrintLog(form.data ? { type: "signed_form", id: form.data.id, label: `${form.data.title} – ${form.data.details?.learner?.name ?? "learner"}${form.data.details?.learner?.number ? ` (${form.data.details.learner.number})` : ""}` } : null);
   if (form.isLoading) return <Spinner label="Opening the form…" />;
   if (form.error) return <Alert>{friendlyError(form.error)}</Alert>;
   const f = form.data;
