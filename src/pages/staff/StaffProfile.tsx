@@ -11,6 +11,7 @@ import { formatDate, friendlyError, moduleLabel } from "@/lib/utils";
 import { ComplianceStatusBadge, openComplianceFile, uploadComplianceFile } from "@/pages/qcto/Compliance";
 import { StaffPayPanel, WorkRegisterCard } from "./StaffPayPanel";
 import { PortalAccessCard } from "@/pages/staffportal/PortalAccessCard";
+import { saveSubjects, SubjectPicker, useLoginIsFacilitator, useSubjectSelection } from "./FacilitatorSubjects";
 import { documentStatus, EMPLOYMENT_LABELS, registrations, STAFF_DOC_CATEGORIES, STAFF_ROLE_LABELS, useStaff, useStaffDocuments } from "./staffShared";
 
 // ---------------------------------------------------------------------
@@ -40,6 +41,9 @@ function StaffForm({ current, onDone }: { current: StaffMember | null; onDone: (
     date_of_birth: current?.date_of_birth ?? "",
   });
   const [roles, setRoles] = useState<string[]>(current?.staff_roles ?? ["facilitator"]);
+  const subjects = useSubjectSelection(f.user_id || null);
+  const loginIsFac = useLoginIsFacilitator(f.user_id || null);
+  const teaches = roles.includes("facilitator");
   const [newRole, setNewRole] = useState("");
   const knownRoles = [...new Set([...Object.keys(STAFF_ROLE_LABELS), ...(staff.data ?? []).flatMap((s) => s.staff_roles), ...roles])];
   function addRole() {
@@ -87,8 +91,19 @@ function StaffForm({ current, onDone }: { current: StaffMember | null; onDone: (
       if (!missing || !(missing in data) || tries > 5) break;
       delete data[missing];
     }
+    if (res.error) { setSaving(false); return setError(friendlyError(res.error)); }
+    // The subjects they teach (only with a login and the Facilitator role ticked).
+    if (f.user_id && teaches) {
+      try {
+        await saveSubjects(f.user_id, subjects.value, subjects.allocs);
+      } catch (err) {
+        setSaving(false);
+        return setError(`Saved, but the subjects could not be saved: ${friendlyError(err)}`);
+      }
+      queryClient.invalidateQueries({ queryKey: ["group_modules"] });
+      queryClient.invalidateQueries({ queryKey: ["teaching-load"] });
+    }
     setSaving(false);
-    if (res.error) return setError(friendlyError(res.error));
     queryClient.invalidateQueries({ queryKey: ["staff_members"] });
     onDone((res.data as { id: string }).id);
   }
@@ -140,6 +155,7 @@ function StaffForm({ current, onDone }: { current: StaffMember | null; onDone: (
           </label>
         </div>
       </Card>
+      {teaches && <SubjectPicker userId={f.user_id || null} value={subjects.value} onChange={subjects.setValue} loginIsFacilitator={loginIsFac} />}
       <Card>
         <CardHeader title="Registrations" description="QCTO checks that facilitators are qualified and that assessors and moderators are registered. You get an email before any of these expire." />
         <div className="grid gap-4 p-5 sm:grid-cols-3">
