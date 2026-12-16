@@ -30,7 +30,10 @@ export default function NewInvoice() {
   const [cust, setCust] = useState({ name: "", company: "", contact: "", email: "", phone: "", address: "", vat_number: "" });
   const [lines, setLines] = useState<Line[]>([{ description: "", amount: "" }]);
   const [paid, setPaid] = useState("");
-  const [due, setDue] = useState(addDays(params.get("type") === "quotation" ? 30 : 14));
+  const [due, setDue] = useState(addDays(14));
+  const [validUntil, setValidUntil] = useState(addDays(30));
+  const [course, setCourse] = useState("");
+  const [duration, setDuration] = useState("");
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -41,6 +44,14 @@ export default function NewInvoice() {
       const { data, error } = await supabase.from("students").select("id, first_names, surname, student_number, status").order("surname").limit(2000);
       if (error) throw error;
       return data as Pick<Student, "id" | "first_names" | "surname" | "student_number" | "status">[];
+    },
+  });
+  const courses = useQuery({
+    queryKey: ["qualifications", "for-invoice"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("qualifications").select("id, title, duration_text").eq("is_active", true).order("title");
+      if (error) throw error;
+      return data as { id: string; title: string; duration_text: string | null }[];
     },
   });
   const bursaries = useQuery({
@@ -86,12 +97,17 @@ export default function NewInvoice() {
     if (who === "sponsor" && !bursaryId) return setError("Choose the bursary / sponsor.");
     if (who !== "student" && !cust.name.trim()) return setError("Enter the name of the person or company.");
     if (paidNum > total) return setError("The amount already paid is more than the total.");
+    if (!due) return setError("Choose the payment due date.");
     setBusy(true);
     const { data, error } = await supabase.rpc("create_custom_invoice", {
       _doc_type: docType,
       _student_id: who === "student" ? studentId : null,
       _bursary_id: who === "sponsor" ? bursaryId : null,
-      _customer: who === "student" ? {} : cust,
+      _customer: {
+        ...(who === "student" ? {} : cust),
+        course: course.trim(), duration: duration.trim(),
+        valid_until: docType === "quotation" ? validUntil : "",
+      },
       _lines: clean.map((l) => ({ description: l.description.trim(), amount: Number(l.amount.replace(",", ".")) })),
       _paid: paidNum,
       _due: due || null,
@@ -116,7 +132,7 @@ export default function NewInvoice() {
           <div className="mb-2 text-sm font-semibold text-brand-900">1. What do you want to make?</div>
           <div className="flex flex-wrap gap-2">
             {(["invoice", "quotation"] as const).map((t) => (
-              <button key={t} type="button" onClick={() => { setDocType(t); setDue(addDays(t === "quotation" ? 30 : 14)); }}
+              <button key={t} type="button" onClick={() => setDocType(t)}
                 className={cn("rounded-lg border px-4 py-2 text-sm font-medium", docType === t ? "border-brand-800 bg-brand-800 text-white" : "border-slate-300 text-slate-700 hover:bg-brand-50")}>
                 {t === "invoice" ? "Invoice (asks for payment)" : "Quotation (price only)"}
               </button>
@@ -207,11 +223,30 @@ export default function NewInvoice() {
           <p className="mt-1 text-xs text-slate-500">For a discount, add a line with a minus amount, e.g. −500.</p>
         </div>
 
+        <div>
+          <div className="mb-2 text-sm font-semibold text-brand-900">4. Course / programme and duration</div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Course / programme" hint={who === "customer" ? undefined : "Leave empty to use the learner's own course."}>
+              <Input list="invoice-courses" value={course} placeholder={who === "customer" ? "Choose or type…" : "The learner's course"}
+                onChange={(e) => {
+                  setCourse(e.target.value);
+                  const c = courses.data?.find((x) => x.title === e.target.value);
+                  if (c?.duration_text) setDuration(c.duration_text);
+                }} />
+              <datalist id="invoice-courses">{courses.data?.map((c) => <option key={c.id} value={c.title} />)}</datalist>
+            </Field>
+            <Field label="Duration" hint={who === "customer" ? "e.g. 12 months, 6 weeks, 3 days" : "Leave empty to use the course's duration (Settings → Courses)."}>
+              <Input value={duration} placeholder="e.g. 12 months" onChange={(e) => setDuration(e.target.value)} />
+            </Field>
+          </div>
+        </div>
+
         <div className="grid gap-3 sm:grid-cols-2">
           {docType === "invoice" && (
             <Field label="Already paid (R)" hint="Leave empty if nothing was paid yet."><Input inputMode="decimal" value={paid} onChange={(e) => setPaid(e.target.value)} /></Field>
           )}
-          <Field label={docType === "quotation" ? "Quotation valid until" : "Pay by"}><Input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
+          <Field label="Payment due date" required><Input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
+          {docType === "quotation" && <Field label="Quotation valid until"><Input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} /></Field>}
           <Field label="Note on the document (optional)" className="sm:col-span-2"><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
         </div>
 

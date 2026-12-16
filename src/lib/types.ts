@@ -473,7 +473,9 @@ export interface Invoice {
     phone: string | null; email: string | null; address: string | null; course: string | null; plan: FeePlanType | null;
     /** From update 099: who is billed – the learner, a bursary sponsor or another person/company. */
     kind?: "student" | "sponsor" | "customer";
-    bill_name?: string | null; company?: string | null; contact?: string | null; vat_number?: string | null; sponsor_reference?: string | null;
+    bill_name?: string | null; company?: string | null;
+    /** From update 100: course duration, class dates, quotation valid-until date. */
+    duration?: string | null; start_date?: string | null; end_date?: string | null; valid_until?: string | null; contact?: string | null; vat_number?: string | null; sponsor_reference?: string | null;
   };
   issue_date: string;
   pay_by_date: string | null;

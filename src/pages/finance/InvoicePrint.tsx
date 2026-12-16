@@ -76,6 +76,10 @@ export default function InvoicePrint() {
   const word = isQuote ? "quotation" : "invoice";
   const kind = sn.kind ?? "student";
   const hasLearner = kind !== "customer" && Boolean(sn.student_number || sn.surname);
+  // Since update 100 a quotation keeps its "valid until" date in the snapshot and pay_by_date is the payment due date.
+  const newQuote = "valid_until" in sn;
+  const quoteDue = isQuote && newQuote ? inv.pay_by_date : null;
+  const quoteValid = isQuote ? (newQuote ? sn.valid_until ?? null : inv.pay_by_date) : null;
   const reference = kind === "customer" ? inv.invoice_number : payReference(sn);
 
   return (
@@ -169,10 +173,12 @@ export default function InvoicePrint() {
                 {sn.id_number && <div>ID: {sn.id_number}</div>}
               </div>
             )}
-            {hasLearner && (
+            {(hasLearner || sn.course || sn.duration) && (
               <>
-                <div className="text-xs font-semibold uppercase tracking-wide text-brand-700">Course</div>
+                <div className="text-xs font-semibold uppercase tracking-wide text-brand-700">Course / programme</div>
                 <div className="mt-1">{sn.course ?? "—"}</div>
+                {sn.duration && <div>Duration: <strong>{sn.duration}</strong></div>}
+                {sn.start_date && <div className="text-slate-600">From {formatDate(sn.start_date)}{sn.end_date ? ` to ${formatDate(sn.end_date)}` : ""}</div>}
                 {sn.plan && <div className="text-slate-600">Payment plan: {sn.plan === "monthly" ? "Monthly" : "Full tuition fee"}</div>}
               </>
             )}
@@ -214,11 +220,14 @@ export default function InvoicePrint() {
           )}
         </table>
 
-        {isQuote && inv.pay_by_date && (
-          <p className="mt-4 font-medium text-brand-900">This quotation is valid until {formatDate(inv.pay_by_date)}.</p>
+        {isQuote && (quoteDue || quoteValid) && (
+          <p className="mt-4 font-medium text-brand-900">
+            {quoteDue && <>Payment due by <strong>{formatDate(quoteDue)}</strong>. </>}
+            {quoteValid && <>This quotation is valid until {formatDate(quoteValid)}.</>}
+          </p>
         )}
         {!isQuote && Number(inv.amount_due) > 0 && inv.pay_by_date && (
-          <p className="mt-4 font-medium text-brand-900">Please pay by {formatDate(inv.pay_by_date)}. Overdue amounts are payable immediately.</p>
+          <p className="mt-4 font-medium text-brand-900">Payment due date: <strong>{formatDate(inv.pay_by_date)}</strong>. Overdue amounts are payable immediately.</p>
         )}
 
         <div className="mt-6 grid grid-cols-2 gap-6">
@@ -247,6 +256,9 @@ export default function InvoicePrint() {
               <p className="mt-2">Please use the reference shown and email the proof of payment to {st?.contact_email || "the academy"}{isQuote ? " once you accept this quotation" : ""}.</p>
             )}
           </div>
+        </div>
+        <div className="mt-6 rounded-lg border-2 border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+          <strong>No refunds:</strong> once a payment has been made, it is not refundable, unless a refund has been arranged or approved otherwise by the academy in writing.
         </div>
         <p className="mt-8 text-center text-xs text-slate-400">{kind === "student" ? "Thank you for studying with" : "Thank you for choosing"} {st?.institution_name || "Christ Nursing Solution Academy"}.</p>
       </div>

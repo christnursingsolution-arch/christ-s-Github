@@ -160,7 +160,7 @@ export default function Qualifications({ editId, onEditOpened }: { editId?: stri
               <>
                 <Field label="CPD accredited by" hint="The body that accredited the programme."><Input value={values.cpd_accredited_by} onChange={set("cpd_accredited_by")} /></Field>
                 <Field label="CPD points (optional)"><Input type="number" min={0} step="0.5" value={values.cpd_points} onChange={set("cpd_points")} /></Field>
-                <Field label="Duration" hint="e.g. 12 months, or 6 weeks."><Input value={values.duration_text} onChange={set("duration_text")} /></Field>
+                <Field label="Duration" hint="e.g. 12 months, or 6 weeks – shown on invoices and quotations."><Input value={values.duration_text} onChange={set("duration_text")} /></Field>
                 <p className="self-end pb-2 text-xs text-slate-500 sm:col-span-1 lg:col-span-2">Skills-based CPD programme: <strong>theory and practical</strong> only – no SAQA/QCTO codes, credits, hours or KM/PM/WM modules. Add the theory and practical parts under Academic Management.</p>
               </>
             ) : (
@@ -168,6 +168,7 @@ export default function Qualifications({ editId, onEditOpened }: { editId?: stri
             <Field label="SAQA ID"><Input value={values.saqa_id} onChange={set("saqa_id")} /></Field>
             <Field label="QCTO curriculum code"><Input value={values.qcto_code} onChange={set("qcto_code")} /></Field>
             <Field label="NQF level"><Input type="number" min={1} max={10} value={values.nqf_level} onChange={set("nqf_level")} /></Field>
+            {cpdReady && <Field label="Duration" hint="e.g. 12 months – shown on invoices and quotations."><Input value={values.duration_text} onChange={set("duration_text")} /></Field>}
             <div className="sm:col-span-2 lg:col-span-3">
               <h3 className="text-sm font-semibold text-brand-900">Credits</h3>
               <p className="text-xs text-slate-500">Type the credits from the QCTO curriculum. The hours are worked out for you: 1 credit = {HOURS_PER_CREDIT} notional hours.</p>

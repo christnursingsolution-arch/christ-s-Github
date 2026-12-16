@@ -860,3 +860,7 @@ Run `supabase/migrations/20261215000099_quotations_custom_invoices.sql` in the S
 - **Finance → Monthly report** (Management): total money received in a month, by payment type, and per class: how many learners paid, how many did not, and the amount. Click a class to see the names (learners on a bursary or already paid up are marked).
 - **New invoice / quotation** (Finance, or a learner's file → Invoices → "Own lines / quotation"): for a learner, a bursary sponsor, or someone who is not a learner. Invoices are numbered INV2026-0001, quotations QUO2026-0001.
 - **Finance → Bursaries**: every bursary with sponsor, amount and status, with "Invoice sponsor" / "Quotation" links.
+
+## Course duration, due date and no-refund rule on invoices (update 100)
+
+Run `supabase/migrations/20261215000100_invoice_duration_refund.sql` (after 099). Invoices and quotations now show the course, its duration (Settings → Courses → Duration, or typed on the form) and the class dates, a payment due date, and the no-refund rule.
