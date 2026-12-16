@@ -19,6 +19,8 @@ export interface NavItem {
   planned: string[];
   /** Sidebar section (design: TODAY, LEARNERS, TEACHING …). */
   section?: Section;
+  /** Only for learners in an online class (or with learning mode "online"). */
+  onlineOnly?: boolean;
   /** Shown inside a joined page's tabs instead of on its own in the menu. */
   inHub?: HubKey;
   /** Small tag next to the menu item, e.g. JOINED / ONE LIST. */
@@ -45,6 +47,8 @@ export const NAV_ITEMS: NavItem[] = [
     summary: "Your own day: classes, tasks, attendance, payments and links.", planned: [] },
   { key: "my-home", label: "My Home", path: "/my-home", icon: House, roles: ALL_STAFF, phase: "live", inHub: "home",
     summary: "Your own day in one place.", planned: [] },
+  { key: "my-learning", label: "My Online Campus", path: "/my-learning", icon: Laptop, roles: ["student"], phase: "live", inHub: "home", onlineOnly: true,
+    summary: "Online learners: your programme, learning materials, assessments, online classes and announcements in one place.", planned: [] },
   { key: "my-file", label: "My Home", path: "/my-file", icon: House, roles: ["student"], phase: "live", inHub: "home",
     summary: "Your learner portal: notices, next class, attendance, fees and your learner file.", planned: [] },
   { key: "my-classes", label: "My Classes", path: "/my-classes", icon: CalendarRange, roles: ["student"], phase: "live", inHub: "home",

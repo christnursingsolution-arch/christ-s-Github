@@ -176,3 +176,29 @@ export function sendOnlineClassEmail(sessionId: string, kind: "scheduled" | "cha
 /** "Mon 14 Dec 2026" */
 export const dayDate = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString("en-ZA", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+
+/**
+ * Is the logged-in learner an online learner? Yes when their own learning mode is "online",
+ * or their class (or a second course's class) is an online class. Undefined while loading.
+ */
+export function useIsOnlineLearner() {
+  const me = useMyStudent();
+  const s = me.data;
+  const q = useQuery({
+    queryKey: ["is-online-learner", s?.id, s?.group_id, s?.learning_mode],
+    enabled: Boolean(s),
+    queryFn: async () => {
+      if (s!.learning_mode === "online") return true;
+      const ids = [s!.group_id];
+      const extra = await supabase.from("student_courses").select("group_id").eq("student_id", s!.id).eq("status", "active");
+      if (!extra.error) ids.push(...(extra.data as { group_id: string | null }[]).map((r) => r.group_id));
+      const list = ids.filter(Boolean) as string[];
+      if (!list.length) return false;
+      const { data } = await supabase.from("learner_groups").select("id, learning_mode").in("id", list);
+      return ((data ?? []) as { learning_mode: string }[]).some((g) => g.learning_mode === "online");
+    },
+  });
+  if (me.isLoading) return undefined;
+  if (!s) return false;
+  return q.data;
+}

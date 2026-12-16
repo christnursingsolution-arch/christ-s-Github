@@ -10,10 +10,14 @@ import { Logo } from "./Logo";
 import { NotificationBell } from "./NotificationBell";
 import { GlobalSearch } from "./GlobalSearch";
 import { PortalPreviewBanner, PortalPreviewMenu } from "./PortalPreview";
+import { useIsOnlineLearner } from "@/lib/portal";
 
 export function AppLayout() {
   const { profile, primaryRole, hasRole, signOut, session } = useAuth();
   useQualifications(); // so CPD units are labelled Theory / Practical everywhere
+  const online = useIsOnlineLearner();
+  // "My Online Campus" only for online learners.
+  const tabsOf = (h: HubKey) => hubTabs(h, hasRole).filter((t) => !t.onlineOnly || (hasRole("student") && online === true));
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
@@ -34,13 +38,13 @@ export function AppLayout() {
     .map((item) => {
       const hub = hubOf(item);
       if (!hub) return { item, path: item.path, hub: undefined as HubKey | undefined };
-      const tabs = hubTabs(hub, hasRole);
+      const tabs = tabsOf(hub);
       return tabs.length ? { item, path: tabs[0].path, hub } : null;
     })
     .filter(Boolean) as { item: NavItem; path: string; hub?: HubKey }[];
   const badges: Record<string, number> = { ...rawBadges };
   for (const h of Object.keys(HUBS) as HubKey[]) {
-    badges[HUBS[h].menuKey] = hubTabs(h, hasRole).reduce((n, t) => n + (rawBadges[t.key] ?? 0), 0);
+    badges[HUBS[h].menuKey] = tabsOf(h).reduce((n, t) => n + (rawBadges[t.key] ?? 0), 0);
   }
   const name = profile?.full_name || session?.user.email || "User";
   const initials = name.split(/[\s@]/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
@@ -123,7 +127,7 @@ export function AppLayout() {
   );
 
   const hub = current?.inHub;
-  const tabs = hub ? hubTabs(hub, hasRole) : [];
+  const tabs = hub ? tabsOf(hub) : [];
   const menuItem = hub ? NAV_ITEMS.find((i) => i.key === HUBS[hub].menuKey) : current;
   const section = menuItem?.section;
 

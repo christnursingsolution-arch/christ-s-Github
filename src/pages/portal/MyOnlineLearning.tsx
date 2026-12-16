@@ -13,7 +13,7 @@ import {
 import { NotLinked } from "./MyAttendance";
 
 /** Learner portal: the online work of the learner's class(es) – textbook, videos, links, notes and tasks to hand in. */
-export default function MyOnlineLearning() {
+export default function MyOnlineLearning({ only, embedded }: { only?: "materials" | "tasks"; embedded?: boolean } = {}) {
   const me = useMyStudent();
   const extra = useQuery({
     queryKey: ["my-extra-groups", me.data?.id],
@@ -28,8 +28,8 @@ export default function MyOnlineLearning() {
   const items = useOnlineItems(groupIds);
   const groups = lookup(useGroups().data);
   const modules = lookup(useModules().data);
-  const list = (items.data ?? []).filter((i) => i.published);
-  const subs = useOnlineSubmissions(list.filter((i) => i.kind === "task").map((i) => i.id), me.data?.id);
+  const list = (items.data ?? []).filter((i) => i.published && (!only || (only === "tasks") === (i.kind === "task")));
+  const subs = useOnlineSubmissions((items.data ?? []).filter((i) => i.published).filter((i) => i.kind === "task").map((i) => i.id), me.data?.id);
   const [kind, setKind] = useState<"all" | OnlineItem["kind"]>("all");
 
   if (me.isLoading) return <Spinner />;
@@ -40,19 +40,19 @@ export default function MyOnlineLearning() {
 
   return (
     <div>
-      <PageHeader title="Online learning" description="Your textbook, videos, links, notes and tasks from your facilitator." />
+      {!embedded && <PageHeader title="Online learning" description="Your textbook, videos, links, notes and tasks from your facilitator." />}
       {items.isLoading || extra.isLoading ? <Spinner /> : !list.length ? (
-        <EmptyState icon={<Laptop className="h-6 w-6" />} title="No online work yet" description="When your facilitator puts work online, it appears here." />
+        <EmptyState icon={<Laptop className="h-6 w-6" />} title={only === "tasks" ? "No assessments yet" : only === "materials" ? "No learning materials yet" : "No online work yet"} description="When your facilitator puts work online, it appears here." />
       ) : (
         <>
           {open > 0 && <div className="mb-4"><Alert tone="gold">You have {open} task{open > 1 ? "s" : ""} still to hand in.</Alert></div>}
-          <div className="mb-4 flex flex-wrap gap-2">
+          {present.length > 1 && <div className="mb-4 flex flex-wrap gap-2">
             {(["all", ...present] as const).map((k) => (
               <button key={k} onClick={() => setKind(k)} className={`rounded-xl px-3 py-1.5 text-sm ${kind === k ? "bg-brand-800 font-semibold text-white" : "bg-white text-slate-600 ring-1 ring-slate-200"}`}>
                 {k === "all" ? "Everything" : KINDS[k].plural}
               </button>
             ))}
-          </div>
+          </div>}
           <div className="space-y-4">
             {present.filter((k) => kind === "all" || kind === k).map((k) => (
               <Card key={k}>

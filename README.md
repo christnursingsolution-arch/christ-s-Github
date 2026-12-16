@@ -868,3 +868,7 @@ Run `supabase/migrations/20261215000100_invoice_duration_refund.sql` (after 099)
 ## Everything sent goes into the History (update 101)
 
 Run `supabase/migrations/20261215000101_history_sent_items.sql`. Every email, SMS and WhatsApp message (also resends, reminders, mailbox replies and automatic emails) appears in History under "Emails, SMS & WhatsApp sent", and every new invoice / quotation under "Payments". Prints of signed forms, class lists, attendance reports and the monthly money report are now recorded too.
+
+## Online Campus for online learners
+
+Learners whose class is an online class (or whose learning mode is "online") get **My Home → My Online Campus** (`/my-learning`) and land there when they log in. One page with its own menu: Home (programme progress, next online class with Join and a countdown, upcoming assessments, latest announcement), My Programme, Learning Materials, Formative Assessments, Practical Learning, Online Classes, Announcements and My Profile. Face-to-face learners do not see it. No database update is needed.

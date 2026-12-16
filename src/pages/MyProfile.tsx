@@ -1,4 +1,4 @@
-import { useMyStudent } from "@/lib/portal";
+import { useIsOnlineLearner, useMyStudent } from "@/lib/portal";
 import { useQuery } from "@tanstack/react-query";
 import { Camera, ShieldCheck, UserRound } from "lucide-react";
 import { useRef, useState } from "react";
@@ -13,7 +13,7 @@ import { HoursProgress } from "@/components/HoursProgress";
 import { AssessmentsPanel } from "@/components/AssessmentsPanel";
 import { PracticalPanel } from "@/components/PracticalPanel";
 import { PortalSummary, NoticesBoard } from "@/pages/portal/PortalSummary";
-import { Link } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { CardFront, cardDataFor, loadPhotos } from "@/components/StudentCard";
 import { useGroups, useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
 
@@ -21,6 +21,13 @@ import { useGroups, useInstitutionSettings, useQualifications } from "@/hooks/us
 export default function MyProfile() {
   const mine = useMyStudent();
   const { documents, photo } = useStudentFile(mine.data?.id);
+  const online = useIsOnlineLearner();
+  const [params] = useSearchParams();
+  // Online learners start on their Online Campus (once per visit; "My Profile" there comes back here).
+  if (online && !params.get("stay") && !sessionStorage.getItem("cns-online-campus")) {
+    sessionStorage.setItem("cns-online-campus", "1");
+    return <Navigate to="/my-learning" replace />;
+  }
 
   if (mine.isLoading) return <Spinner />;
   if (!mine.data) {
