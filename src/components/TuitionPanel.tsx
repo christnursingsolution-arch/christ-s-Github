@@ -222,7 +222,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
                   <div><div className="text-xs text-slate-500">Paid</div>{formatRand(r.paid)}</div>
                   <div><div className="text-xs text-slate-500">Balance</div><span className={cn("font-semibold", r.status === "overdue" && "text-red-700")}>{formatRand(r.balance)}</span></div>
                 </div>
-                {r.paid_on && <div className="mt-1 text-xs">Paid on {formatDate(r.paid_on)} · {r.late ? <span className="font-semibold text-red-700">Late</span> : <span className="font-semibold text-brand-700">On time</span>}</div>}
+                {r.paid_on && <div className="mt-1 text-xs">Paid on {formatDate(r.paid_on)} · {r.late ? <span className="font-semibold text-red-700">{lateText(r)}</span> : <span className="font-semibold text-brand-700">On time</span>}</div>}
               </li>
             ))}
           </ul>
@@ -248,7 +248,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
                       {r.paid_on ? (
                         <>
                           <div>{formatDate(r.paid_on)}</div>
-                          {r.late ? <div className="text-xs font-semibold text-red-700">Late</div> : <div className="text-xs font-semibold text-brand-700">On time</div>}
+                          {r.late ? <div className="text-xs font-semibold text-red-700" title="The late fee is added when a month is not paid in full by its due date.">{lateText(r)}</div> : <div className="text-xs font-semibold text-brand-700">On time</div>}
                         </>
                       ) : <span className="text-slate-300">—</span>}
                     </td>
@@ -281,4 +281,10 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
       )}
     </Card>
   );
+}
+
+/** Why a month got the late fee: paid after the due date, or paid on time but less than the full fee. */
+function lateText(r: { late?: boolean; paid_on?: string | null; due_date: string; paid: number; amount: number }) {
+  if (r.paid_on && r.paid_on <= r.due_date && Number(r.paid) < Number(r.amount)) return "Paid on time, but not in full";
+  return "Late";
 }
