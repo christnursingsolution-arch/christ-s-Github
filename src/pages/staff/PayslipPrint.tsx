@@ -10,6 +10,7 @@ import { sendPayslipEmail, supabase } from "@/lib/supabase";
 import type { Payslip } from "@/lib/types";
 import { formatDate, formatHours, formatRand, friendlyError } from "@/lib/utils";
 import { EMPLOYMENT_LABELS } from "./staffShared";
+import { Watermark } from "@/components/Watermark";
 
 export default function PayslipPrint() {
   const { id } = useParams();
@@ -96,7 +97,8 @@ export default function PayslipPrint() {
       {msg && <div className="mx-auto mb-4 max-w-[210mm] px-4 print:hidden"><Alert tone={msg.tone}>{msg.text}</Alert></div>}
       {p.emailed_at && <div className="mx-auto mb-4 max-w-[210mm] px-4 text-sm text-slate-500 print:hidden">Emailed to {p.emailed_to} on {formatDate(p.emailed_at)}.</div>}
 
-      <div className="mx-auto max-w-[210mm] bg-white p-10 text-sm text-slate-800 shadow-sm print:max-w-none print:p-0 print:shadow-none">
+      <div className="relative isolate mx-auto max-w-[210mm] bg-white p-10 text-sm text-slate-800 shadow-sm print:max-w-none print:p-0 print:shadow-none">
+        <Watermark />
         <div className="flex items-start justify-between gap-6 border-b-4 border-gold-400 pb-5">
           <div className="flex items-center gap-4">
             <img src="/logo.png" alt="" className="h-20 w-20 rounded-full" />

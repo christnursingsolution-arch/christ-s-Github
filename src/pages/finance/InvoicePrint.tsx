@@ -10,6 +10,7 @@ import { supabase } from "@/lib/supabase";
 import { usePrintLog } from "@/lib/activity";
 import type { ActionRequest, Invoice } from "@/lib/types";
 import { formatDate, formatRand, friendlyError, payReference } from "@/lib/utils";
+import { Watermark } from "@/components/Watermark";
 
 export default function InvoicePrint() {
   const { id } = useParams();
@@ -117,7 +118,8 @@ export default function InvoicePrint() {
         }}
       />
 
-      <div className="relative mx-auto max-w-[210mm] bg-white p-10 text-sm text-slate-800 shadow-sm print:max-w-none print:p-0 print:shadow-none">
+      <div className="relative isolate mx-auto max-w-[210mm] bg-white p-10 text-sm text-slate-800 shadow-sm print:max-w-none print:p-0 print:shadow-none">
+        <Watermark />
         {inv.cancelled && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
             <span className="rotate-[-25deg] rounded-xl border-4 border-red-500 px-8 py-2 text-5xl font-bold text-red-500/70">CANCELLED</span>

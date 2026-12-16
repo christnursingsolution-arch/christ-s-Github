@@ -6,6 +6,7 @@ import { Printer } from "lucide-react";
 import { Alert, Button, Spinner } from "@/components/ui";
 import { logActivity } from "@/lib/activity";
 import { supabase } from "@/lib/supabase";
+import { Watermark } from "@/components/Watermark";
 
 export interface LetterData {
   found: boolean;
@@ -81,7 +82,7 @@ export function LetterBody({ d, verifyUrl }: { d: LetterData; verifyUrl?: string
     : `${d.course ?? "Programme"}${d.nqf_level ? ` – NQF Level ${d.nqf_level}` : ""}`;
 
   return (
-    <div className="letter-page relative mx-auto flex min-h-[297mm] w-full max-w-[210mm] flex-col overflow-hidden bg-white text-slate-900 shadow-sm print:h-[297mm] print:min-h-0 print:max-w-none print:shadow-none"
+    <div className="letter-page relative isolate mx-auto flex min-h-[297mm] w-full max-w-[210mm] flex-col overflow-hidden bg-white text-slate-900 shadow-sm print:h-[297mm] print:min-h-0 print:max-w-none print:shadow-none"
       style={{ fontFamily: "Inter, 'Segoe UI', Arial, sans-serif" }}>
       {/* Top band */}
       <div className="h-[5mm]" style={{ background: GREEN }} />
@@ -106,7 +107,7 @@ export function LetterBody({ d, verifyUrl }: { d: LetterData; verifyUrl?: string
       <div className="mx-[16mm] mt-[2px] h-px" style={{ background: GOLD }} />
 
       {/* Watermark */}
-      <img src="/letters/watermark.png" alt="" className="pointer-events-none absolute left-1/2 top-[38%] w-[62%] -translate-x-1/2 select-none opacity-[0.07]" />
+      <Watermark />
 
       <main className="relative flex-1 px-[16mm] pt-5 text-[13.5px] leading-relaxed">
         <div className="flex justify-between text-[12px] text-slate-600">

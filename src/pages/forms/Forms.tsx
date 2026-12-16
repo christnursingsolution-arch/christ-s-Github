@@ -15,6 +15,7 @@ import {
   type FormKind, type FormTemplate, type SignedForm,
 } from "@/lib/signedForms";
 import { cn, formatDate, formatDateTime, friendlyError, fullName } from "@/lib/utils";
+import { Watermark } from "@/components/Watermark";
 
 const KIND_TONE: Record<FormKind, "green" | "red" | "gold" | "blue" | "slate"> = {
   early_departure: "gold", warning: "red", code_of_conduct: "green", terms: "blue", other: "slate",
@@ -378,7 +379,8 @@ export function SignedFormView() {
         <Button variant="gold" onClick={() => window.print()}><Printer className="h-4 w-4" /> Print / save as PDF</Button>
         {hasRole("super_admin") && <Button variant="outline" className="text-red-600 hover:bg-red-50" onClick={remove}><Trash2 className="h-4 w-4" /> Delete</Button>}
       </div>
-      <div className="mx-auto max-w-[210mm] bg-white p-8 text-sm text-slate-800 shadow-sm print:max-w-none print:p-0 print:shadow-none sm:p-10">
+      <div className="relative isolate mx-auto max-w-[210mm] bg-white p-8 text-sm text-slate-800 shadow-sm print:max-w-none print:p-0 print:shadow-none sm:p-10">
+        <Watermark />
         <div className="flex items-center gap-4 border-b-4 border-gold-400 pb-4">
           <img src="/logo.png" alt="" className="h-16 w-16 rounded-full" />
           <div>
