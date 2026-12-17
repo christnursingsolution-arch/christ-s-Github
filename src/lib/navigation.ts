@@ -5,6 +5,7 @@ import {
   FileSignature,
   Laptop,
   Gauge,
+  Landmark,
 } from "lucide-react";
 import type { AppRole } from "./types";
 
@@ -105,6 +106,8 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "finance", label: "Finance", path: "/finance", icon: Wallet, roles: MGMT, phase: "live", section: "MONEY & STOCK",
     summary: "Student accounts, payments and balances.",
     planned: ["Student accounts opened automatically", "Registration and monthly tuition fees", "Invoices and automatic receipts", "Payment allocation and history", "Outstanding balances and overdue reminders", "Discounts, sponsorships and financial reports"] },
+  { key: "finance-portal", label: "Finance Portal", path: "/finance-portal", icon: Landmark, roles: MGMT, phase: "live", section: "MONEY & STOCK",
+    summary: "The whole money picture: income, expenses, rent, payroll and what learners owe.", planned: [] },
   { key: "stock", label: "Inventory & uniforms", path: "/inventory", icon: Boxes, roles: ADMIN, phase: "live", section: "MONEY & STOCK", tag: "JOINED",
     summary: "One stock list. Uniform orders, handing out and charges.", planned: [] },
   { key: "inventory", label: "Stock", path: "/inventory", icon: Boxes, roles: MGMT, phase: "live", inHub: "stock",

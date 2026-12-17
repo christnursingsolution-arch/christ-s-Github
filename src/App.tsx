@@ -71,7 +71,12 @@ import UniformTrack from "@/pages/UniformTrack";
 import EnrolmentLetter from "@/pages/EnrolmentLetter";
 import SetPassword from "@/pages/SetPassword";
 import { APPLICATION_FORM_PATH } from "@/lib/utils";
-import { allowedHere, currentPortal, isApplicationsHost } from "@/lib/portalHost";
+import { allowedHere, currentPortal, isApplicationsHost, isFinanceHost } from "@/lib/portalHost";
+import { FinanceLayout } from "@/pages/financeportal/FinanceLayout";
+import FinanceOverview from "@/pages/financeportal/FinanceOverview";
+import FinancePayroll from "@/pages/financeportal/FinancePayroll";
+import FinanceExpenses from "@/pages/financeportal/FinanceExpenses";
+import FinanceReports from "@/pages/financeportal/FinanceReports";
 import StudentCardPage from "@/pages/students/StudentCardPage";
 import StudentCardsBatch from "@/pages/students/StudentCardsBatch";
 import ImportLearners from "@/pages/students/ImportLearners";
@@ -95,6 +100,8 @@ function Protected({ children }: { children: ReactNode }) {
   if (!session) return pathname === "/" && !currentPortal() ? <VisitorHome /> : <Navigate to="/login" replace />;
   if (!roles.length) return <AwaitingAccess />;
   if (!allowedHere(roles)) return <WrongPortal />;
+  // finance.<domain> opens straight on the Finance Portal.
+  if (pathname === "/" && isFinanceHost()) return <Navigate to="/finance-portal" replace />;
   return <>{children}</>;
 }
 
@@ -131,6 +138,14 @@ export default function App() {
             <Route path="/news/:id" element={<PostPage />} />
             <Route path="/payslips/:id" element={<Protected><PayslipPrint /></Protected>} />
             <Route path="/invoices/:id" element={<Protected><InvoicePrint /></Protected>} />
+            {/* The Finance Portal: its own menu and lock, Management only. */}
+            <Route path="/finance-portal" element={<Protected><RequireRole roles={MGMT}><FinanceLayout /></RequireRole></Protected>}>
+              <Route index element={<FinanceOverview />} />
+              <Route path="fees" element={<Finance />} />
+              <Route path="payroll" element={<FinancePayroll />} />
+              <Route path="expenses" element={<FinanceExpenses />} />
+              <Route path="reports" element={<FinanceReports />} />
+            </Route>
             <Route element={<Protected><AppLayout /></Protected>}>
               <Route index element={<RequireRole roles={STAFF}><Dashboard /></RequireRole>} />
               <Route path="my-file" element={<RequireRole roles={["student"]}><MyProfile /></RequireRole>} />

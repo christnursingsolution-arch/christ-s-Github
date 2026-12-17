@@ -916,3 +916,12 @@ on their status page; they sign them at the academy on the signature pad
 (Forms & signatures). No upload and no reminders for these. Under System
 Settings → Documents for new students each document can be set to: sign &
 upload, read only – signed at the academy, or read only – for information.
+
+### Update 109 – Finance Portal (expenses, rent, payroll, income)
+- New separate **Finance Portal** for Management at `/finance-portal` (or `finance.<your domain>` once that address is added in DNS and Vercel). It has its own menu and asks for the Management security code once per browser tab.
+- **Overview**: money in by type, money out (expenses + staff pay), profit or loss for the month and the year, what learners still owe and what is overdue, regular bills still open, and a 12-month in/out chart.
+- **Student fees & outstanding**: the existing Finance pages (accounts, arrears, payments, invoices, bursaries).
+- **Payroll**: active staff with their rate or salary and the month's payslips (paid / not paid).
+- **Expenses & bills**: record any expense with a photo or PDF of the slip; set up regular bills such as the building rent once and press "Record payment" each month (a bill can only be recorded once per month).
+- **Reports**: income statement for any period and Excel downloads (payments, expenses, payroll, month-by-month summary, what each learner owes).
+- Database: `expenses`, `recurring_expenses` and a private `expense-receipts` storage bucket, all Management only. Every expense added or deleted is written to History.
