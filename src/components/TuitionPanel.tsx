@@ -1,15 +1,17 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Wallet } from "lucide-react";
+import { Pencil, Trash2, Wallet } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, Select, Spinner, type BadgeTone } from "@/components/ui";
 import { useGroups, useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
 import { classFees } from "@/lib/classFees";
 import { supabase } from "@/lib/supabase";
-import type { FeePlanType, FeeScheduleRow, InstalmentStatus, Student, StudentFeePlan } from "@/lib/types";
+import type { FeePlanType, FeeScheduleRow, InstalmentStatus, Payment, Student, StudentFeePlan } from "@/lib/types";
 import { cn, formatDate, formatRand, friendlyError } from "@/lib/utils";
 import { PaymentReturnNotice, PayOnlineButton } from "@/components/PayOnline";
 import { PaidBeforeForm } from "@/components/OpeningFees";
-import { planMonths } from "@/lib/feeMonths";
+import { planMonths, withPeriods } from "@/lib/feeMonths";
+import { DeletePaymentDialog, EditPayment } from "@/components/PaymentEditing";
+import { useAuth } from "@/hooks/useAuth";
 
 export const INSTALMENT_STATUS: Record<InstalmentStatus, { label: string; tone: BadgeTone }> = {
   paid: { label: "Paid", tone: "green" },
@@ -149,6 +151,35 @@ function PayOnlineBox({ rows, outstanding }: { rows: FeeScheduleRow[]; outstandi
   );
 }
 
+/** The learner's tuition payments (same cache as the Payments list, so both stay in step). */
+function useTuitionPayments(studentId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["payments", null, studentId],
+    enabled,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("payments").select("*").eq("student_id", studentId).order("payment_date", { ascending: false });
+      if (error) throw error;
+      return data as Payment[];
+    },
+  });
+}
+
+/** Edit / delete buttons for each payment counted on a month of the schedule. */
+function FixPayments({ payments, onEdit, onDelete }: { payments: Payment[]; onEdit: (p: Payment) => void; onDelete: (p: Payment) => void }) {
+  if (!payments.length) return <span className="text-slate-300">—</span>;
+  return (
+    <div className="space-y-1">
+      {payments.map((p) => (
+        <div key={p.id} className="flex items-center gap-1 whitespace-nowrap text-xs">
+          <span className="text-slate-600">{formatRand(p.amount)} · {formatDate(p.payment_date)}</span>
+          <button type="button" onClick={() => onEdit(p)} className="rounded p-1 text-slate-400 hover:bg-brand-50 hover:text-brand-700" title="Edit this payment" aria-label="Edit this payment"><Pencil className="h-3.5 w-3.5" /></button>
+          <button type="button" onClick={() => onDelete(p)} className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600" title="Delete this payment" aria-label="Delete this payment"><Trash2 className="h-3.5 w-3.5" /></button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function TuitionPanel({ student, editable }: { student: Student; editable: boolean }) {
   const plan = useFeePlan(student.id);
   const schedule = useFeeSchedule(student.id, Boolean(plan.data));
@@ -157,6 +188,25 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
   const [oldPayments, setOldPayments] = useState(false);
   const [notice, setNotice] = useState("");
   const reminders = usePaymentReminders(student.id, editable && Boolean(plan.data));
+  // Management can edit or delete a wrongly captured payment straight from the schedule.
+  const queryClient = useQueryClient();
+  const isManagement = useAuth().hasRole("super_admin");
+  const canFix = editable && isManagement;
+  const payments = useTuitionPayments(student.id, canFix && Boolean(plan.data));
+  const [fixing, setFixing] = useState<Payment | null>(null);
+  const [toDelete, setToDelete] = useState<Payment | null>(null);
+  const planMonthList = planMonths(plan.data?.first_month, plan.data?.plan === "monthly" ? plan.data?.months : 1);
+  const monthChoices = withPeriods(planMonthList, settings.data?.payment_window_start_day, settings.data?.payment_due_day);
+  const tuition = (payments.data ?? []).filter((p) => p.category === "tuition");
+  const monthOf = (p: Payment) => (p.for_month ?? p.late_for_month)?.slice(0, 7) ?? "";
+  const paymentsFor = (r: FeeScheduleRow) => {
+    const m = planMonthList[r.instalment - 1]?.value.slice(0, 7);
+    return m ? tuition.filter((p) => monthOf(p) === m) : [];
+  };
+  // Payments with no month (or a month outside the plan) are counted against the oldest unpaid month.
+  const noMonth = tuition.filter((p) => !planMonthList.some((m) => m.value.slice(0, 7) === monthOf(p)));
+  const refreshAll = () => ["payments", "fee_schedule", "fee_accounts", "approvals", "dashboard-stats"].forEach((k) => queryClient.invalidateQueries({ queryKey: [k] }));
+  const startFix = (p: Payment) => { setFixing(p); setNotice(""); document.getElementById("tuition-fix")?.scrollIntoView({ behavior: "smooth", block: "nearest" }); };
   const rows = schedule.data ?? [];
   const outstanding = rows.reduce((s, r) => s + Number(r.balance), 0);
   // What must be paid now (late or payment window open) and what is still to come later in the course.
@@ -206,6 +256,14 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
             </div>
           </div>
           {!editable && st?.payfast_enabled && outstanding > 0 && <PayOnlineBox rows={rows} outstanding={outstanding} />}
+          <div id="tuition-fix">
+            {canFix && fixing && (
+              <div className="border-b border-slate-100 p-5">
+                <EditPayment payment={fixing} months={monthChoices} penaltyPct={Number(st?.late_penalty_percent ?? 33)} startDay={st?.payment_window_start_day} dueDay={st?.payment_due_day}
+                  onDone={(m) => { setFixing(null); if (m) { setNotice(m); refreshAll(); } }} />
+              </div>
+            )}
+          </div>
           {/* Phones: one card per month. */}
           <ul className="divide-y divide-slate-100 sm:hidden">
             {rows.map((r) => (
@@ -223,6 +281,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
                   <div><div className="text-xs text-slate-500">Balance</div><span className={cn("font-semibold", r.status === "overdue" && "text-red-700")}>{formatRand(r.balance)}</span></div>
                 </div>
                 {r.paid_on && <div className="mt-1 text-xs">Paid on {formatDate(r.paid_on)} · {r.late ? <span className="font-semibold text-red-700">{lateText(r)}</span> : <span className="font-semibold text-brand-700">On time</span>}</div>}
+                {canFix && paymentsFor(r).length > 0 && <div className="mt-2"><FixPayments payments={paymentsFor(r)} onEdit={startFix} onDelete={setToDelete} /></div>}
               </li>
             ))}
           </ul>
@@ -230,7 +289,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
             <table className="w-full text-left text-sm">
               <thead className="bg-brand-50 text-xs uppercase tracking-wide text-brand-800">
                 <tr><th className="px-4 py-2">#</th><th className="px-4 py-2">Pay between</th><th className="whitespace-nowrap px-4 py-2 text-right">Fee</th>
-                  <th className="whitespace-nowrap px-4 py-2 text-right">Penalty</th><th className="whitespace-nowrap px-4 py-2 text-right">Paid</th><th className="whitespace-nowrap px-4 py-2 text-right">Balance</th><th className="whitespace-nowrap px-4 py-2">Date paid</th><th className="px-4 py-2">Status</th></tr>
+                  <th className="whitespace-nowrap px-4 py-2 text-right">Penalty</th><th className="whitespace-nowrap px-4 py-2 text-right">Paid</th><th className="whitespace-nowrap px-4 py-2 text-right">Balance</th><th className="whitespace-nowrap px-4 py-2">Date paid</th><th className="px-4 py-2">Status</th>{canFix && <th className="whitespace-nowrap px-4 py-2">Edit / delete</th>}</tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {rows.map((r) => (
@@ -257,12 +316,21 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
                         ? <Badge tone="gold">Partly paid – rest due {formatDate(r.due_date)}</Badge>
                         : <Badge tone={INSTALMENT_STATUS[r.status].tone}>{INSTALMENT_STATUS[r.status].label}</Badge>}
                     </td>
+                    {canFix && <td className="px-4 py-2"><FixPayments payments={paymentsFor(r)} onEdit={startFix} onDelete={setToDelete} /></td>}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          {editable && <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">Record payments below with the category <strong>Tuition</strong>. Choose the month each payment is for; the date paid decides whether it was on time or late. A payment without a month goes to the oldest unpaid month.</p>}
+          {canFix && noMonth.length > 0 && (
+            <div className="border-t border-slate-100 px-5 py-3 text-sm">
+              <div className="mb-1 font-medium text-slate-700">Tuition payments without a month</div>
+              <p className="mb-2 text-xs text-slate-500">These are counted against the oldest unpaid month. Use the pencil to choose the right month, or the bin to delete a wrong payment.</p>
+              <FixPayments payments={noMonth} onEdit={startFix} onDelete={setToDelete} />
+            </div>
+          )}
+          {canFix && <DeletePaymentDialog payment={toDelete} onClose={() => setToDelete(null)} onDeleted={() => { if (fixing?.id === toDelete?.id) setFixing(null); setNotice("Payment deleted. The tuition schedule and the Payments list are updated."); refreshAll(); }} />}
+          {editable && <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">{canFix && "Use the pencil or the bin next to a month to edit or delete a payment captured wrongly. "}Record payments below with the category <strong>Tuition</strong>. Choose the month each payment is for; the date paid decides whether it was on time or late. A payment without a month goes to the oldest unpaid month.</p>}
           {editable && (reminders.data?.length ?? 0) > 0 && (
             <div className="border-t border-slate-100 px-5 py-3 text-sm">
               <div className="mb-1 font-medium text-slate-700">Payment reminders sent</div>
