@@ -897,7 +897,10 @@ uniform up: **the learner** or **someone else** (name and surname). It shows on 
 "collected by …". For orders that are already collected (also uniforms received before the system),
 use **Add who collected** / **Change who collected**. Undoing "collected" clears it.
 
-### Edit or delete a payment from the tuition schedule
-On a learner's **Tuition fees** schedule, Management sees an **Edit / delete** column: a pencil and a bin
-next to each payment counted for that month (and a list of tuition payments without a month). They use the
-same security code, reason and payment log as the Payments list, and both stay in step.
+### Edit a month on the tuition schedule (update 106)
+Run `20261217000106_edit_tuition_month.sql` in Supabase. On a learner's **Tuition fees** schedule, Management
+sees an **Edit** button on every month. It opens an editor for that month:
+- **Payments for this month**: pencil to edit, bin to delete (same security code, reason and log as the Payments list).
+- **Mark this month as paid**: date and amount, no proof of payment needed. Paid by the due date = on time.
+- **Change this month**: a different fee for this month only (0 = nothing owed) and/or **remove the late penalty**.
+  Needs a reason; every change is kept in `tuition_month_change_log`. Invoices, Finance, cards and reminders follow it.

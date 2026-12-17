@@ -9,7 +9,8 @@ import type { FeePlanType, FeeScheduleRow, InstalmentStatus, Payment, Student, S
 import { cn, formatDate, formatRand, friendlyError } from "@/lib/utils";
 import { PaymentReturnNotice, PayOnlineButton } from "@/components/PayOnline";
 import { PaidBeforeForm } from "@/components/OpeningFees";
-import { planMonths, withPeriods } from "@/lib/feeMonths";
+import { approvalProblem } from "@/components/ApprovalDialog";
+import { monthLabel, planMonths, withPeriods } from "@/lib/feeMonths";
 import { DeletePaymentDialog, EditPayment } from "@/components/PaymentEditing";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -180,6 +181,118 @@ function FixPayments({ payments, onEdit, onDelete }: { payments: Payment[]; onEd
   );
 }
 
+type MonthChange = { month: string; fee: number | null; waive_penalty: boolean; reason: string | null };
+
+/** Months changed by Management (update 106): a different fee and/or no late penalty. */
+function useMonthChanges(studentId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["fee_schedule", "month_changes", studentId],
+    enabled,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("tuition_month_changes" as never).select("month, fee, waive_penalty, reason").eq("student_id", studentId);
+      if (error) return [] as MonthChange[]; // update 106 not run yet
+      return (data ?? []) as MonthChange[];
+    },
+  });
+}
+
+/** Management: edit one month of the schedule – mark it paid, fix its payments, change its fee or remove its penalty. */
+function MonthEditor({ studentId, row, month, period, planFee, change, payments, onEditPayment, onDeletePayment, onDone }: {
+  studentId: string; row: FeeScheduleRow; planFee: number; month: string; period: string; change?: MonthChange; payments: Payment[];
+  onEditPayment: (p: Payment) => void; onDeletePayment: (p: Payment) => void; onDone: (message: string) => void;
+}) {
+  const today = new Date().toISOString().slice(0, 10);
+  const [paidOn, setPaidOn] = useState(row.due_date < today ? row.due_date : today);
+  // Suggested: the month's fee still unpaid (the penalty falls away when it was paid on time).
+  const unpaidFee = Math.max(0, Math.round((Number(row.amount) - Number(row.paid)) * 100) / 100);
+  const [paidAmount, setPaidAmount] = useState(unpaidFee > 0 ? String(unpaidFee) : "");
+  const [fee, setFee] = useState(String(row.amount));
+  const [waive, setWaive] = useState(Boolean(change?.waive_penalty));
+  const [reason, setReason] = useState("");
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState<"" | "paid" | "change">("");
+  const amountNum = (v: string) => Math.round((Number(v.replace(",", ".")) || 0) * 100) / 100;
+
+  async function markPaid() {
+    setError("");
+    if (amountNum(paidAmount) <= 0) return setError("Type the amount paid.");
+    if (!paidOn) return setError("Type the date it was paid.");
+    if (!code) return setError("Type your management security code.");
+    setBusy("paid");
+    const { data, error } = await supabase.rpc("record_opening_payments" as never, {
+      _student_id: studentId, _registration: 0, _registration_date: null,
+      _tuition: [{ date: paidOn, amount: amountNum(paidAmount), for_month: month }], _key: code,
+    } as never);
+    setBusy("");
+    if (error) return setError(friendlyError(error));
+    const problem = approvalProblem((data as { status?: string } | null)?.status);
+    if (problem) { setCode(""); return setError(problem); }
+    onDone(`${monthLabel(month)}: payment of ${formatRand(amountNum(paidAmount))} recorded.`);
+  }
+
+  async function saveChange() {
+    setError("");
+    if (fee.trim() === "" || amountNum(fee) < 0) return setError("Type the fee for this month (0 if nothing is owed).");
+    if (!reason.trim()) return setError("Give a reason for the change.");
+    if (!code) return setError("Type your management security code.");
+    const newFee = amountNum(fee);
+    // Only store a fee when it differs from the plan's normal fee (back to the normal fee = no change).
+    const storeFee = newFee === planFee ? null : newFee;
+    setBusy("change");
+    const { data, error } = await supabase.rpc("set_tuition_month" as never, {
+      _student_id: studentId, _month: month, _fee: storeFee, _waive: waive, _reason: reason.trim(), _key: code,
+    } as never);
+    setBusy("");
+    if (error) return setError(/set_tuition_month/.test(error.message) ? "Run database update 106 in Supabase first." : friendlyError(error));
+    const problem = approvalProblem((data as { status?: string } | null)?.status);
+    if (problem) { setCode(""); return setError(problem); }
+    onDone(`${monthLabel(month)} changed. The change is kept in the log.`);
+  }
+
+  return (
+    <div className="space-y-4 rounded-xl border border-brand-200 bg-brand-50/50 p-4 text-sm">
+      <div>
+        <div className="font-semibold text-brand-900">Edit month {row.instalment} – {monthLabel(month)}</div>
+        <div className="text-xs text-slate-500">Pay {period} · fee {formatRand(row.amount)}{Number(row.penalty) > 0 && ` + ${formatRand(row.penalty)} penalty`} · paid {formatRand(row.paid)} · balance {formatRand(row.balance)}</div>
+      </div>
+
+      <div>
+        <div className="mb-1 font-medium text-slate-700">Payments for this month</div>
+        {payments.length ? <FixPayments payments={payments} onEdit={onEditPayment} onDelete={onDeletePayment} />
+          : <p className="text-xs text-slate-500">No payment is linked to this month yet.</p>}
+      </div>
+
+      <div className="rounded-lg border border-slate-200 bg-white p-3">
+        <div className="mb-2 font-medium text-slate-700">Mark this month as paid</div>
+        <div className="flex flex-wrap items-end gap-2">
+          <Field label="Date paid" className="w-44"><Input type="date" max={today} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} /></Field>
+          <Field label="Amount (R)" className="w-36"><Input type="number" min={0} step="0.01" value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)} /></Field>
+          <Button size="sm" variant="gold" loading={busy === "paid"} onClick={markPaid}>Mark as paid</Button>
+        </div>
+        <p className="mt-1 text-xs text-slate-500">No proof of payment needed. Paid on or before {formatDate(row.due_date)} = on time; after that the late penalty stays.</p>
+      </div>
+
+      <div className="rounded-lg border border-slate-200 bg-white p-3">
+        <div className="mb-2 font-medium text-slate-700">Change this month</div>
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label="Fee for this month (R)" className="w-44" hint="0 = nothing to pay this month"><Input type="number" min={0} step="0.01" value={fee} onChange={(e) => setFee(e.target.value)} /></Field>
+          <label className="flex items-center gap-2 pb-2.5">
+            <input type="checkbox" className="h-4 w-4 accent-brand-700" checked={waive} onChange={(e) => setWaive(e.target.checked)} />
+            Remove the late penalty for this month
+          </label>
+        </div>
+        <Field label="Reason for the change" className="mt-2"><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Old learner – paid before the system" /></Field>
+        <div className="mt-2"><Button size="sm" variant="outline" loading={busy === "change"} onClick={saveChange}>Save change</Button></div>
+      </div>
+
+      <Field label="Management security code" required className="max-w-xs"><Input type="password" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} /></Field>
+      {error && <Alert>{error}</Alert>}
+      <Button size="sm" variant="ghost" onClick={() => onDone("")}>Close</Button>
+    </div>
+  );
+}
+
 export function TuitionPanel({ student, editable }: { student: Student; editable: boolean }) {
   const plan = useFeePlan(student.id);
   const schedule = useFeeSchedule(student.id, Boolean(plan.data));
@@ -194,6 +307,13 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
   const canFix = editable && isManagement;
   const payments = useTuitionPayments(student.id, canFix && Boolean(plan.data));
   const [fixing, setFixing] = useState<Payment | null>(null);
+  const [editMonth, setEditMonth] = useState<number | null>(null);
+  const changes = useMonthChanges(student.id, canFix && Boolean(plan.data));
+  const changeFor = (r: FeeScheduleRow) => {
+    const m = planMonthList[r.instalment - 1]?.value.slice(0, 7);
+    return (changes.data ?? []).find((c) => c.month.slice(0, 7) === m);
+  };
+  const openMonth = (k: number) => { setEditMonth(k); setFixing(null); setNotice(""); setTimeout(() => document.getElementById("tuition-fix")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0); };
   const [toDelete, setToDelete] = useState<Payment | null>(null);
   const planMonthList = planMonths(plan.data?.first_month, plan.data?.plan === "monthly" ? plan.data?.months : 1);
   const monthChoices = withPeriods(planMonthList, settings.data?.payment_window_start_day, settings.data?.payment_due_day);
@@ -206,7 +326,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
   // Payments with no month (or a month outside the plan) are counted against the oldest unpaid month.
   const noMonth = tuition.filter((p) => !planMonthList.some((m) => m.value.slice(0, 7) === monthOf(p)));
   const refreshAll = () => ["payments", "fee_schedule", "fee_accounts", "approvals", "dashboard-stats"].forEach((k) => queryClient.invalidateQueries({ queryKey: [k] }));
-  const startFix = (p: Payment) => { setFixing(p); setNotice(""); document.getElementById("tuition-fix")?.scrollIntoView({ behavior: "smooth", block: "nearest" }); };
+  const startFix = (p: Payment) => { setFixing(p); setEditMonth(null); setNotice(""); setTimeout(() => document.getElementById("tuition-fix")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0); };
   const rows = schedule.data ?? [];
   const outstanding = rows.reduce((s, r) => s + Number(r.balance), 0);
   // What must be paid now (late or payment window open) and what is still to come later in the course.
@@ -256,7 +376,19 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
             </div>
           </div>
           {!editable && st?.payfast_enabled && outstanding > 0 && <PayOnlineBox rows={rows} outstanding={outstanding} />}
-          <div id="tuition-fix">
+          <div id="tuition-fix" className="scroll-mt-4">
+            {canFix && editMonth !== null && rows.find((r) => r.instalment === editMonth) && (() => {
+              const r = rows.find((x) => x.instalment === editMonth)!;
+              const m = planMonthList[r.instalment - 1]?.value ?? "";
+              return (
+                <div className="border-b border-slate-100 p-5">
+                  <MonthEditor key={r.instalment} studentId={student.id} row={r} month={m} period={`${formatDate(r.window_opens)} – ${formatDate(r.due_date)}`}
+                    planFee={Number(plan.data?.plan === "monthly" ? plan.data?.monthly_amount : plan.data?.total_amount) || 0}
+                    change={changeFor(r)} payments={paymentsFor(r)} onEditPayment={startFix} onDeletePayment={setToDelete}
+                    onDone={(msg) => { setEditMonth(null); if (msg) { setNotice(msg); refreshAll(); } }} />
+                </div>
+              );
+            })()}
             {canFix && fixing && (
               <div className="border-b border-slate-100 p-5">
                 <EditPayment payment={fixing} months={monthChoices} penaltyPct={Number(st?.late_penalty_percent ?? 33)} startDay={st?.payment_window_start_day} dueDay={st?.payment_due_day}
@@ -270,7 +402,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
               <li key={r.instalment} className={cn("px-4 py-3 text-sm", r.status === "overdue" && "bg-red-50")}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold text-slate-800">Month {r.instalment}</span>
-                  {r.status === "open" && Number(r.paid) > 0
+                  {Number(r.amount) === 0 ? <Badge tone="slate">No fee</Badge> : r.status === "open" && Number(r.paid) > 0
                     ? <Badge tone="gold">Partly paid</Badge>
                     : <Badge tone={INSTALMENT_STATUS[r.status].tone}>{INSTALMENT_STATUS[r.status].label}</Badge>}
                 </div>
@@ -281,7 +413,8 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
                   <div><div className="text-xs text-slate-500">Balance</div><span className={cn("font-semibold", r.status === "overdue" && "text-red-700")}>{formatRand(r.balance)}</span></div>
                 </div>
                 {r.paid_on && <div className="mt-1 text-xs">Paid on {formatDate(r.paid_on)} · {r.late ? <span className="font-semibold text-red-700">{lateText(r)}</span> : <span className="font-semibold text-brand-700">On time</span>}</div>}
-                {canFix && paymentsFor(r).length > 0 && <div className="mt-2"><FixPayments payments={paymentsFor(r)} onEdit={startFix} onDelete={setToDelete} /></div>}
+                {canFix && changeFor(r) && <div className="mt-1 text-xs text-slate-500">{changeNote(changeFor(r)!)}</div>}
+                {canFix && <Button size="sm" variant="outline" className="mt-2" onClick={() => openMonth(r.instalment)}><Pencil className="h-3.5 w-3.5" /> Edit</Button>}
               </li>
             ))}
           </ul>
@@ -289,7 +422,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
             <table className="w-full text-left text-sm">
               <thead className="bg-brand-50 text-xs uppercase tracking-wide text-brand-800">
                 <tr><th className="px-4 py-2">#</th><th className="px-4 py-2">Pay between</th><th className="whitespace-nowrap px-4 py-2 text-right">Fee</th>
-                  <th className="whitespace-nowrap px-4 py-2 text-right">Penalty</th><th className="whitespace-nowrap px-4 py-2 text-right">Paid</th><th className="whitespace-nowrap px-4 py-2 text-right">Balance</th><th className="whitespace-nowrap px-4 py-2">Date paid</th><th className="px-4 py-2">Status</th>{canFix && <th className="whitespace-nowrap px-4 py-2">Edit / delete</th>}</tr>
+                  <th className="whitespace-nowrap px-4 py-2 text-right">Penalty</th><th className="whitespace-nowrap px-4 py-2 text-right">Paid</th><th className="whitespace-nowrap px-4 py-2 text-right">Balance</th><th className="whitespace-nowrap px-4 py-2">Date paid</th><th className="px-4 py-2">Status</th>{canFix && <th className="px-4 py-2"><span className="sr-only">Edit</span></th>}</tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {rows.map((r) => (
@@ -312,11 +445,16 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
                       ) : <span className="text-slate-300">—</span>}
                     </td>
                     <td className="whitespace-nowrap px-4 py-2">
-                      {r.status === "open" && Number(r.paid) > 0
+                      {Number(r.amount) === 0 ? <Badge tone="slate">No fee</Badge> : r.status === "open" && Number(r.paid) > 0
                         ? <Badge tone="gold">Partly paid – rest due {formatDate(r.due_date)}</Badge>
                         : <Badge tone={INSTALMENT_STATUS[r.status].tone}>{INSTALMENT_STATUS[r.status].label}</Badge>}
                     </td>
-                    {canFix && <td className="px-4 py-2"><FixPayments payments={paymentsFor(r)} onEdit={startFix} onDelete={setToDelete} /></td>}
+                    {canFix && (
+                      <td className="whitespace-nowrap px-4 py-2">
+                        <Button size="sm" variant="outline" onClick={() => openMonth(r.instalment)}><Pencil className="h-3.5 w-3.5" /> Edit</Button>
+                        {changeFor(r) && <div className="mt-1 text-xs text-slate-500">{changeNote(changeFor(r)!)}</div>}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -330,7 +468,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
             </div>
           )}
           {canFix && <DeletePaymentDialog payment={toDelete} onClose={() => setToDelete(null)} onDeleted={() => { if (fixing?.id === toDelete?.id) setFixing(null); setNotice("Payment deleted. The tuition schedule and the Payments list are updated."); refreshAll(); }} />}
-          {editable && <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">{canFix && "Use the pencil or the bin next to a month to edit or delete a payment captured wrongly. "}Record payments below with the category <strong>Tuition</strong>. Choose the month each payment is for; the date paid decides whether it was on time or late. A payment without a month goes to the oldest unpaid month.</p>}
+          {editable && <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">{canFix && "Click Edit next to a month to mark it paid, fix or delete its payments, change its fee or remove its penalty. "}Record payments below with the category <strong>Tuition</strong>. Choose the month each payment is for; the date paid decides whether it was on time or late. A payment without a month goes to the oldest unpaid month.</p>}
           {editable && (reminders.data?.length ?? 0) > 0 && (
             <div className="border-t border-slate-100 px-5 py-3 text-sm">
               <div className="mb-1 font-medium text-slate-700">Payment reminders sent</div>
@@ -355,4 +493,9 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
 function lateText(r: { late?: boolean; paid_on?: string | null; due_date: string; paid: number; amount: number }) {
   if (r.paid_on && r.paid_on <= r.due_date && Number(r.paid) < Number(r.amount)) return "Paid on time, but not in full";
   return "Late";
+}
+
+/** "Fee changed to R0,00 · penalty removed" for a month Management changed. */
+function changeNote(c: { fee: number | null; waive_penalty: boolean }) {
+  return [c.fee != null && `Fee changed to ${formatRand(c.fee)}`, c.waive_penalty && "Penalty removed"].filter(Boolean).join(" · ");
 }
