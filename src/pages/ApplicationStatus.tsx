@@ -90,7 +90,14 @@ function Detail({ label, value }: { label: string; value: React.ReactNode }) {
 function NextSteps({ ob, onUploaded }: { ob: Onboarding; onUploaded: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const toSign = ob.documents.filter((d) => d.requires_signature);
+  // Update 108: documents that are only read here and signed at the academy.
+  const [atAcademy, setAtAcademy] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    supabase.from("onboarding_documents").select("id, sign_at_institution").then(({ data, error }) => {
+      if (!error) setAtAcademy(new Set(((data ?? []) as { id: string; sign_at_institution: boolean }[]).filter((d) => d.sign_at_institution).map((d) => d.id)));
+    });
+  }, []);
+  const toSign = ob.documents.filter((d) => d.requires_signature && !atAcademy.has(d.id));
   const outstanding = toSign.filter((d) => !d.submitted).length;
 
   async function upload(docId: string, file: File | undefined) {
@@ -132,10 +139,10 @@ function NextSteps({ ob, onUploaded }: { ob: Onboarding; onUploaded: () => void 
 
       {ob.documents.length > 0 && (
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="font-semibold text-brand-900">Documents to sign and return</h2>
+          <h2 className="font-semibold text-brand-900">{toSign.length ? "Documents to read, sign and return" : "Documents to read"}</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Download each document, read it, sign it and upload the signed copy here (PDF or a clear photo).
-            {ob.deadline && <> Please submit everything by <strong className="text-brand-900">{formatDate(ob.deadline)}</strong>.</>}
+            {toSign.length > 0 && <>Download each document marked <strong>Upload signed copy</strong>, sign it and upload the signed copy here (PDF or a clear photo).{ob.deadline && <> Please submit them by <strong className="text-brand-900">{formatDate(ob.deadline)}</strong>.</>} </>}
+            {ob.documents.some((d) => atAcademy.has(d.id)) && <>Please <strong>read</strong> the student code of conduct and the terms and conditions before you come. You do <strong>not</strong> sign or upload them now – you will sign them at the academy.</>}
           </p>
           {outstanding > 0 ? <p className="mt-2 text-sm font-medium text-red-700">{outstanding} still to submit. You will receive reminders until we have them.</p>
             : toSign.length > 0 && <p className="mt-2 text-sm font-medium text-brand-700">Thank you – all signed documents received.</p>}
@@ -154,7 +161,9 @@ function NextSteps({ ob, onUploaded }: { ob: Onboarding; onUploaded: () => void 
                         <Button size="sm" variant="outline"><Download className="h-4 w-4" /> Download</Button>
                       </a>
                     )}
-                    {d.requires_signature && (d.submitted ? (
+                    {atAcademy.has(d.id) ? (
+                      <span className="flex items-center gap-1 rounded-lg bg-sky-50 px-3 py-1.5 text-sm font-medium text-sky-800 ring-1 ring-sky-200">Read only – you sign it at the academy</span>
+                    ) : d.requires_signature && (d.submitted ? (
                       <span className="flex items-center gap-1 rounded-lg bg-brand-100 px-3 py-1.5 text-sm font-medium text-brand-800"><Check className="h-4 w-4" /> Signed copy received</span>
                     ) : (
                       <label className={cn("flex cursor-pointer items-center gap-2 rounded-lg bg-gold-400 px-3 py-1.5 text-sm font-semibold text-brand-950 hover:bg-gold-300", busy && "pointer-events-none opacity-60")}>

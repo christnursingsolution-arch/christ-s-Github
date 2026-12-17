@@ -553,7 +553,7 @@ export default function ApplicationDetail() {
             <Card>
               <CardHeader title="Signed documents" description={signedDeadline ? `Due ${formatDate(signedDeadline)} (uploaded by the applicant on their status page)` : "Choose a class with a start date to set the deadline."} />
               <ul className="divide-y divide-slate-100">
-                {(onboardingDocs.data ?? []).filter((d) => d.is_active && d.requires_signature).map((d) => {
+                {(onboardingDocs.data ?? []).filter((d) => d.is_active && d.requires_signature && !d.sign_at_institution).map((d) => {
                   const f = files.data?.find((x) => x.name.startsWith(`signed-${d.id}.`));
                   return (
                     <li key={d.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">

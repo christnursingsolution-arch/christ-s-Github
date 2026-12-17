@@ -498,6 +498,8 @@ export interface OnboardingDocument {
   description: string | null;
   file_path: string | null;
   requires_signature: boolean;
+  /** Read only on the status page; signed at the academy on the signature pad (update 108). */
+  sign_at_institution?: boolean;
   is_active: boolean;
   sort_order: number;
 }

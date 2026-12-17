@@ -909,3 +909,10 @@ The Tuition fees table is fetched fresh with the payment records (every 20 secon
   notes (admins, and facilitators for their own learners).
 - LEARNERS → Learner scores: every current learner, lowest first, by class.
 - Learners see their own score and notes on My Home.
+
+### Code of conduct & terms: read only, signed at the academy (update 108)
+New learners only read the Student code of conduct and the Terms and conditions
+on their status page; they sign them at the academy on the signature pad
+(Forms & signatures). No upload and no reminders for these. Under System
+Settings → Documents for new students each document can be set to: sign &
+upload, read only – signed at the academy, or read only – for information.
