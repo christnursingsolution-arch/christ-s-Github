@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Clock, Paperclip, Pencil, Plus, Trash2 } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, Field, Input, Select, Spinner } from "@/components/ui";
@@ -73,13 +73,6 @@ export function usePaymentRequests({ applicationId, studentId }: { applicationId
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-/** From the fee table (Tuition fees): add, edit or delete a payment here, for one month. */
-export type PaymentAction = { studentId: string; action: "add" | "edit" | "delete"; month?: string; paymentId?: string; amount?: number };
-export const PAYMENT_ACTION_EVENT = "cns:payment-action";
-export function askPaymentAction(detail: PaymentAction) {
-  window.dispatchEvent(new CustomEvent<PaymentAction>(PAYMENT_ACTION_EVENT, { detail }));
-}
-
 export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, defaultReference, editable }: Props) {
   const { hasRole, session } = useAuth();
   const isManagement = hasRole("super_admin");
@@ -152,26 +145,6 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
     }
     return oldestUnpaid();
   };
-
-  // Buttons on the fee table open this card for the chosen month / payment.
-  const cardRef = useRef<HTMLDivElement>(null);
-  const actionRef = useRef<(d: PaymentAction) => void>(() => {});
-  actionRef.current = (d: PaymentAction) => {
-    if (!studentId || d.studentId !== studentId || !editable) return;
-    const p = d.paymentId ? payments.data?.find((x) => x.id === d.paymentId) : undefined;
-    if (d.action === "add") {
-      startNew();
-      setForm((f) => ({ ...f, category: "tuition", amount: d.amount && d.amount > 0 ? d.amount.toFixed(2) : "" }));
-      if (d.month) { setForMonth(d.month); setMonthPicked(true); }
-    } else if (d.action === "edit" && p) { setEditing(p); setNotice(""); }
-    else if (d.action === "delete" && p) setToDelete(p);
-    setTimeout(() => cardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
-  };
-  useEffect(() => {
-    const on = (e: Event) => actionRef.current((e as CustomEvent<PaymentAction>).detail);
-    window.addEventListener(PAYMENT_ACTION_EVENT, on);
-    return () => window.removeEventListener(PAYMENT_ACTION_EVENT, on);
-  }, []);
 
   const regPaid = (payments.data ?? []).filter((p) => p.category === "registration_fee").reduce((s, p) => s + Number(p.amount), 0);
   const due = Number(registrationFeeDue ?? 0);
@@ -267,7 +240,6 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   return (
-    <div ref={cardRef} className="scroll-mt-4">
     <Card>
       <CardHeader
         title={registrationFeeDue !== undefined ? "Registration fee" : "Payments"}
@@ -390,7 +362,6 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
         }}
       />
     </Card>
-    </div>
   );
 }
 

@@ -1,6 +1,6 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Plus, Trash2, Wallet } from "lucide-react";
+import { Pencil, Wallet } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, Select, Spinner, type BadgeTone } from "@/components/ui";
 import { useGroups, useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
 import { classFees } from "@/lib/classFees";
@@ -10,8 +10,6 @@ import { cn, formatDate, formatRand, friendlyError } from "@/lib/utils";
 import { PaymentReturnNotice, PayOnlineButton } from "@/components/PayOnline";
 import { PaidBeforeForm } from "@/components/OpeningFees";
 import { planMonths } from "@/lib/feeMonths";
-import { useAuth } from "@/hooks/useAuth";
-import { askPaymentAction } from "@/components/PaymentsPanel";
 
 export const INSTALMENT_STATUS: Record<InstalmentStatus, { label: string; tone: BadgeTone }> = {
   paid: { label: "Paid", tone: "green" },
@@ -35,6 +33,9 @@ export function useFeeSchedule(studentId: string, enabled = true) {
   return useQuery({
     queryKey: ["fee_schedule", "rows", studentId],
     enabled,
+    // Always the same as the payment records: fetched fresh, and again every 20 seconds (like the payments list).
+    staleTime: 0,
+    refetchInterval: 20_000,
     queryFn: async () => {
       // With the date each month was paid (update 091); the older function otherwise.
       const detail = await supabase.rpc("student_fee_schedule_detail" as never, { _student_id: studentId } as never);
@@ -151,101 +152,9 @@ function PayOnlineBox({ rows, outstanding }: { rows: FeeScheduleRow[]; outstandi
   );
 }
 
-/** Tuition payments per month (for the buttons on the fee table). */
-function useTuitionPayments(studentId: string, enabled: boolean) {
-  return useQuery({
-    queryKey: ["payments", "tuition-by-month", studentId],
-    enabled,
-    queryFn: async () => {
-      const { data, error } = await supabase.from("payments").select("id, amount, payment_date, for_month, late_for_month")
-        .eq("student_id", studentId).eq("category", "tuition").order("payment_date");
-      if (error) throw error;
-      return (data ?? []) as { id: string; amount: number; payment_date: string; for_month: string | null; late_for_month: string | null }[];
-    },
-  });
-}
-
-/** Add / edit / delete buttons for one month of the fee table. They open the Payments card below. */
-function MonthActions({ studentId, month, balance, payments, management, onFee }: {
-  studentId: string; month: string | undefined; balance: number;
-  payments: { id: string; amount: number; payment_date: string }[]; management: boolean; onFee?: () => void;
-}) {
-  return (
-    <div className="flex flex-col items-end gap-1">
-      <div className="flex flex-wrap gap-1">
-        <button type="button" title="Add a payment for this month" onClick={() => askPaymentAction({ studentId, action: "add", month, amount: balance })}
-          className="inline-flex items-center gap-1 rounded-md border border-brand-200 bg-white px-2 py-1 text-xs font-semibold text-brand-800 hover:bg-brand-50">
-          <Plus className="h-3.5 w-3.5" /> Add
-        </button>
-        {management && payments.length > 0 && (
-          <button type="button" title="Remove a payment from this month"
-            onClick={() => askPaymentAction({ studentId, action: "delete", paymentId: payments[payments.length - 1].id })}
-            className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-50">
-            <Trash2 className="h-3.5 w-3.5" /> Remove
-          </button>
-        )}
-        {onFee && (
-          <button type="button" onClick={onFee} title="Change the monthly fee"
-            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-            <Pencil className="h-3.5 w-3.5" /> Fee
-          </button>
-        )}
-      </div>
-      {payments.map((p) => (
-        <div key={p.id} className="flex items-center gap-1 text-xs text-slate-600">
-          <span className="whitespace-nowrap">{formatRand(p.amount)} · {formatDate(p.payment_date)}</span>
-          {management && <>
-            <button type="button" title="Edit this payment" onClick={() => askPaymentAction({ studentId, action: "edit", paymentId: p.id })}
-              className="rounded p-1 text-slate-500 hover:bg-brand-50 hover:text-brand-700"><Pencil className="h-3.5 w-3.5" /></button>
-            <button type="button" title="Delete this payment" onClick={() => askPaymentAction({ studentId, action: "delete", paymentId: p.id })}
-              className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
-          </>}
-        </div>
-      ))}
-    </div>
-  );
-}
-
 export function TuitionPanel({ student, editable }: { student: Student; editable: boolean }) {
   const plan = useFeePlan(student.id);
   const schedule = useFeeSchedule(student.id, Boolean(plan.data));
-  const management = useAuth().hasRole("super_admin");
-  const tuitionPays = useTuitionPayments(student.id, editable && Boolean(plan.data));
-  const monthValues = planMonths(plan.data?.first_month, plan.data?.plan === "monthly" ? plan.data?.months : 1).map((m) => m.value);
-  // Which payments belong to which month: a chosen month first; a payment without a month
-  // goes to the oldest month that still owes (as the fee schedule does).
-  const paysByMonth = (() => {
-    const byMonth = new Map<number, { id: string; amount: number; payment_date: string }[]>();
-    const sched = schedule.data ?? [];
-    const left = new Map(sched.map((r) => [r.instalment, Number(r.amount) + Number(r.penalty)]));
-    const loose: { id: string; amount: number; payment_date: string }[] = [];
-    for (const p of tuitionPays.data ?? []) {
-      const m = (p.for_month ?? p.late_for_month)?.slice(0, 10);
-      const k = m ? monthValues.indexOf(m) + 1 : 0;
-      if (k > 0) {
-        byMonth.set(k, [...(byMonth.get(k) ?? []), p]);
-        left.set(k, (left.get(k) ?? 0) - Number(p.amount));
-      } else loose.push(p);
-    }
-    for (const p of loose) {
-      const k = sched.find((r) => (left.get(r.instalment) ?? 0) > 0.005)?.instalment ?? sched[sched.length - 1]?.instalment;
-      if (!k) continue;
-      byMonth.set(k, [...(byMonth.get(k) ?? []), p]);
-      let rest = Number(p.amount);
-      for (const r of sched) {
-        if (rest <= 0) break;
-        const owe = left.get(r.instalment) ?? 0;
-        if (owe <= 0) continue;
-        const take = Math.min(owe, rest);
-        left.set(r.instalment, owe - take);
-        rest -= take;
-      }
-    }
-    return byMonth;
-  })();
-  const paysFor = (instalment: number) => paysByMonth.get(instalment) ?? [];
-  const cardRef = useRef<HTMLDivElement>(null);
-  const openFee = () => { setEditing(true); setTimeout(() => cardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); };
   const settings = useInstitutionSettings();
   const [editing, setEditing] = useState(false);
   const [oldPayments, setOldPayments] = useState(false);
@@ -263,7 +172,6 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
   const rule = st?.payment_window_start_day && st?.payment_due_day ? `Payments open on the ${st.payment_window_start_day}th and must be paid by the ${st.payment_due_day}th of the next month. Late payments get a ${Number(st.late_penalty_percent)}% penalty.` : "";
 
   return (
-    <div ref={cardRef} className="scroll-mt-4">
     <Card>
       {!editable && <div className="px-5 pt-4 empty:hidden"><PaymentReturnNotice /></div>}
       <CardHeader title="Tuition fees" description={plan.data?.plan === "monthly" ? rule : undefined}
@@ -318,7 +226,6 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
                   <div><div className="text-xs text-slate-500">Balance</div><span className={cn("font-semibold", r.status === "overdue" && "text-red-700")}>{formatRand(r.balance)}</span></div>
                 </div>
                 {r.paid_on && <div className="mt-1 text-xs">Paid on {formatDate(r.paid_on)} · {r.late ? <span className="font-semibold text-red-700">{lateText(r)}</span> : <span className="font-semibold text-brand-700">On time</span>}</div>}
-                {editable && <div className="mt-2"><MonthActions studentId={student.id} month={monthValues[r.instalment - 1]} balance={Number(r.balance)} payments={paysFor(r.instalment)} management={management} onFee={openFee} /></div>}
               </li>
             ))}
           </ul>
@@ -333,15 +240,9 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
                   <tr key={r.instalment} className={r.status === "overdue" ? "bg-red-50" : undefined}>
                     <td className="px-4 py-2 text-slate-500">{r.instalment}</td>
                     <td className="whitespace-nowrap px-4 py-2">{formatDate(r.window_opens)} – {formatDate(r.due_date)}</td>
-                    <td className="whitespace-nowrap px-4 py-2 text-right">
-                      {formatRand(r.amount)}
-                      {editable && <button type="button" onClick={openFee} title="Change the monthly fee" className="ml-1 rounded p-0.5 align-middle text-slate-400 hover:bg-brand-50 hover:text-brand-700"><Pencil className="inline h-3.5 w-3.5" /></button>}
-                    </td>
+                    <td className="whitespace-nowrap px-4 py-2 text-right">{formatRand(r.amount)}</td>
                     <td className="whitespace-nowrap px-4 py-2 text-right">{Number(r.penalty) > 0 ? <span className="font-medium text-red-700">{formatRand(r.penalty)}</span> : <span className="text-slate-300">—</span>}</td>
-                    <td className="whitespace-nowrap px-4 py-2 text-right align-top">
-                      {formatRand(r.paid)}
-                      {editable && <div className="mt-1 flex justify-end"><MonthActions studentId={student.id} month={monthValues[r.instalment - 1]} balance={Number(r.balance)} payments={paysFor(r.instalment)} management={management} /></div>}
-                    </td>
+                    <td className="whitespace-nowrap px-4 py-2 text-right">{formatRand(r.paid)}</td>
                     <td className={cn("whitespace-nowrap px-4 py-2 text-right font-semibold", r.status === "overdue" ? "text-red-700" : r.status === "open" && Number(r.paid) > 0 ? "text-gold-700" : "")}>
                       {formatRand(r.balance)}
                       {r.status === "overdue" && Number(r.paid) > 0 && <div className="text-xs font-normal text-red-600">only {formatRand(r.paid)} paid</div>}
@@ -364,7 +265,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
               </tbody>
             </table>
           </div>
-          {editable && <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">Press <strong>Add payment</strong> on a month (or record payments below with the category <strong>Tuition</strong>). Editing or deleting a payment here or below changes both places. Choose the month each payment is for; the date paid decides whether it was on time or late. A payment without a month goes to the oldest unpaid month.</p>}
+          {editable && <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">Record payments below with the category <strong>Tuition</strong>. Choose the month each payment is for; the date paid decides whether it was on time or late. A payment without a month goes to the oldest unpaid month.</p>}
           {editable && (reminders.data?.length ?? 0) > 0 && (
             <div className="border-t border-slate-100 px-5 py-3 text-sm">
               <div className="mb-1 font-medium text-slate-700">Payment reminders sent</div>
@@ -382,7 +283,6 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
         </>
       )}
     </Card>
-    </div>
   );
 }
 
