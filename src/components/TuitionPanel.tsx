@@ -177,6 +177,13 @@ function MonthActions({ studentId, month, balance, payments, management, onFee }
           className="inline-flex items-center gap-1 rounded-md border border-brand-200 bg-white px-2 py-1 text-xs font-semibold text-brand-800 hover:bg-brand-50">
           <Plus className="h-3.5 w-3.5" /> Add
         </button>
+        {management && payments.length > 0 && (
+          <button type="button" title="Remove a payment from this month"
+            onClick={() => askPaymentAction({ studentId, action: "delete", paymentId: payments[payments.length - 1].id })}
+            className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-50">
+            <Trash2 className="h-3.5 w-3.5" /> Remove
+          </button>
+        )}
         {onFee && (
           <button type="button" onClick={onFee} title="Change the monthly fee"
             className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50">
@@ -201,16 +208,44 @@ function MonthActions({ studentId, month, balance, payments, management, onFee }
 
 export function TuitionPanel({ student, editable }: { student: Student; editable: boolean }) {
   const plan = useFeePlan(student.id);
+  const schedule = useFeeSchedule(student.id, Boolean(plan.data));
   const management = useAuth().hasRole("super_admin");
   const tuitionPays = useTuitionPayments(student.id, editable && Boolean(plan.data));
   const monthValues = planMonths(plan.data?.first_month, plan.data?.plan === "monthly" ? plan.data?.months : 1).map((m) => m.value);
-  const paysFor = (instalment: number) => {
-    const m = monthValues[instalment - 1];
-    return m ? (tuitionPays.data ?? []).filter((p) => (p.for_month ?? p.late_for_month)?.slice(0, 10) === m) : [];
-  };
+  // Which payments belong to which month: a chosen month first; a payment without a month
+  // goes to the oldest month that still owes (as the fee schedule does).
+  const paysByMonth = (() => {
+    const byMonth = new Map<number, { id: string; amount: number; payment_date: string }[]>();
+    const sched = schedule.data ?? [];
+    const left = new Map(sched.map((r) => [r.instalment, Number(r.amount) + Number(r.penalty)]));
+    const loose: { id: string; amount: number; payment_date: string }[] = [];
+    for (const p of tuitionPays.data ?? []) {
+      const m = (p.for_month ?? p.late_for_month)?.slice(0, 10);
+      const k = m ? monthValues.indexOf(m) + 1 : 0;
+      if (k > 0) {
+        byMonth.set(k, [...(byMonth.get(k) ?? []), p]);
+        left.set(k, (left.get(k) ?? 0) - Number(p.amount));
+      } else loose.push(p);
+    }
+    for (const p of loose) {
+      const k = sched.find((r) => (left.get(r.instalment) ?? 0) > 0.005)?.instalment ?? sched[sched.length - 1]?.instalment;
+      if (!k) continue;
+      byMonth.set(k, [...(byMonth.get(k) ?? []), p]);
+      let rest = Number(p.amount);
+      for (const r of sched) {
+        if (rest <= 0) break;
+        const owe = left.get(r.instalment) ?? 0;
+        if (owe <= 0) continue;
+        const take = Math.min(owe, rest);
+        left.set(r.instalment, owe - take);
+        rest -= take;
+      }
+    }
+    return byMonth;
+  })();
+  const paysFor = (instalment: number) => paysByMonth.get(instalment) ?? [];
   const cardRef = useRef<HTMLDivElement>(null);
   const openFee = () => { setEditing(true); setTimeout(() => cardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); };
-  const schedule = useFeeSchedule(student.id, Boolean(plan.data));
   const settings = useInstitutionSettings();
   const [editing, setEditing] = useState(false);
   const [oldPayments, setOldPayments] = useState(false);
