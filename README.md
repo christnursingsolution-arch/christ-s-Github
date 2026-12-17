@@ -901,8 +901,9 @@ The Tuition fees table is fetched fresh with the payment records (every 20 secon
 
 ### Learner score (update 106)
 - Each learner gets a score out of 100: payments 30%, class attendance 30%,
-  work & assessments 20%, attitude & discipline 20% (warnings and early
-  departures from Forms, plus staff Good / Concern notes; last 12 months).
+  work & assessments 20%, attitude & discipline 20% (warnings from Forms,
+  plus staff Good / Concern notes; last 12 months). Update 107: early
+  departure forms (last 12 months) take 5 points each off Class attendance.
   A part with no information yet is left out.
 - Learner file: "Learner score" card with the breakdown, and Good / Concern
   notes (admins, and facilitators for their own learners).
