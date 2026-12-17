@@ -160,7 +160,7 @@ begin
 
     -- Remember what applications owe, so moving the course does not change their fee.
     create temporary table if not exists _course_move_fees (id uuid primary key, fee numeric) on commit drop;
-    delete from _course_move_fees;
+    delete from _course_move_fees where true;
     insert into _course_move_fees select id, registration_fee_due from public.applications where qualification_id = _id;
 
     -- Classes first, so learners keep their own class when they move.
