@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Plus } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, Field, Input, Select, Spinner } from "@/components/ui";
 import { useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
@@ -34,6 +34,7 @@ export default function Qualifications({ editId, onEditOpened }: { editId?: stri
   const [values, setValues] = useState<Values>(EMPTY);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState<Qualification | null>(null);
   // Accreditation number per course (same record as on the QCTO Compliance page).
   const accreditations = useQuery({
     queryKey: ["qualification_accreditations"],
@@ -227,12 +228,98 @@ export default function Qualifications({ editId, onEditOpened }: { editId?: stri
                     {q.course_type !== "cpd" && !q.qcto_code && !q.saqa_id && <span className="text-slate-400">SAQA ID and QCTO code not captured yet</span>}
                   </div>
                 </div>
-                <Button size="sm" variant="outline" onClick={() => open(q)}><Pencil className="h-3.5 w-3.5" /> Edit</Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" onClick={() => open(q)}><Pencil className="h-3.5 w-3.5" /> Edit</Button>
+                  <Button size="sm" variant="outline" className="border-red-200 text-red-700 hover:border-red-300 hover:bg-red-50" onClick={() => setDeleting(deleting?.id === q.id ? null : q)}>
+                    <Trash2 className="h-3.5 w-3.5" /> Delete
+                  </Button>
+                </div>
+                {deleting?.id === q.id && (
+                  <div className="w-full">
+                    <DeleteCourse course={q} all={quals.data ?? []} onClose={() => setDeleting(null)}
+                      onDone={() => { setDeleting(null); queryClient.invalidateQueries(); }} />
+                  </div>
+                )}
               </li>
             ))}
           </ul>
         )}
       </Card>
+    </div>
+  );
+}
+
+/** "Clinical Nursing Skills" for "Online: 2026 Clinical Nursing Skills". */
+const plainTitle = (t: string) => t.toLowerCase().replace(/\bonline\b|\b20\d\d\b|[:()\-–]/g, " ").replace(/\s+/g, " ").trim();
+
+/** Delete a course. Its learners, classes and applications move to another course first (update 104). */
+function DeleteCourse({ course, all, onClose, onDone }: { course: Qualification; all: Qualification[]; onClose: () => void; onDone: () => void }) {
+  const others = all.filter((q) => q.id !== course.id);
+  const counts = useQuery({
+    queryKey: ["course_usage", course.id],
+    queryFn: async () => {
+      const n = async (table: string) => {
+        const { count } = await supabase.from(table).select("id", { count: "exact", head: true }).eq("qualification_id", course.id);
+        return count ?? 0;
+      };
+      const [learners, extra, classes, apps] = await Promise.all([n("students"), n("student_courses"), n("learner_groups"), n("applications")]);
+      return { learners: learners + extra, classes, apps };
+    },
+  });
+  const isOnline = /online/i.test(course.title);
+  const guess = others.find((q) => plainTitle(q.title) === plainTitle(course.title))?.id ?? "";
+  const [moveTo, setMoveTo] = useState(guess);
+  const [asOnline, setAsOnline] = useState(isOnline);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const c = counts.data;
+  const needsMove = Boolean(c && c.learners + c.classes + c.apps > 0);
+
+  async function go() {
+    if (needsMove && !moveTo) { setError("Choose the course to move them to."); return; }
+    const target = others.find((q) => q.id === moveTo)?.title;
+    if (!window.confirm(needsMove ? `Delete "${course.title}" and move everyone to "${target}"?` : `Delete "${course.title}"?`)) return;
+    setBusy(true);
+    setError("");
+    const { error } = await supabase.rpc("delete_course", { _id: course.id, _move_to: needsMove ? moveTo : null, _as_online: needsMove && asOnline } as never);
+    setBusy(false);
+    if (error) {
+      setError(/delete_course|function/i.test(error.message) && /not find|does not exist/i.test(error.message)
+        ? "Please run update 104 in Supabase first (SQL editor), then try again."
+        : error.message.replace(/^MOVE_NEEDED:\s*/, ""));
+      return;
+    }
+    onDone();
+  }
+
+  return (
+    <div className="mt-2 rounded-xl border-2 border-red-200 bg-red-50/40 p-4 text-sm">
+      <p className="font-semibold text-red-800">Delete “{course.title}”</p>
+      {counts.isLoading ? <Spinner /> : !needsMove ? (
+        <p className="mt-1 text-slate-600">No learners, classes or applications are on this course.</p>
+      ) : (
+        <div className="mt-2 space-y-3">
+          <p className="text-slate-700">
+            On this course: <strong>{c!.learners}</strong> learner(s), <strong>{c!.classes}</strong> class(es), <strong>{c!.apps}</strong> application(s).
+            Nobody is deleted – they move to the course you choose, and stay in their own class.
+          </p>
+          <Field label="Move them to which course?">
+            <Select value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>
+              <option value="">— Choose a course —</option>
+              {others.map((q) => <option key={q.id} value={q.id}>{q.title}</option>)}
+            </Select>
+          </Field>
+          <label className="flex items-start gap-2">
+            <input type="checkbox" className="mt-0.5 h-4 w-4" checked={asOnline} onChange={(e) => setAsOnline(e.target.checked)} />
+            <span>Keep them as <strong>Online</strong> learners (their class is marked Online, and they keep the Online Campus).</span>
+          </label>
+        </div>
+      )}
+      {error && <div className="mt-3"><Alert>{error}</Alert></div>}
+      <div className="mt-3 flex gap-2">
+        <Button size="sm" variant="danger" loading={busy} disabled={counts.isLoading} onClick={go}><Trash2 className="h-3.5 w-3.5" /> Delete course</Button>
+        <Button size="sm" variant="outline" onClick={onClose}>Cancel</Button>
+      </div>
     </div>
   );
 }

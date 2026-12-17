@@ -42,6 +42,7 @@ export const HISTORY_CATEGORIES: Record<string, string> = {
 export const ITEM_TYPES: Record<string, string> = {
   invoice: "Invoice",
   quotation: "Quotation",
+  course: "Course",
   email: "Email",
   sms: "SMS",
   whatsapp: "WhatsApp",

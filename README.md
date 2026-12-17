@@ -881,3 +881,12 @@ Run `supabase/migrations/20261216000102_staff_subjects.sql`. When adding or edit
 When adding or editing a staff member, tick the course(s) they teach under
 "Which course do they teach?". Once their login is linked (Facilitator role),
 they see only the learners of those courses, and those learners see them.
+
+### Delete a course + online learners to the online class (update 104)
+- Courses & fees: each course has a **Delete** button (Management). If learners,
+  classes or applications are on it, choose the course to move them to; nobody
+  is deleted and they stay in their own class. Tick "Keep them as Online
+  learners" to mark them and their class Online. Fees already owed stay the same.
+- A learner or applicant who is (or becomes) Online is put automatically in the
+  online class of their course (newest open class that has not ended). A class
+  picked by hand is kept.
