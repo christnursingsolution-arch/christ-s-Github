@@ -382,6 +382,9 @@ export function UniformOrderForm({ student, onDone }: { student: UniformLearner;
   );
 }
 
+/** Stored in collected_by_name when the learner picked the uniform up themselves. */
+const LEARNER_PICKUP = "The learner";
+
 /** Buttons to move an order along: ready, collected, cancel. The learner is emailed. */
 export function UniformOrderActions({ order }: { order: UniformOrder }) {
   const queryClient = useQueryClient();
@@ -392,13 +395,41 @@ export function UniformOrderActions({ order }: { order: UniformOrder }) {
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
 
+  // Who collected the uniform: the learner or someone else (name and surname).
+  const [pickup, setPickup] = useState<null | "learner" | "other">(null);
+  const [pickupName, setPickupName] = useState("");
+  const pickupValue = () => (pickup === "learner" ? LEARNER_PICKUP : pickupName.trim().replace(/\s+/g, " "));
+  function askPickup() {
+    const current = order.collected_by_name ?? "";
+    setPickup(current && current !== LEARNER_PICKUP ? "other" : "learner");
+    setPickupName(current === LEARNER_PICKUP ? "" : current);
+    setError("");
+  }
+  async function savePickup() {
+    if (pickup === "other" && pickupName.trim().split(/\s+/).length < 2) return setError("Type the name and surname of the person who collected it.");
+    if (order.status === "collected") {
+      setBusy(true);
+      setError("");
+      const { error } = await supabase.from("uniform_orders").update({ collected_by_name: pickupValue() } as never).eq("id", order.id);
+      setBusy(false);
+      if (error) return setError(/collected_by_name/.test(error.message) ? "Run database update 105 in Supabase first." : friendlyError(error));
+      setPickup(null);
+      queryClient.invalidateQueries({ queryKey: ["uniforms"] });
+      return;
+    }
+    await setStatus("collected");
+  }
+
   async function setStatus(status: UniformStatus, cancel_reason?: string) {
     setBusy(true);
     setError("");
     setInfo("");
-    const { error } = await supabase.from("uniform_orders").update({ status, cancel_reason: cancel_reason ?? null }).eq("id", order.id);
-    if (error) { setBusy(false); return setError(friendlyError(error)); }
+    const change: Record<string, unknown> = { status, cancel_reason: cancel_reason ?? null };
+    if (status === "collected" && pickup) change.collected_by_name = pickupValue();
+    const { error } = await supabase.from("uniform_orders").update(change as never).eq("id", order.id);
+    if (error) { setBusy(false); return setError(/collected_by_name/.test(error.message) ? "Run database update 105 in Supabase first." : friendlyError(error)); }
     setCancelling(false);
+    setPickup(null);
     if (status === "ready" || status === "cancelled") {
       const r = await sendUniformEmail(order.id);
       setInfo(r.ok ? "Learner emailed." : `Not emailed: ${r.message}`);
@@ -465,11 +496,32 @@ export function UniformOrderActions({ order }: { order: UniformOrder }) {
     );
   }
 
+  if (pickup) {
+    return (
+      <div className="mt-2 space-y-2 rounded-lg border border-brand-200 bg-brand-50/60 p-3 text-sm">
+        <div className="font-semibold text-slate-800">Collected by</div>
+        <div className="flex flex-wrap items-center gap-4">
+          <label className="flex items-center gap-2"><input type="radio" className="accent-brand-700" checked={pickup === "learner"} onChange={() => setPickup("learner")} /> The learner</label>
+          <label className="flex items-center gap-2"><input type="radio" className="accent-brand-700" checked={pickup === "other"} onChange={() => setPickup("other")} /> Someone else</label>
+          {pickup === "other" && (
+            <Input className="h-9 w-64" value={pickupName} onChange={(e) => setPickupName(e.target.value)} placeholder="Name and surname" autoFocus />
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="gold" loading={busy} onClick={savePickup}>{order.status === "collected" ? "Save" : "Mark collected"}</Button>
+          <Button size="sm" variant="ghost" onClick={() => { setPickup(null); setError(""); }}>Back</Button>
+          {error && <span className="text-xs text-red-700">{error}</span>}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2">
       {order.status === "awaiting_payment" && <span className="text-xs text-slate-500">Waiting for Management to approve the payment (Approvals).</span>}
       {order.status === "ordered" && <Button size="sm" variant="outline" loading={busy} onClick={() => setStatus("ready")}>Mark ready</Button>}
-      {(order.status === "ordered" || order.status === "ready") && <Button size="sm" variant="gold" loading={busy} onClick={() => setStatus("collected")}>Mark collected</Button>}
+      {(order.status === "ordered" || order.status === "ready") && <Button size="sm" variant="gold" loading={busy} onClick={askPickup}>Mark collected</Button>}
+      {order.status === "collected" && <Button size="sm" variant="outline" onClick={askPickup}>{order.collected_by_name ? "Change who collected" : "Add who collected"}</Button>}
       {order.status === "ready" && <Button size="sm" variant="ghost" loading={busy} onClick={() => setStatus("ordered")}>Back to ordered</Button>}
       {order.status === "awaiting_payment" && (
         <Button size="sm" variant="ghost" className="text-red-700" onClick={() => { setReason(""); setCancelling(true); }}>Cancel…</Button>
@@ -515,6 +567,7 @@ export function UniformOrderLine({ order }: { order: UniformOrder }) {
         {order.status === "cancelled" ? <s>{formatRand(order.total)}</s> : formatRand(order.total)} · ordered {formatDate(order.created_at)}
         {order.name_on_uniform && ` · name: ${order.name_on_uniform}`}
         {order.collected_at && ` · ${order.received_before ? "received" : "collected"} ${formatDate(order.received_on ?? order.collected_at)}`}
+        {order.status === "collected" && order.collected_by_name && ` · collected by ${order.collected_by_name === LEARNER_PICKUP ? "the learner" : order.collected_by_name}`}
         {order.cancel_reason && ` · cancelled: ${order.cancel_reason}`}
         {order.notes && ` · ${order.notes}`}
       </div>

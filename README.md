@@ -890,3 +890,14 @@ they see only the learners of those courses, and those learners see them.
 - A learner or applicant who is (or becomes) Online is put automatically in the
   online class of their course (newest open class that has not ended). A class
   picked by hand is kept.
+
+### Who collected a uniform (update 105)
+Run `20261217000105_uniform_collected_by.sql` in Supabase. **Mark collected** now asks who picked the
+uniform up: **the learner** or **someone else** (name and surname). It shows on the order as
+"collected by …". For orders that are already collected (also uniforms received before the system),
+use **Add who collected** / **Change who collected**. Undoing "collected" clears it.
+
+### Edit or delete a payment from the tuition schedule
+On a learner's **Tuition fees** schedule, Management sees an **Edit / delete** column: a pencil and a bin
+next to each payment counted for that month (and a list of tuition payments without a month). They use the
+same security code, reason and payment log as the Payments list, and both stay in step.
