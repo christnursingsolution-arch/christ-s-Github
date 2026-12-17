@@ -94,6 +94,7 @@ declare
   dup uuid;
   n_learners int; n_classes int; n_apps int;
   target_title text;
+  fees jsonb := '{}'::jsonb;
 begin
   if not public.has_role(auth.uid(), 'super_admin') then
     raise exception 'Only Management can delete a course.';
@@ -159,9 +160,8 @@ begin
     end loop;
 
     -- Remember what applications owe, so moving the course does not change their fee.
-    create temporary table if not exists _course_move_fees (id uuid primary key, fee numeric) on commit drop;
-    delete from _course_move_fees where true;
-    insert into _course_move_fees select id, registration_fee_due from public.applications where qualification_id = _id;
+    select coalesce(jsonb_object_agg(id::text, registration_fee_due), '{}'::jsonb) into fees
+    from public.applications where qualification_id = _id;
 
     -- Classes first, so learners keep their own class when they move.
     update public.learner_groups set qualification_id = _move_to where qualification_id = _id;
@@ -184,8 +184,8 @@ begin
       end;
     end loop;
 
-    update public.applications a set registration_fee_due = f.fee
-    from _course_move_fees f where a.id = f.id and a.registration_fee_due is distinct from f.fee;
+    update public.applications a set registration_fee_due = (fees ->> a.id::text)::numeric
+    where fees ? a.id::text and a.registration_fee_due is distinct from (fees ->> a.id::text)::numeric;
 
     -- Uniforms keep a list of courses that may order them.
     begin
