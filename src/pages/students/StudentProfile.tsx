@@ -18,6 +18,7 @@ import { BursaryPanel } from "@/components/BursaryPanel";
 import { LearnerItemsPanel } from "@/components/inventory/LearnerItemsPanel";
 import { InvoicesPanel } from "@/components/InvoicesPanel";
 import { SignedFormsPanel } from "@/pages/forms/Forms";
+import { LearnerScoreCard } from "@/components/LearnerScore";
 import { EmailHistory } from "@/components/EmailDelivery";
 import { InboxThread } from "@/components/InboxThread";
 import { BulkDocumentUpload } from "@/components/BulkDocumentUpload";
@@ -592,6 +593,7 @@ export default function StudentProfile() {
           </div>
         </div>
         <div className="space-y-6">
+          <LearnerScoreCard studentId={s.id} staff />
           {documents.isLoading ? <Spinner /> : <DocumentChecklist studentId={s.id} documents={documents.data ?? []} editable={isAdmin} ownerName={`${fullName(s)} (${s.student_number})`} />}
           <SignedFormsPanel studentId={s.id} canSign />
           {isAdmin && <PaymentsPanel studentId={s.id} editable />}

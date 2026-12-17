@@ -48,6 +48,7 @@ import Mailbox from "@/pages/mailbox/Mailbox";
 import Talk, { ApplicantMessages } from "@/pages/communication/Talk";
 import MyHome from "@/pages/MyHome";
 import Courses from "@/pages/settings/Courses";
+import LearnerScores from "@/pages/students/LearnerScores";
 import History from "@/pages/history/History";
 import CardCheck from "@/pages/CardCheck";
 import Gate from "@/pages/gate/Gate";
@@ -136,6 +137,7 @@ export default function App() {
               <Route path="students" element={<RequireRole roles={STAFF}><StudentsList /></RequireRole>} />
               <Route path="students/new" element={<RequireRole roles={ADMIN}><StudentForm /></RequireRole>} />
               <Route path="students/import" element={<RequireRole roles={ADMIN}><ImportLearners /></RequireRole>} />
+              <Route path="scores" element={<RequireRole roles={STAFF}><LearnerScores /></RequireRole>} />
               <Route path="students/:id" element={<RequireRole roles={STAFF}><StudentProfile /></RequireRole>} />
               <Route path="students/:id/card" element={<RequireRole roles={ADMIN}><StudentCardPage /></RequireRole>} />
               <Route path="cards" element={<RequireRole roles={ADMIN}><StudentCardsBatch /></RequireRole>} />

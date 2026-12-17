@@ -898,3 +898,13 @@ they see only the learners of those courses, and those learners see them.
   learner or someone else (name and surname); it shows on the order.
 
 The Tuition fees table is fetched fresh with the payment records (every 20 seconds), so deleting a payment shows in both.
+
+### Learner score (update 106)
+- Each learner gets a score out of 100: payments 30%, class attendance 30%,
+  work & assessments 20%, attitude & discipline 20% (warnings and early
+  departures from Forms, plus staff Good / Concern notes; last 12 months).
+  A part with no information yet is left out.
+- Learner file: "Learner score" card with the breakdown, and Good / Concern
+  notes (admins, and facilitators for their own learners).
+- LEARNERS → Learner scores: every current learner, lowest first, by class.
+- Learners see their own score and notes on My Home.

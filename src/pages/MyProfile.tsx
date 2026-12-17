@@ -1,4 +1,5 @@
 import { useIsOnlineLearner, useMyStudent } from "@/lib/portal";
+import { LearnerScoreCard } from "@/components/LearnerScore";
 import { useQuery } from "@tanstack/react-query";
 import { Camera, ShieldCheck, UserRound } from "lucide-react";
 import { useRef, useState } from "react";
@@ -83,6 +84,7 @@ export default function MyProfile() {
           <PracticalPanel studentId={s.id} staff={false} />
         </div>
         <div className="space-y-6">
+          {s.status === "active" && <LearnerScoreCard studentId={s.id} staff={false} />}
           {s.card_token && <MyCard student={s} />}
           <HoursProgress studentId={s.id} qualificationId={s.qualification_id} />
           <AssessmentsPanel studentId={s.id} staff={false} />

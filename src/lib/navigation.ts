@@ -4,6 +4,7 @@ import {
   type LucideIcon,
   FileSignature,
   Laptop,
+  Gauge,
 } from "lucide-react";
 import type { AppRole } from "./types";
 
@@ -71,6 +72,8 @@ export const NAV_ITEMS: NavItem[] = [
     planned: ["Online application form", "Application review and approval", "Acceptance letters", "Convert approved applicant to learner", "Registration fee capture", "Pending applications report"] },
   { key: "students", label: "Learner files", path: "/students", icon: Users, roles: STAFF, phase: "live", section: "LEARNERS",
     summary: "Digital learner files with automatic student numbers.", planned: [] },
+  { key: "scores", label: "Learner scores", path: "/scores", icon: Gauge, roles: STAFF, phase: "live", section: "LEARNERS",
+    summary: "A score out of 100 per learner from payments, attendance, work and attitude & discipline.", planned: [] },
   { key: "forms", label: "Forms & signatures", path: "/forms", icon: FileSignature, roles: STAFF, phase: "live", section: "LEARNERS",
     summary: "Learners sign early departure forms, warnings, the code of conduct and terms on the signature pad.", planned: [] },
   { key: "documents", label: "Documents", path: "/documents", icon: FileText, roles: ADMIN, phase: "live", section: "LEARNERS",
