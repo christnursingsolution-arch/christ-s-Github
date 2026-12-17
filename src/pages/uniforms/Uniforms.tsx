@@ -135,7 +135,7 @@ function OrdersTab() {
                     {l && <span className="text-slate-500"> · {l.student_number}</span>}
                   </div>
                   <UniformOrderLine order={o} />
-                  <UniformOrderActions order={o} />
+                  <UniformOrderActions order={o} learnerName={l ? fullName(l) : undefined} />
                 </li>
               );
             })}

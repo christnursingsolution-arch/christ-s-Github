@@ -138,7 +138,12 @@ export function UniformOrderForm({ student, onDone }: { student: UniformLearner;
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   // Already paid for and received (e.g. before the system): no POP, shows as Collected.
-  const [already, setAlready] = useState(false);
+  // "no": new order · "ordered": ordered & paid before, not collected yet · "collected": paid and already collected.
+  const [before, setBefore] = useState<"no" | "ordered" | "collected">("no");
+  const already = before !== "no";
+  const learnerFull = `${student.first_names} ${student.surname}`.trim();
+  const [byWho, setByWho] = useState<"learner" | "other">("learner");
+  const [otherName, setOtherName] = useState("");
   const [paidAmount, setPaidAmount] = useState("");
   const [receivedOn, setReceivedOn] = useState(today());
 
@@ -215,25 +220,29 @@ export function UniformOrderForm({ student, onDone }: { student: UniformLearner;
     if (!item) return;
     const amount = Number(paidAmount || total);
     if (!(amount > 0)) return setError("Type the amount the learner paid.");
-    if (!payDate || !receivedOn) return setError("Type the date paid and the date received.");
+    const collected = before === "collected";
+    if (!payDate || (collected && !receivedOn)) return setError(collected ? "Type the date paid and the date collected." : "Type the date paid.");
+    if (collected && byWho === "other" && otherName.trim().split(/\s+/).length < 2) return setError("Type the name and surname of the person who collected it.");
     if (isManagement && !code) return setError("Type your management security code.");
     if (!isManagement && onSite && !code) return setError(ON_SITE_NEEDS_CODE);
     setSaving(true);
     const { data, error } = await supabase.rpc("record_uniform_received" as never, {
       _student_id: student.id,
       _lines: [{ item_id: item.id, size: size || null, colour: colour || null, quantity: qty, name_on_uniform: item.personalised ? nameOn.trim() : null }],
-      _amount: amount, _payment_date: payDate, _received_date: receivedOn, _method: method,
+      _amount: amount, _payment_date: payDate, _received_date: collected ? receivedOn : null, _method: method,
       _notes: notes.trim() || null, _key: code || null,
+      _collected_by: collected ? (byWho === "learner" ? `${learnerFull} (learner)` : otherName.trim()) : null,
     } as never);
     setSaving(false);
-    if (error) return setError(/record_uniform_received/.test(error.message) ? "Run database update 092 in Supabase first." : friendlyError(error));
+    if (error) return setError(/record_uniform_received/.test(error.message) ? "Run database update 105 in Supabase first." : friendlyError(error));
     const res = (data ?? {}) as { status?: string };
     const problem = approvalProblem(res.status);
     if (problem) { setCode(""); return setError(problem); }
     ["uniforms", "payments", "approvals", "invoices"].forEach((k) => queryClient.invalidateQueries({ queryKey: [k] }));
+    const shows = collected ? "paid and collected (Collected)" : "paid and ordered (Ordered) – mark it Collected when it is handed out";
     onDone(res.status === "recorded"
-      ? "Recorded: the uniform shows as paid and received (Collected). No email was sent to the learner."
-      : "Sent to Management for approval. Once approved, the uniform shows as paid and received (Collected).");
+      ? `Recorded: the uniform shows as ${shows}. No email was sent to the learner.`
+      : `Sent to Management for approval. Once approved, the uniform shows as ${shows}.`);
   }
 
   if (items.isLoading || courses.isLoading) return <Spinner />;
@@ -325,20 +334,35 @@ export function UniformOrderForm({ student, onDone }: { student: UniformLearner;
             {item.order_note && <p className="mt-1 text-red-700"><strong>Please note:</strong> {item.order_note}</p>}
           </div>
 
-          <label className={cn("flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm", already ? "border-brand-400 bg-brand-50" : "border-slate-200")}>
-            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand-700" checked={already} onChange={(e) => { setAlready(e.target.checked); setError(""); }} />
-            <span><span className="font-semibold text-slate-800">Already paid and received</span> <span className="text-slate-600">– the learner paid for this uniform and already has it (for example before the system). No proof of payment needed, no email is sent and no stock is taken off. It shows as Collected.</span></span>
-          </label>
+          <div className="rounded-lg border border-slate-200 p-3 text-sm">
+            <div className="mb-2 font-semibold text-slate-800">Was this uniform already ordered before the system?</div>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {([
+                ["no", "No – new order", "Normal order with proof of payment."],
+                ["ordered", "Yes – ordered & paid, not collected yet", "Shows as Ordered. Mark it Collected when it is handed out."],
+                ["collected", "Yes – ordered, paid and collected", "Shows as Collected, with who collected it."],
+              ] as const).map(([v, t, d]) => (
+                <label key={v} className={cn("flex cursor-pointer items-start gap-2 rounded-lg border p-3", before === v ? "border-brand-500 bg-brand-50" : "border-slate-200")}>
+                  <input type="radio" name="uniform-before" className="mt-0.5 h-4 w-4 accent-brand-700" checked={before === v} onChange={() => { setBefore(v); setError(""); }} />
+                  <span><span className="block font-semibold text-slate-800">{t}</span><span className="text-xs text-slate-600">{d}</span></span>
+                </label>
+              ))}
+            </div>
+            {already && <p className="mt-2 text-xs text-slate-500">No proof of payment needed and no email is sent.</p>}
+          </div>
 
           {already ? (
             <div>
-              <h3 className="mb-2 text-sm font-semibold text-slate-800">What was paid and when it was received</h3>
+              <h3 className="mb-2 text-sm font-semibold text-slate-800">{before === "collected" ? "What was paid and when it was collected" : "What was paid"}</h3>
               <div className="grid gap-3 sm:grid-cols-3">
                 <Field label="Amount paid (R)" required hint={`Price now: ${item.sizes.length && !size ? "choose a size" : formatRand(total)}`}>
                   <Input type="number" min="0.01" step="0.01" value={paidAmount} placeholder={total ? total.toFixed(2) : ""} onChange={(e) => setPaidAmount(e.target.value)} />
                 </Field>
                 <Field label="Date paid" required><Input type="date" max={today()} value={payDate} onChange={(e) => setPayDate(e.target.value)} /></Field>
-                <Field label="Date received" required><Input type="date" max={today()} value={receivedOn} onChange={(e) => setReceivedOn(e.target.value)} /></Field>
+                {before === "collected" && <Field label="Date collected" required><Input type="date" max={today()} value={receivedOn} onChange={(e) => setReceivedOn(e.target.value)} /></Field>}
+                {before === "collected" && (
+                  <div className="sm:col-span-3"><CollectedBy learnerName={learnerFull} who={byWho} onWho={setByWho} name={otherName} onName={setOtherName} /></div>
+                )}
                 <Field label="Method" required>
                   <Select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
                     {Object.entries(PAYMENT_METHOD_LABELS).filter(([v]) => v !== "payfast").map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -346,7 +370,7 @@ export function UniformOrderForm({ student, onDone }: { student: UniformLearner;
                 </Field>
                 <div className="sm:col-span-3">
                   <ManagerCodeChoice management={isManagement} onSite={onSite} onSiteChange={setOnSite} code={code} onCodeChange={setCode}
-                    sendLabel="It goes to Management to approve on their Approvals page. Once approved it shows as paid and received." />
+                    sendLabel={`It goes to Management to approve on their Approvals page. Once approved it shows as ${before === "collected" ? "Collected" : "Ordered"}.`} />
                 </div>
               </div>
             </div>
@@ -375,15 +399,31 @@ export function UniformOrderForm({ student, onDone }: { student: UniformLearner;
       )}
 
       <div className="flex gap-2">
-        <Button type="submit" loading={saving} disabled={!item}>{already ? (isManagement || onSite ? "Record as paid and received" : "Send to Management") : isManagement || onSite ? "Capture order" : "Capture order and send payment to Management"}</Button>
+        <Button type="submit" loading={saving} disabled={!item}>{already ? (isManagement || onSite ? (before === "collected" ? "Record as paid and collected" : "Record as ordered and paid") : "Send to Management") : isManagement || onSite ? "Capture order" : "Capture order and send payment to Management"}</Button>
         <Button type="button" variant="outline" onClick={() => onDone("")}>Cancel</Button>
       </div>
     </form>
   );
 }
 
+/** Who collected the uniform: the learner, or someone else (name and surname). */
+function CollectedBy({ learnerName, who, onWho, name, onName }: {
+  learnerName: string; who: "learner" | "other"; onWho: (w: "learner" | "other") => void; name: string; onName: (n: string) => void;
+}) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
+      <div className="mb-2 font-semibold text-slate-800">Collected by</div>
+      <div className="flex flex-wrap gap-4">
+        <label className="flex items-center gap-2"><input type="radio" className="h-4 w-4 accent-brand-700" checked={who === "learner"} onChange={() => onWho("learner")} /> The learner{learnerName ? `: ${learnerName}` : ""}</label>
+        <label className="flex items-center gap-2"><input type="radio" className="h-4 w-4 accent-brand-700" checked={who === "other"} onChange={() => onWho("other")} /> Someone else</label>
+      </div>
+      {who === "other" && <Input className="mt-2 max-w-sm" value={name} onChange={(e) => onName(e.target.value)} placeholder="Name and surname of the person" autoFocus />}
+    </div>
+  );
+}
+
 /** Buttons to move an order along: ready, collected, cancel. The learner is emailed. */
-export function UniformOrderActions({ order }: { order: UniformOrder }) {
+export function UniformOrderActions({ order, learnerName = "" }: { order: UniformOrder; learnerName?: string }) {
   const queryClient = useQueryClient();
   const isManagement = useAuth().hasRole("super_admin");
   const [busy, setBusy] = useState(false);
@@ -391,6 +431,21 @@ export function UniformOrderActions({ order }: { order: UniformOrder }) {
   const [info, setInfo] = useState("");
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
+  const [collecting, setCollecting] = useState(false);
+  const [byWho, setByWho] = useState<"learner" | "other">("learner");
+  const [otherName, setOtherName] = useState("");
+
+  async function markCollected() {
+    if (byWho === "other" && otherName.trim().split(/\s+/).length < 2) return setError("Type the name and surname of the person who collected it.");
+    setBusy(true);
+    setError("");
+    const by = byWho === "learner" ? `${learnerName || "Learner"} (learner)` : otherName.trim();
+    const { error } = await supabase.from("uniform_orders").update({ status: "collected", collected_by_name: by } as never).eq("id", order.id);
+    setBusy(false);
+    if (error) return setError(/collected_by_name/.test(error.message) ? "Run database update 105 in Supabase first." : friendlyError(error));
+    setCollecting(false);
+    ["uniforms", "payments", "approvals"].forEach((k) => queryClient.invalidateQueries({ queryKey: [k] }));
+  }
 
   async function setStatus(status: UniformStatus, cancel_reason?: string) {
     setBusy(true);
@@ -454,6 +509,19 @@ export function UniformOrderActions({ order }: { order: UniformOrder }) {
     />
   );
 
+  if (collecting) {
+    return (
+      <div className="mt-2 space-y-2">
+        <CollectedBy learnerName={learnerName} who={byWho} onWho={setByWho} name={otherName} onName={setOtherName} />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="gold" loading={busy} onClick={markCollected}>Save as collected</Button>
+          <Button size="sm" variant="ghost" onClick={() => { setCollecting(false); setError(""); }}>Back</Button>
+          {error && <span className="text-xs text-red-700">{error}</span>}
+        </div>
+      </div>
+    );
+  }
+
   if (cancelling) {
     return (
       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -469,7 +537,7 @@ export function UniformOrderActions({ order }: { order: UniformOrder }) {
     <div className="mt-2 flex flex-wrap items-center gap-2">
       {order.status === "awaiting_payment" && <span className="text-xs text-slate-500">Waiting for Management to approve the payment (Approvals).</span>}
       {order.status === "ordered" && <Button size="sm" variant="outline" loading={busy} onClick={() => setStatus("ready")}>Mark ready</Button>}
-      {(order.status === "ordered" || order.status === "ready") && <Button size="sm" variant="gold" loading={busy} onClick={() => setStatus("collected")}>Mark collected</Button>}
+      {(order.status === "ordered" || order.status === "ready") && <Button size="sm" variant="gold" loading={busy} onClick={() => { setCollecting(true); setError(""); }}>Mark collected</Button>}
       {order.status === "ready" && <Button size="sm" variant="ghost" loading={busy} onClick={() => setStatus("ordered")}>Back to ordered</Button>}
       {order.status === "awaiting_payment" && (
         <Button size="sm" variant="ghost" className="text-red-700" onClick={() => { setReason(""); setCancelling(true); }}>Cancel…</Button>
@@ -510,6 +578,7 @@ export function UniformOrderLine({ order }: { order: UniformOrder }) {
         {order.quantity > 1 && <span className="text-sm text-slate-600">× {order.quantity}</span>}
         <Badge tone={st.tone}>{st.label}</Badge>
         {order.received_before && <Badge tone="slate">Paid &amp; received before the system</Badge>}
+        {order.status === "collected" && order.collected_by_name && <Badge tone="green">Collected by {order.collected_by_name}</Badge>}
       </div>
       <div className="text-xs text-slate-500">
         {order.status === "cancelled" ? <s>{formatRand(order.total)}</s> : formatRand(order.total)} · ordered {formatDate(order.created_at)}
@@ -582,7 +651,7 @@ export function UniformsPanel({ student, editable }: { student: UniformLearner; 
             <li key={o.id} className="space-y-2 px-5 py-3">
               <UniformOrderLine order={o} />
               {!editable && <UniformTracker status={o.status} cancelReason={o.cancel_reason} />}
-              {editable && <UniformOrderActions order={o} />}
+              {editable && <UniformOrderActions order={o} learnerName={`${student.first_names} ${student.surname}`.trim()} />}
             </li>
           ))}
         </ul>

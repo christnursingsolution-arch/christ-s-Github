@@ -890,3 +890,13 @@ they see only the learners of those courses, and those learners see them.
 - A learner or applicant who is (or becomes) Online is put automatically in the
   online class of their course (newest open class that has not ended). A class
   picked by hand is kept.
+
+### Fee table buttons + uniforms ordered before the system (update 105)
+- Tuition fees table: each month has **Add** (opens the Payments form for that
+  month with the balance filled in), the month's payments with edit / delete
+  (Management), and a pencil by the fee to change the monthly fee. There is one
+  set of payments, so a change in either place shows in both.
+- Uniform order form: "Was this uniform already ordered before the system?" –
+  new order / ordered & paid, not collected yet (shows Ordered) / ordered, paid
+  and collected (shows Collected). "Mark collected" asks who collected it: the
+  learner or someone else (name and surname); it shows on the order.

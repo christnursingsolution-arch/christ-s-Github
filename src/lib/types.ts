@@ -993,6 +993,8 @@ export interface UniformOrder {
   /** Paid and received before the system (update 092). */
   received_before?: boolean;
   received_on?: string | null;
+  /** Who collected it: the learner or another person (update 105). */
+  collected_by_name?: string | null;
 }
 
 export interface UniformAccount {
