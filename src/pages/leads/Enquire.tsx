@@ -55,7 +55,7 @@ export default function Enquire() {
             <div className="space-y-4 text-center">
               <CheckCircle2 className="mx-auto h-12 w-12 text-brand-700" />
               <h1 className="text-xl font-bold text-brand-900">Thank you, {f.name.split(" ")[0]}!</h1>
-              <p className="text-slate-600">We received your details. Someone from the academy will contact you soon.</p>
+              <p className="text-slate-600">We received your details. One of our representatives will contact you soon.</p>
               <p className="text-sm text-slate-600">Ready now? You can apply straight away:</p>
               <a href={APPLICATION_FORM_PATH}><Button variant="gold" className="w-full"><GraduationCap className="h-4 w-4" /> Apply online now</Button></a>
             </div>
@@ -63,7 +63,7 @@ export default function Enquire() {
             <form onSubmit={submit} className="space-y-4">
               <div>
                 <h1 className="text-xl font-bold text-brand-900">I want to study</h1>
-                <p className="text-sm text-slate-600">Leave your details and we will contact you about the course, fees and the next intake.</p>
+                <p className="text-sm text-slate-600">Leave your details and one of our representatives will contact you about the course, fees and the next intake.</p>
               </div>
               <Field label="Name and surname" required><Input capitalize value={f.name} onChange={(e) => set("name")(e.target.value)} autoComplete="name" /></Field>
               <Field label="Cellphone / WhatsApp number" required><Input inputMode="tel" value={f.phone} onChange={(e) => set("phone")(e.target.value)} autoComplete="tel" placeholder="082 123 4567" /></Field>
