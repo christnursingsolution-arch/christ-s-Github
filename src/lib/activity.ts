@@ -43,6 +43,7 @@ export const ITEM_TYPES: Record<string, string> = {
   invoice: "Invoice",
   quotation: "Quotation",
   course: "Course",
+  council_licence: "Council licence",
   email: "Email",
   sms: "SMS",
   whatsapp: "WhatsApp",

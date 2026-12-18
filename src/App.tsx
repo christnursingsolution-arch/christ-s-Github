@@ -73,6 +73,7 @@ import SetPassword from "@/pages/SetPassword";
 import { APPLICATION_FORM_PATH } from "@/lib/utils";
 import { allowedHere, currentPortal, isApplicationsHost, isFinanceHost } from "@/lib/portalHost";
 import { FinanceLayout } from "@/pages/financeportal/FinanceLayout";
+import CouncilLicences from "@/pages/students/CouncilLicences";
 import FinanceOverview from "@/pages/financeportal/FinanceOverview";
 import FinancePayroll from "@/pages/financeportal/FinancePayroll";
 import FinanceExpenses from "@/pages/financeportal/FinanceExpenses";
@@ -152,6 +153,7 @@ export default function App() {
               <Route path="students" element={<RequireRole roles={STAFF}><StudentsList /></RequireRole>} />
               <Route path="students/new" element={<RequireRole roles={ADMIN}><StudentForm /></RequireRole>} />
               <Route path="students/import" element={<RequireRole roles={ADMIN}><ImportLearners /></RequireRole>} />
+              <Route path="licences" element={<RequireRole roles={ADMIN}><CouncilLicences /></RequireRole>} />
               <Route path="scores" element={<RequireRole roles={STAFF}><LearnerScores /></RequireRole>} />
               <Route path="students/:id" element={<RequireRole roles={STAFF}><StudentProfile /></RequireRole>} />
               <Route path="students/:id/card" element={<RequireRole roles={ADMIN}><StudentCardPage /></RequireRole>} />

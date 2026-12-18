@@ -925,3 +925,8 @@ upload, read only – signed at the academy, or read only – for information.
 - **Expenses & bills**: record any expense with a photo or PDF of the slip; set up regular bills such as the building rent once and press "Record payment" each month (a bill can only be recorded once per month).
 - **Reports**: income statement for any period and Excel downloads (payments, expenses, payroll, month-by-month summary, what each learner owes).
 - Database: `expenses`, `recurring_expenses` and a private `expense-receipts` storage bucket, all Management only. Every expense added or deleted is written to History.
+
+### Update 110 – Council licence (SACSSP) for Social Auxiliary Worker learners
+- Only learners on a Social Auxiliary Worker course (main or extra course) see **Council licence (SACSSP)** on My Home and can upload a photo/PDF with the registration number and valid-until date.
+- Administrators and Management see new uploads under **Learners → Council licences** (with a counter) and on the learner file, and **Approve** or **Decline** (a reason is required). The learner gets a notification and can upload again after a decline, or upload a renewed licence later.
+- Files are in the private `council-licences` storage bucket. Uploads, approvals and declines are written to History.
