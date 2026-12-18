@@ -70,3 +70,10 @@ export function applicationLink(formPath: string): string {
 
 /** finance.<domain>: the Finance Portal. */
 export const isFinanceHost = () => currentPortal() === "finance";
+
+/** A public page (no sign-in) on applications.<domain> on your own domain, otherwise on this address. */
+export function publicLink(path: string): string {
+  if (!currentPortal() && !isApplicationsHost()) return `${window.location.origin}${path}`;
+  const port = window.location.port ? `:${window.location.port}` : "";
+  return `${window.location.protocol}//applications.${parts().slice(1).join(".")}${port}${path}`;
+}

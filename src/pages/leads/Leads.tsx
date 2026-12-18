@@ -1,12 +1,13 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MessageCircle, Phone, Plus, Search, Target } from "lucide-react";
+import { Globe, MessageCircle, Phone, Plus, Search, Target } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { BarList, StatTile } from "@/components/charts";
 import { useQualifications } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
 import { cn, formatDate, friendlyError } from "@/lib/utils";
+import { OnlineLinks } from "./OnlineLinks";
 import { followUpState, LEAD_SOURCES, LEAD_STATUS, OPEN_STATUSES, today, whatsappLink, type Lead, type LeadStatus } from "./leadData";
 
 type Tab = "follow" | "open" | LeadStatus | "all";
@@ -36,6 +37,7 @@ export default function Leads() {
   const [source, setSource] = useState("");
   const [course, setCourse] = useState("");
   const [adding, setAdding] = useState(false);
+  const [links, setLinks] = useState(false);
 
   const all = leads.data ?? [];
   const courseName = (l: Lead) => quals.data?.find((q) => q.id === l.qualification_id)?.title ?? l.course_text ?? "";
@@ -69,7 +71,10 @@ export default function Leads() {
   return (
     <div>
       <PageHeader title="Leads" description="Everyone who asked about a course: walk-ins, calls, WhatsApp, Facebook and the website. Follow up until they apply and enrol."
-        actions={<Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add lead</Button>} />
+        actions={<>
+          <Button variant="gold" onClick={() => setLinks(true)}><Globe className="h-4 w-4" /> Get leads online</Button>
+          <Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add lead</Button>
+        </>} />
       {leads.error && <div className="mb-4"><Alert>{friendlyError(leads.error)}</Alert></div>}
 
       <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -79,6 +84,7 @@ export default function Leads() {
         <StatTile label="Enrolled from this month" value={String(enrolledMonth)} note={thisMonth.length ? `${Math.round((enrolledMonth / thisMonth.length) * 100)}% of this month's leads` : "No leads yet this month"} />
       </div>
 
+      {links && <OnlineLinks onClose={() => setLinks(false)} />}
       {adding && <AddLead onClose={() => setAdding(false)} onSaved={(id) => { setAdding(false); navigate(`/leads/${id}`); }} />}
 
       <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
@@ -113,7 +119,7 @@ export default function Leads() {
                         {f === "today" && <Badge tone="gold">Follow up today</Badge>}
                       </div>
                       <div className="text-xs text-slate-500">
-                        {courseName(l) || "Course not known"} · {LEAD_SOURCES[l.source] ?? l.source} · added {formatDate(l.created_at)}
+                        {courseName(l) || "Course not known"} · {LEAD_SOURCES[l.source] ?? l.source}{l.campaign ? ` (${l.campaign})` : ""} · added {formatDate(l.created_at)}
                         {l.last_contact_at ? ` · last contact ${formatDate(l.last_contact_at)}` : " · not contacted yet"}
                       </div>
                     </div>

@@ -63,7 +63,7 @@ export default function LeadDetail() {
   return (
     <div>
       <PageHeader title={l.name}
-        description={`${LEAD_SOURCES[l.source] ?? l.source} · added ${formatDate(l.created_at)}${l.last_contact_at ? ` · last contact ${formatDateTime(l.last_contact_at)}` : " · not contacted yet"}`}
+        description={`${LEAD_SOURCES[l.source] ?? l.source}${l.campaign ? ` (${l.campaign})` : ""}${l.consent_at ? " · agreed to be contacted (POPIA)" : ""} · added ${formatDate(l.created_at)}${l.last_contact_at ? ` · last contact ${formatDateTime(l.last_contact_at)}` : " · not contacted yet"}`}
         actions={<div className="flex flex-wrap items-center gap-2">
           <Badge tone={LEAD_STATUS[l.status].tone}>{LEAD_STATUS[l.status].label}</Badge>
           {f === "overdue" && <Badge tone="red">Follow-up overdue</Badge>}
@@ -100,7 +100,7 @@ export default function LeadDetail() {
                 ))}
                 <li className="border-l-2 border-slate-200 pl-3 text-sm">
                   <div className="text-xs text-slate-500">{formatDateTime(l.created_at)}</div>
-                  <div className="text-slate-600">Lead added ({LEAD_SOURCES[l.source] ?? l.source}){l.website_enquiry_id ? " from the website enquiry form" : ""}</div>
+                  <div className="text-slate-600">Lead added ({LEAD_SOURCES[l.source] ?? l.source}){l.website_enquiry_id ? " from the website enquiry form" : l.consent_at ? " – filled in by the person online" : ""}</div>
                 </li>
               </ol>
             )}

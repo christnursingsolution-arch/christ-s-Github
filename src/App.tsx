@@ -74,6 +74,7 @@ import { APPLICATION_FORM_PATH } from "@/lib/utils";
 import { allowedHere, currentPortal, isApplicationsHost, isFinanceHost } from "@/lib/portalHost";
 import { FinanceLayout } from "@/pages/financeportal/FinanceLayout";
 import Leads from "@/pages/leads/Leads";
+import Enquire from "@/pages/leads/Enquire";
 import LeadDetail from "@/pages/leads/LeadDetail";
 import CouncilLicences from "@/pages/students/CouncilLicences";
 import FinanceOverview from "@/pages/financeportal/FinanceOverview";
@@ -133,6 +134,7 @@ export default function App() {
             <Route path="/admissions/applicationstatus" element={<ApplicationStatus />} />
             <Route path="/:page/applicationstatus" element={<ApplicationStatus />} />
             <Route path="/home" element={<PublicHome />} />
+            <Route path="/enquire" element={<Enquire />} />
             <Route path="/card/:token" element={<CardCheck />} />
             <Route path="/uniform/:token" element={<UniformTrack />} />
             <Route path="/uniform-order/:token" element={<UniformOrderPage />} />

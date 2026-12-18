@@ -937,3 +937,9 @@ upload, read only – signed at the academy, or read only – for information.
 - Each lead has Call / WhatsApp / "Send application link" / Email buttons, a "Write down a contact" form with the next follow-up date, and a timeline of every contact and change.
 - Website enquiries become leads by themselves. When the person applies with the same phone number or email, the lead moves to Applied, and to Enrolled when the application is enrolled.
 - "Where leads come from" shows which adverts work. Only Management can delete a lead. New leads are written to History.
+
+### Update 112 – Leads from online platforms
+- Public page **/enquire** ("I want to study"): people leave their own name, number, course and question, and must tick POPIA consent. On your own domain it opens on applications.<domain>/enquire.
+- **Leads → Get leads online** gives one link and a QR code per platform (Facebook, Instagram, TikTok, Google, WhatsApp, YouTube, LinkedIn, website, posters, radio), with an optional advert/campaign name. Each lead shows where it came from.
+- Someone who asks again is not added twice: their lead gets a note and a follow-up for today. Admins and Management are notified of each new online lead.
+- People are never collected from searches or social media without their consent (POPIA): they fill in the form themselves.

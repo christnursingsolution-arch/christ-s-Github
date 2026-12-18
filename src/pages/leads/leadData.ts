@@ -18,6 +18,8 @@ export interface Lead {
   last_contact_at: string | null;
   notes: string | null;
   website_enquiry_id: string | null;
+  campaign?: string | null;
+  consent_at?: string | null;
   application_id: string | null;
   created_at: string;
 }
@@ -44,7 +46,7 @@ export const OPEN_STATUSES: LeadStatus[] = ["new", "contacted", "interested"];
 
 export const LEAD_SOURCES: Record<string, string> = {
   walk_in: "Walked in", phone: "Phone call", whatsapp: "WhatsApp", facebook: "Facebook", instagram: "Instagram",
-  tiktok: "TikTok", website: "Website", referral: "Friend / learner referral", radio: "Radio", poster: "Poster / flyer",
+  tiktok: "TikTok", google: "Google", youtube: "YouTube", linkedin: "LinkedIn", website: "Website", referral: "Friend / learner referral", radio: "Radio", poster: "Poster / flyer",
   event: "Event / career day", other: "Other",
 };
 
