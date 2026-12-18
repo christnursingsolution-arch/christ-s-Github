@@ -7,6 +7,7 @@ import {
   Gauge,
   Landmark,
   BadgeCheck,
+  Target,
 } from "lucide-react";
 import type { AppRole } from "./types";
 
@@ -69,6 +70,8 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "my-portal", label: "My Staff Portal", path: "/my-portal", icon: BriefcaseBusiness, roles: ["admin", "facilitator", "staff"], phase: "live", inHub: "home",
     summary: "Your own staff portal: messages, work, register and payslips.", planned: [] },
   // LEARNERS
+  { key: "leads", label: "Leads", path: "/leads", icon: Target, roles: ADMIN, phase: "live", section: "LEARNERS",
+    summary: "People interested in a course: follow up until they apply and enrol.", planned: [] },
   { key: "admissions", label: "Admissions", path: "/admissions", icon: UserPlus, roles: ADMIN, phase: "live", section: "LEARNERS",
     summary: "Applications, acceptance and enrolment.",
     planned: ["Online application form", "Application review and approval", "Acceptance letters", "Convert approved applicant to learner", "Registration fee capture", "Pending applications report"] },

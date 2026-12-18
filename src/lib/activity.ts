@@ -44,6 +44,7 @@ export const ITEM_TYPES: Record<string, string> = {
   quotation: "Quotation",
   course: "Course",
   council_licence: "Council licence",
+  lead: "Lead",
   email: "Email",
   sms: "SMS",
   whatsapp: "WhatsApp",

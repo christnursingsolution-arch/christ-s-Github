@@ -930,3 +930,10 @@ upload, read only – signed at the academy, or read only – for information.
 - Only learners on a Social Auxiliary Worker course (main or extra course) see **Council licence (SACSSP)** on My Home and can upload a photo/PDF with the registration number and valid-until date.
 - Administrators and Management see new uploads under **Learners → Council licences** (with a counter) and on the learner file, and **Approve** or **Decline** (a reason is required). The learner gets a notification and can upload again after a decline, or upload a renewed licence later.
 - Files are in the private `council-licences` storage bucket. Uploads, approvals and declines are written to History.
+
+### Update 111 – Leads
+- **Learners → Leads** (administrators and Management): everyone who asked about a course – walk-ins, calls, WhatsApp, Facebook, website and referrals – with a counter for follow-ups that are due.
+- Steps: New → Contacted → Interested → Applied → Enrolled, or Lost (with a reason).
+- Each lead has Call / WhatsApp / "Send application link" / Email buttons, a "Write down a contact" form with the next follow-up date, and a timeline of every contact and change.
+- Website enquiries become leads by themselves. When the person applies with the same phone number or email, the lead moves to Applied, and to Enrolled when the application is enrolled.
+- "Where leads come from" shows which adverts work. Only Management can delete a lead. New leads are written to History.
