@@ -51,6 +51,8 @@ import MyHome from "@/pages/MyHome";
 import Courses from "@/pages/settings/Courses";
 import LearnerScores from "@/pages/students/LearnerScores";
 import History from "@/pages/history/History";
+import SystemUse from "@/pages/usage/SystemUse";
+import { PresenceBeat } from "@/hooks/usePresence";
 import CardCheck from "@/pages/CardCheck";
 import Gate from "@/pages/gate/Gate";
 import Approvals from "@/pages/approvals/Approvals";
@@ -125,6 +127,7 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <BrowserRouter>
+          <PresenceBeat />
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/set-password" element={<SetPassword />} />
@@ -226,6 +229,7 @@ export default function App() {
               <Route path="courses" element={<RequireRole roles={MGMT}><Courses /></RequireRole>} />
               <Route path="mailbox" element={<RequireRole roles={ADMIN}><Mailbox /></RequireRole>} />
               <Route path="history" element={<RequireRole roles={MGMT}><History /></RequireRole>} />
+              <Route path="system-use" element={<RequireRole roles={MGMT}><SystemUse /></RequireRole>} />
               <Route path="settings" element={<RequireRole roles={MGMT}><Settings /></RequireRole>} />
               {PLANNED.map((item) => (
                 <Route key={item.key} path={item.path.slice(1)} element={<RequireRole roles={item.roles}><ModulePlaceholder item={item} /></RequireRole>} />

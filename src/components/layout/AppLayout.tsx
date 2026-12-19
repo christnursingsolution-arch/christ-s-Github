@@ -11,6 +11,7 @@ import { NotificationBell } from "./NotificationBell";
 import { GlobalSearch } from "./GlobalSearch";
 import { PortalPreviewBanner, PortalPreviewMenu } from "./PortalPreview";
 import { useIsOnlineLearner } from "@/lib/portal";
+import { usePresenceList } from "@/hooks/usePresence";
 
 export function AppLayout() {
   const { profile, primaryRole, hasRole, signOut, session } = useAuth();
@@ -158,6 +159,7 @@ export function AppLayout() {
           </div>
           {hasRole("super_admin", "admin", "facilitator") && <GlobalSearch />}
           <div className="flex items-center gap-3">
+            <OnlinePill />
             <PortalPreviewMenu />
             <NotificationBell />
             <div className="hidden text-right sm:block">
@@ -194,5 +196,25 @@ export function AppLayout() {
         </main>
       </div>
     </div>
+  );
+}
+
+/** Management: how many people are signed in right now (green dot), opens "Who's online". */
+function OnlinePill() {
+  const { realRoles } = useAuth();
+  const navigate = useNavigate();
+  const isMgmt = realRoles.includes("super_admin");
+  const list = usePresenceList(isMgmt);
+  if (!isMgmt || list.error || !list.data) return null;
+  const n = list.data.filter((r) => r.online).length;
+  return (
+    <button onClick={() => navigate("/system-use")} title="Who's online" aria-label={`${n} people online now`}
+      className="flex items-center gap-1.5 rounded-full border border-green-200 bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-700 hover:bg-green-100">
+      <span className="relative inline-flex h-2.5 w-2.5">
+        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-500 opacity-60" />
+        <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-green-500" />
+      </span>
+      {n} <span className="hidden sm:inline">online</span>
+    </button>
   );
 }

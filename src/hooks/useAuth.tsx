@@ -93,6 +93,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refresh: () => loadUser(session),
     signOut: async () => {
       sessionStorage.removeItem(PREVIEW_KEY);
+      // Who's online: switch this person's green dot off (never blocks signing out).
+      await Promise.race([supabase.rpc("presence_leave").then(() => undefined, () => undefined), new Promise((r) => setTimeout(r, 1500))]);
       await supabase.auth.signOut();
     },
     realRoles: roles,

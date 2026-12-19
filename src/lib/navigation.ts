@@ -8,6 +8,7 @@ import {
   Landmark,
   BadgeCheck,
   Target,
+  Activity,
 } from "lucide-react";
 import type { AppRole } from "./types";
 
@@ -159,6 +160,8 @@ export const NAV_ITEMS: NavItem[] = [
     summary: "Payments, deregistrations and deletions waiting for management approval.", planned: [] },
   { key: "gate", label: "Gate", path: "/gate", icon: ScanLine, roles: ["super_admin", "admin", "staff"], phase: "live", section: "OVERSIGHT",
     summary: "Scan student cards at the entrance.", planned: [] },
+  { key: "system-use", label: "Who's online", path: "/system-use", icon: Activity, roles: MGMT, phase: "live", section: "OVERSIGHT",
+    summary: "Who is signed in right now in each portal (green dot), and a report of how everyone has used the system.", planned: [] },
   { key: "history", label: "History", path: "/history", icon: History, roles: MGMT, phase: "live", section: "OVERSIGHT",
     summary: "Who printed or downloaded what, and when.", planned: [] },
   // SETTINGS
