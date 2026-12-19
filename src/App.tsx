@@ -42,6 +42,7 @@ import MyPortal from "@/pages/staffportal/MyPortal";
 import StaffInbox from "@/pages/staffportal/StaffInbox";
 import { AwaitingAccess, SetupRequired, WrongPortal } from "@/pages/StatusScreens";
 import { CoursePage, PostPage, PublicHome, VisitorHome } from "@/pages/website/PublicSite";
+import { ModernSite } from "@/pages/website/NewSite";
 import WebsiteAdmin from "@/pages/website/WebsiteAdmin";
 import Communication from "@/pages/communication/Communication";
 import Mailbox from "@/pages/mailbox/Mailbox";
@@ -140,6 +141,15 @@ export default function App() {
             <Route path="/uniform-order/:token" element={<UniformOrderPage />} />
             <Route path="/letter/:token" element={<EnrolmentLetter />} />
             <Route path="/courses/:id" element={<CoursePage />} />
+            {/* Pages of the "Modern" website design */}
+            <Route path="/programmes" element={<ModernSite page="programmes" />} />
+            <Route path="/programmes/:id" element={<ModernSite page="programme" />} />
+            <Route path="/fees" element={<ModernSite page="fees" />} />
+            <Route path="/admissions-info" element={<ModernSite page="admissions" />} />
+            <Route path="/about" element={<ModernSite page="about" />} />
+            <Route path="/faq" element={<ModernSite page="faq" />} />
+            <Route path="/contact" element={<ModernSite page="contact" />} />
+            <Route path="/privacy" element={<ModernSite page="privacy" />} />
             <Route path="/news/:id" element={<PostPage />} />
             <Route path="/payslips/:id" element={<Protected><PayslipPrint /></Protected>} />
             <Route path="/invoices/:id" element={<Protected><InvoicePrint /></Protected>} />

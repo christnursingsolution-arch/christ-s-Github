@@ -10,6 +10,7 @@ import {
   COURSE_CATEGORIES, imageUrl, LAYOUTS, parseLines, parseModules, parsePairs, POST_KINDS, postIsLive, safeUrl, telLink, useWebsiteCourses,
   useWebsiteFaqs, useWebsiteGallery, useWebsitePosts, useWebsiteSettings, useWebsiteTestimonials, websiteError, whatsappLink,
 } from "./websiteShared";
+import { ModernSite } from "./NewSite";
 
 const applyLink = (c?: WebsiteCourse | null) => (c?.qualification_id ? `${APPLICATION_FORM_PATH}?course=${c.qualification_id}` : APPLICATION_FORM_PATH);
 const H = "font-display font-extrabold";
@@ -235,6 +236,7 @@ export function PublicHome() {
   const wanted = new URLSearchParams(location.search).get("layout");
   const layoutPreview = Boolean(wanted && wanted in LAYOUTS && wanted !== (s?.layout ?? "classic"));
   const layout: WebsiteLayout = layoutPreview ? (wanted as WebsiteLayout) : s?.layout && s.layout in LAYOUTS ? s.layout : "classic";
+  if (layout === "modern") return <ModernSite page="home" />;
 
   return (
     <SiteShell s={s} preview={preview}>
@@ -687,6 +689,7 @@ export function CoursePage() {
   useEffect(() => { window.scrollTo(0, 0); }, [id]);
   if (blocked) return <Navigate to="/login" replace />;
   if (courses.isLoading || settings.isLoading) return <div className="flex h-screen items-center justify-center"><Spinner /></div>;
+  if (s?.layout === "modern") return <ModernSite page="programme" />;
   if (!c) return <NotFound s={s} preview={preview} what="programme" />;
 
   const chips = [c.nqf_level && `NQF Level ${c.nqf_level}`, c.credits && `${c.credits} Credits`, c.duration].filter(Boolean) as string[];

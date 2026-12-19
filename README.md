@@ -943,3 +943,9 @@ upload, read only – signed at the academy, or read only – for information.
 - **Leads → Get leads online** gives one link and a QR code per platform (Facebook, Instagram, TikTok, Google, WhatsApp, YouTube, LinkedIn, website, posters, radio), with an optional advert/campaign name. Each lead shows where it came from.
 - Someone who asks again is not added twice: their lead gets a note and a follow-up for today. Admins and Management are notified of each new online lead.
 - People are never collected from searches or social media without their consent (POPIA): they fill in the form themselves.
+
+### Update 113 – New website design ("Modern")
+- The website now has separate pages: Home, **Programmes** (with filters), a page per programme, **Fees**, **Admissions** (`/admissions-info`), **About us**, **FAQ**, **Contact** and **Privacy policy** (POPIA).
+- The update fills in the six programmes (NQF level, credits, SAQA ID, QCTO accreditation, monthly tuition, programme content, career opportunities), the ten FAQ questions and the home page text, and switches the layout to "Modern (full website)". The old five FAQ questions are hidden, not deleted, unless you had changed them.
+- Everything stays editable under **Website**: programmes (new field "Career opportunities"), FAQ & reviews (the "What our students say" section only shows when reviews are added), phone, email and address. You can switch back to another layout under Website → Home page & contact → Website layout.
+- The "I want to study" and "Send an enquiry" forms ask for POPIA consent and arrive under **Leads** (source: website).

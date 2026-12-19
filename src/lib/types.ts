@@ -849,7 +849,7 @@ export interface WebsiteSettings {
   updated_at: string;
 }
 
-export type WebsiteLayout = "classic" | "photo" | "light";
+export type WebsiteLayout = "classic" | "photo" | "light" | "modern";
 
 export interface WebsitePhoto {
   id: string;
@@ -907,6 +907,7 @@ export interface WebsiteCourse {
   learn_points: string | null;
   modules: string | null;
   notice: string | null;
+  careers: string | null;
 }
 
 export type WebsitePostKind = "advert" | "news" | "event";

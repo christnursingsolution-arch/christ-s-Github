@@ -362,7 +362,7 @@ const EMPTY_COURSE = {
   title: "", summary: "", description: "", duration: "", requirements: "", fee_text: "", start_text: "", image_path: null as string | null,
   qualification_id: "", published: true, sort_order: 0 as number | string, category: "qualification" as WebsiteCourseCategory, course_type: "",
   nqf_level: "" as number | string, credits: "" as number | string, entry_text: "", registration_fee_text: "", monthly_fee_text: "",
-  saqa_id: "", curriculum_code: "", accreditation_no: "", delivery: "", learn_points: "", modules: "", notice: "",
+  saqa_id: "", curriculum_code: "", accreditation_no: "", delivery: "", learn_points: "", modules: "", notice: "", careers: "",
 };
 const intOrNull = (x: number | string) => (String(x).trim() === "" || Number.isNaN(Number(x)) ? null : Math.round(Number(x)));
 const txt = (x: string) => x.trim() || null;
@@ -455,7 +455,7 @@ function CourseForm({ course, onDone }: { course: WebsiteCourse | null; onDone: 
       category: v.category, course_type: txt(v.course_type), nqf_level: intOrNull(v.nqf_level), credits: intOrNull(v.credits),
       entry_text: txt(v.entry_text), registration_fee_text: txt(v.registration_fee_text), monthly_fee_text: txt(v.monthly_fee_text),
       saqa_id: txt(v.saqa_id), curriculum_code: txt(v.curriculum_code), accreditation_no: txt(v.accreditation_no), delivery: txt(v.delivery),
-      learn_points: txt(v.learn_points), modules: txt(v.modules), notice: txt(v.notice),
+      learn_points: txt(v.learn_points), modules: txt(v.modules), notice: txt(v.notice), careers: txt(v.careers),
     };
     if (row.nqf_level !== null && (row.nqf_level < 1 || row.nqf_level > 10)) { setBusy(false); return setError("NQF level must be between 1 and 10."); }
     const { error } = course
@@ -503,6 +503,7 @@ function CourseForm({ course, onDone }: { course: WebsiteCourse | null; onDone: 
         <Field label="Short description" className="sm:col-span-2"><Textarea rows={2} maxLength={400} value={v.summary} onChange={set("summary")} /></Field>
         <Field label="More information (optional)" className="sm:col-span-2"><Textarea rows={4} value={v.description} onChange={set("description")} placeholder="Career opportunities, practical training…" /></Field>
         <Field label="What you will learn" hint="One per line." className="sm:col-span-2"><Textarea rows={4} value={v.learn_points} onChange={set("learn_points")} /></Field>
+        <Field label="Career opportunities" hint="One per line. Shown on the programme page (Modern website)." className="sm:col-span-2"><Textarea rows={3} value={v.careers} onChange={set("careers")} /></Field>
         <Field label="Documents / requirements to apply" hint="One per line (optional)." className="sm:col-span-2"><Textarea rows={3} value={v.requirements} onChange={set("requirements")} /></Field>
         <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
           <Field label="SAQA ID"><Input value={v.saqa_id} onChange={set("saqa_id")} /></Field>

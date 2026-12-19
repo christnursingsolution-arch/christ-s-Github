@@ -14,6 +14,7 @@ export const LAYOUTS: Record<WebsiteLayout, { name: string; description: string 
   classic: { name: "Classic", description: "Green top with your photo next to the heading – the original design." },
   photo: { name: "Big photo", description: "Your photo fills the whole top of the page with the heading on it – bold and eye-catching." },
   light: { name: "Light & fresh", description: "Soft light colours, a rounded photo and green text – calm and modern." },
+  modern: { name: "Modern (full website)", description: "The new design: separate pages for Programmes, Fees, Admissions, About us, FAQ, Contact and Privacy policy." },
 };
 
 export const COURSE_CATEGORIES: Record<WebsiteCourseCategory, string> = {
