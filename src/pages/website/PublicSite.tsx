@@ -12,6 +12,7 @@ import {
 } from "./websiteShared";
 import { ModernSite } from "./NewSite";
 import { WhatsAppFloat, WhatsAppIcon } from "./WhatsAppButton";
+import { FeeNotice } from "./FeeNotice";
 
 const applyLink = (c?: WebsiteCourse | null) => (c?.qualification_id ? `${APPLICATION_FORM_PATH}?course=${c.qualification_id}` : APPLICATION_FORM_PATH);
 const H = "font-display font-extrabold";
@@ -336,6 +337,7 @@ export function PublicHome() {
               </div>
             ))}
           </div>
+          <FeeNotice contactHref="/home#contact" className="mt-6" />
         </Section>
       )}
 
@@ -767,6 +769,7 @@ export function CoursePage() {
               {c.monthly_fee_text && <div className="flex justify-between text-[15px]"><span>Monthly fee{c.duration ? ` (${c.duration})` : ""}</span><strong className="text-site-rust">{c.monthly_fee_text}</strong></div>}
               {c.fee_text && <div className="flex justify-between border-t border-site-line pt-3 text-[17px]"><span className="font-semibold">Full programme cost</span><strong className="text-site-green">{c.fee_text}</strong></div>}
               {s?.payment_terms && <p className="rounded-lg bg-site-mint p-3 text-[13px] leading-normal text-site-text">{s.payment_terms}</p>}
+              <FeeNotice contactHref="/home#contact" compact />
             </>
           )}
           {applyOpen && <Link to={applyLink(c)} className={cn(BTN_GREEN, "py-3.5 text-base")}>Apply now</Link>}

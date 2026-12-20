@@ -9,6 +9,7 @@ import { APPLICATION_FORM_PATH, cn, friendlyError } from "@/lib/utils";
 import { imageUrl, parseLines, safeUrl, telLink, useWebsiteCourses, useWebsiteFaqs, useWebsiteSettings, useWebsiteTestimonials, websiteError, whatsappLink } from "./websiteShared";
 import { PRIVACY_SECTIONS, PRIVACY_UPDATED } from "./privacyText";
 import { WhatsAppFloat, WhatsAppIcon } from "./WhatsAppButton";
+import { FeeNotice } from "./FeeNotice";
 
 /*
  * The "Modern" website (Website → Home page & contact → Website layout → Modern).
@@ -587,7 +588,8 @@ function ProgrammesPage({ d }: { d: SiteData }) {
           ))}
         </div>
         <CourseGrid list={list} d={d} />
-        <p className="mt-8 rounded-md border-l-4 border-[#1c8452] bg-[#e9f4ee] px-5 py-4 text-sm leading-relaxed">
+        {d.s?.show_fees !== false && <FeeNotice contactHref={SITE_PATHS.contact} className="mt-8" />}
+        <p className="mt-6 rounded-md border-l-4 border-[#1c8452] bg-[#e9f4ee] px-5 py-4 text-sm leading-relaxed">
           <strong>Interested in a career in nursing?</strong> Our programmes build a solid foundation in patient care, communication and professional practice, and some of our students have gone on to further their studies in nursing. Our admissions team will gladly guide you on the pathway that suits your goals.
         </p>
       </Section>
@@ -673,7 +675,7 @@ function ProgrammePage({ d, c }: { d: SiteData; c: WebsiteCourse }) {
                 <p className="text-[34px] font-extrabold leading-tight text-[#0b5a3c]">{c.monthly_fee_text}</p>
                 {m && <p className="text-sm font-semibold">Spread across {m} convenient monthly instalments.</p>}
                 {c.registration_fee_text && <p className="mt-1 text-sm">Registration fee: <strong>{c.registration_fee_text}</strong></p>}
-                <p className="mt-2 text-xs text-[#5b6660]">Fees for bursary and sponsored students differ. <Link to={SITE_PATHS.contact} className={LINK}>Request a quotation</Link>.</p>
+                <FeeNotice contactHref={SITE_PATHS.contact} compact className="mt-3" />
               </div>
             )}
             {careers.length > 0 && (
@@ -729,9 +731,7 @@ function FeesPage({ d }: { d: SiteData }) {
             </tbody>
           </table>
         </div>
-        <p className="mt-4 rounded-md border-l-4 border-[#f5c400] bg-[#fff8dc] px-4 py-3 text-sm">
-          Fees for students funded by a bursary or sponsor differ from the fees above. Sponsors and employers may <Link to={SITE_PATHS.contact} className={LINK}>contact our office</Link> for a formal quotation.
-        </p>
+        <FeeNotice contactHref={SITE_PATHS.contact} className="mt-5" />
       </Section>
       <Section tint>
         <div className="grid gap-5 md:grid-cols-2">
