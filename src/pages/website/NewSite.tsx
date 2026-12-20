@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router-dom";
-import { Award, BadgeCheck, Check, CheckCircle2, ChevronDown, HeartHandshake, Mail, MapPin, Menu, Phone, Quote, ShieldCheck, Users, X } from "lucide-react";
+import { Award, BadgeCheck, Check, CheckCircle2, ChevronDown, Mail, MapPin, Menu, Phone, Quote, ShieldCheck, Users, X } from "lucide-react";
 import { Alert, Spinner, nameCase } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
@@ -8,6 +8,7 @@ import type { WebsiteCourse, WebsiteFaq, WebsiteSettings, WebsiteTestimonial } f
 import { APPLICATION_FORM_PATH, cn, friendlyError } from "@/lib/utils";
 import { imageUrl, parseLines, safeUrl, telLink, useWebsiteCourses, useWebsiteFaqs, useWebsiteSettings, useWebsiteTestimonials, websiteError, whatsappLink } from "./websiteShared";
 import { PRIVACY_SECTIONS, PRIVACY_UPDATED } from "./privacyText";
+import { WhatsAppFloat, WhatsAppIcon } from "./WhatsAppButton";
 
 /*
  * The "Modern" website (Website → Home page & contact → Website layout → Modern).
@@ -57,7 +58,7 @@ function contact(s: WebsiteSettings | null | undefined) {
   const lines = (s?.address || "16 Market Street, Kimberley, 8301").split("\n").map((l) => l.trim()).filter(Boolean);
   const map = safeUrl(s?.map_url) ?? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(lines.join(", "))}`;
   return {
-    phone, whatsapp, lines, map, email: s?.email || null, hours: s?.office_hours || null,
+    phone, whatsapp, lines, map, email: s?.email || null, email2: s?.email2 || null, hours: s?.office_hours || null,
     tel: telLink(phone), wa: whatsappLink(whatsapp, "Hello, I would like to know more about your programmes."),
     facebook: safeUrl(s?.facebook_url), instagram: safeUrl(s?.instagram_url), tiktok: safeUrl(s?.tiktok_url),
   };
@@ -160,7 +161,6 @@ function Shell({ d, children }: { d: SiteData; children: ReactNode }) {
             {NAV.map(([label, path]) => (
               <Link key={path} to={path} className={cn("rounded-md px-3 py-2 text-sm font-semibold no-underline", isActive(path, pathname) ? "bg-[#e9f4ee] text-[#0b5a3c] shadow-[inset_0_-2px_0_#0f6b45]" : "text-[#26342c] hover:bg-[#f1f5f2]")}>{label}</Link>
             ))}
-            <Link to="/login" className="ml-2 px-2 text-sm font-semibold text-[#10241a] underline underline-offset-4">Student Portal</Link>
             {applyOpen && <Link to={APPLICATION_FORM_PATH} className={cn(BTN_GREEN, "ml-2 py-2.5")}>Apply online</Link>}
           </nav>
           <button type="button" onClick={() => setOpen(!open)} className="rounded-md p-2 text-[#10241a] lg:hidden" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open}>
@@ -172,13 +172,13 @@ function Shell({ d, children }: { d: SiteData; children: ReactNode }) {
             {NAV.map(([label, path]) => (
               <Link key={path} to={path} className={cn("block rounded-md px-3 py-3 font-semibold no-underline", isActive(path, pathname) ? "bg-[#e9f4ee] text-[#0b5a3c]" : "text-[#26342c]")}>{label}</Link>
             ))}
-            <Link to="/login" className="block px-3 py-3 font-semibold text-[#10241a] underline">Student Portal</Link>
             {applyOpen && <Link to={APPLICATION_FORM_PATH} className={cn(BTN_GREEN, "mt-2 w-full")}>Apply online</Link>}
           </nav>
         )}
       </header>
       <main>{children}</main>
       <Footer d={d} />
+      <WhatsAppFloat href={contact(s).wa} />
     </div>
   );
 }
@@ -217,9 +217,10 @@ function Footer({ d }: { d: SiteData }) {
           </div>
           <p className="mt-3 text-[13px] text-white/85">
             {c.tel ? <a href={c.tel} className="text-white/85 no-underline hover:text-white">{c.phone}</a> : c.phone}
-            {c.wa && <> · <a href={c.wa} target="_blank" rel="noreferrer" className="text-white/85 no-underline hover:text-white">WhatsApp</a></>}
+            {c.wa && <> · <a href={c.wa} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-white/85 no-underline hover:text-white"><WhatsAppIcon className="h-3.5 w-3.5" color="#25D366" /> WhatsApp</a></>}
           </p>
-          {c.email && <a href={`mailto:${c.email}`} className="text-[13px] text-white/85 no-underline hover:text-white">{c.email}</a>}
+          {c.email && <a href={`mailto:${c.email}`} className="block text-[13px] text-white/85 no-underline hover:text-white">{c.email}</a>}
+          {c.email2 && <a href={`mailto:${c.email2}`} className="block text-[13px] text-white/85 no-underline hover:text-white">{c.email2}</a>}
         </div>
       </div>
       <div className="mx-auto flex max-w-[1200px] flex-col gap-3 border-t border-white/15 px-4 py-5 text-xs text-white/70 sm:flex-row sm:items-center sm:justify-between sm:px-6">
@@ -927,13 +928,15 @@ function FaqPage({ d }: { d: SiteData }) {
   );
 }
 
+const WaIcon = ({ className }: { className?: string }) => <WhatsAppIcon className={cn(className, "!text-[#25D366]")} />;
+
 // ---------------------------------------------------------------------
 // Contact
 // ---------------------------------------------------------------------
 function ContactPage({ d }: { d: SiteData }) {
   const c = contact(d.s);
   const social = [c.facebook && ["Facebook", c.facebook], c.instagram && ["Instagram", c.instagram], c.tiktok && ["TikTok", c.tiktok]].filter(Boolean) as [string, string][];
-  const Row = ({ icon: Icon, label, children }: { icon: typeof Phone; label: string; children: ReactNode }) => (
+  const Row = ({ icon: Icon, label, children }: { icon: (p: { className?: string }) => ReactNode; label: string; children: ReactNode }) => (
     <div className="flex gap-3 border-b border-[#e3e8e4] py-3.5 last:border-0">
       <Icon className="mt-0.5 h-5 w-5 shrink-0 text-[#0f6b45]" aria-hidden />
       <div><p className="text-xs text-[#5b6660]">{label}</p><div className="text-[15px] font-semibold">{children}</div></div>
@@ -948,8 +951,12 @@ function ContactPage({ d }: { d: SiteData }) {
           <div className="space-y-5">
             <div className={cn(CARD, "px-5 py-1")}>
               <Row icon={Phone} label="Telephone">{c.tel ? <a href={c.tel} className="text-[#10241a] no-underline">{c.phone}</a> : c.phone}</Row>
-              {c.wa && <Row icon={HeartHandshake} label="WhatsApp"><a href={c.wa} target="_blank" rel="noreferrer" className="text-[#10241a] no-underline">{c.whatsapp}</a></Row>}
-              {c.email && <Row icon={Mail} label="Email"><a href={`mailto:${c.email}`} className="break-all text-[#10241a] no-underline">{c.email}</a></Row>}
+              {c.wa && <Row icon={WaIcon} label="WhatsApp"><a href={c.wa} target="_blank" rel="noreferrer" className="text-[#10241a] no-underline">{c.whatsapp}</a></Row>}
+              {(c.email || c.email2) && (
+                <Row icon={Mail} label="Email">
+                  {[c.email, c.email2].filter(Boolean).map((e) => <a key={e} href={`mailto:${e}`} className="block break-all text-[#10241a] no-underline">{e}</a>)}
+                </Row>
+              )}
               {social.length > 0 && (
                 <Row icon={Users} label="Social media">
                   {social.map(([label, url], i) => <span key={label}>{i > 0 && " · "}<a href={url} target="_blank" rel="noreferrer" className={LINK}>{label}</a></span>)}

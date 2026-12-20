@@ -96,7 +96,7 @@ from (values
   ('Do Social Auxiliary Worker students register with a professional council?', 'Yes. Social Auxiliary Worker students register with the South African Council for Social Service Professions (SACSSP). Christ Nursing Solutions is recognised by the SACSSP as a skills development provider.', 7),
   ('Are classes presented face-to-face or online?', 'Classes are offered face-to-face and online, depending on the programme selected. The available mode of study is confirmed during the application process.', 8),
   ('How can I verify the accreditation?', 'SAQA IDs and QCTO accreditation numbers are published on each programme page and on our About us page. Accreditation may be verified on the QCTO website at qcto.org.za, or by contacting the QCTO directly. Our CPD programmes are accredited by the SA CPD Body under accreditation number 50502026/0031.', 9),
-  ('What is the Student Portal?', 'The Student Portal gives enrolled students access to their learning information and resources. It is available from the top of every page.', 10)
+  ('What is the Student Portal?', 'The Student Portal gives enrolled students access to their learning information and resources. Learners sign in at student.christnursingsolution.co.za, or through the Student Portal link at the bottom of every page.', 10)
 ) as v(q, a, s)
 where not exists (select 1 from public.website_faqs f where f.question = v.q);
 
