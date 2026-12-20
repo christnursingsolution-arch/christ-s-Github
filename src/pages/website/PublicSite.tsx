@@ -119,7 +119,7 @@ function Footer({ s }: { s: WebsiteSettings | null | undefined }) {
       <div className="mx-auto grid max-w-[1200px] gap-7 px-6 pb-7 pt-14 text-sm leading-[1.7] sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <h3 className={cn(H, "text-lg text-white")}>{s?.site_name || "Christ Nursing Solutions"}</h3>
-          <p className="mt-2">{s?.tagline ? `${s.tagline} training` : "Training"}{s?.address ? ` in ${s.address.split("\n").pop()?.split(",")[0]}` : ""}.{s?.company_reg && <><br />Reg. No. {s.company_reg}</>}</p>
+          <p className="mt-2">{s?.tagline ? (/training/i.test(s.tagline) ? s.tagline : `${s.tagline} training`) : "Training"}{s?.address ? ` in ${s.address.split("\n").pop()?.split(",")[0]}` : ""}.{s?.company_reg && <><br />Reg. No. {s.company_reg}</>}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {socials.map(([url, label]) => safeUrl(url) && (
               <a key={label} href={safeUrl(url)!} target="_blank" rel="noopener noreferrer" className="rounded-full bg-site-green px-3 py-1 text-xs font-semibold text-white hover:bg-site-mid">{label}</a>
