@@ -205,7 +205,6 @@ function Footer({ d }: { d: SiteData }) {
             <li><Link to={SITE_PATHS.fees} className={F}>Tuition fees</Link></li>
             <li><Link to={SITE_PATHS.admissions} className={F}>Admissions</Link></li>
             <li><Link to={APPLICATION_FORM_PATH} className={F}>Apply online</Link></li>
-            <li><Link to="/login" className={F}>Student Portal</Link></li>
             <li><Link to={SITE_PATHS.faq} className={F}>FAQ</Link></li>
           </ul>
         </div>

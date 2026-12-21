@@ -151,7 +151,6 @@ function Footer({ s }: { s: WebsiteSettings | null | undefined }) {
             <Link to="/home#fees" className="text-site-soft hover:text-white">Fees</Link>
             <Link to="/home#faq" className="text-site-soft hover:text-white">FAQ</Link>
             <Link to="/privacy" className="text-site-soft hover:text-white">Privacy policy</Link>
-            <Link to="/login" className="text-site-soft hover:text-white">Staff & learner login</Link>
           </p>
         </div>
       </div>
