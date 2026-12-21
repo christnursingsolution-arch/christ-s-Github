@@ -150,11 +150,12 @@ function Footer({ s }: { s: WebsiteSettings | null | undefined }) {
             <Link to="/applicationstatus" className="text-site-soft hover:text-white">Track my application</Link>
             <Link to="/home#fees" className="text-site-soft hover:text-white">Fees</Link>
             <Link to="/home#faq" className="text-site-soft hover:text-white">FAQ</Link>
+            <Link to="/privacy" className="text-site-soft hover:text-white">Privacy policy</Link>
             <Link to="/login" className="text-site-soft hover:text-white">Staff & learner login</Link>
           </p>
         </div>
       </div>
-      <p className="mx-auto max-w-[1200px] border-t border-[#2C5A3C] px-6 pb-7 pt-4 text-[13px]">© {new Date().getFullYear()} {s?.site_name || "Christ Nursing Solutions"}. All rights reserved.</p>
+      <p className="mx-auto max-w-[1200px] border-t border-[#2C5A3C] px-6 pb-7 pt-4 text-[13px]">© {new Date().getFullYear()} {s?.site_name || "Christ Nursing Solutions"}. All rights reserved. · <Link to="/privacy" className="text-site-soft underline hover:text-white">Privacy policy</Link></p>
     </footer>
   );
 }
