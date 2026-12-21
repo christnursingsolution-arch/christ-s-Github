@@ -10,7 +10,7 @@
 //
 // It also sends REMINDERS – to approved applicants who have not yet returned their
 // signed onboarding documents, and to learners whose monthly tuition is not yet
-// paid (2 days before the payment window, when it opens, and on the last day),
+// paid (on the 25th when the payment window opens, and on the 7th, the last day),
 // and emails the office when a QCTO accreditation or compliance document is
 // about to expire: call it with { "run": "reminders" } once a day
 // (Supabase Cron), with the header  x-cron-secret: <REMINDER_SECRET>,
@@ -419,8 +419,8 @@ function classDetails(ctx: Awaited<ReturnType<typeof loadContext>>) {
 
 
 // ------------------------------------------------------------------
-// Tuition payment reminders (monthly plans): 2 days before the payment
-// window opens, the day it opens, and the last day to pay – only for a
+// Tuition payment reminders (monthly plans): only on the day the payment
+// window opens (25th) and on the last day to pay (7th) – only for a
 // month that is not yet fully paid in the system.
 // ------------------------------------------------------------------
 const addDays = (iso: string, n: number) => {
@@ -626,7 +626,6 @@ async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, s
     for (const r of unpaid) {
       const w = String(r.window_opens).slice(0, 10);
       const d = String(r.due_date).slice(0, 10);
-      if (today === addDays(w, -2)) { kind = "upcoming"; row = r; break; }
       if (today === w) { kind = "open"; row = r; break; }
       if (today === d) { kind = "last-day"; row = r; break; }
     }

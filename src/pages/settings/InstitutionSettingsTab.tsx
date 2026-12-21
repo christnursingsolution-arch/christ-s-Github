@@ -180,8 +180,8 @@ export default function InstitutionSettingsTab() {
           <span>
             <span className="font-medium text-slate-800">Send automatic payment reminders</span>
             <span className="block text-slate-500">
-              Learners who have not paid (or whose payment is not yet captured) get an email – and an SMS if SMS is switched on – 2 days before payments open,
-              on the day payments open, and on the last day to pay. Learners who have paid in full for the month get nothing.
+              Learners who have not paid (or whose payment is not yet captured) get an email – and an SMS if SMS is switched on – only twice a month:
+              on the 25th (payments open) and on the 7th (last day to pay). Learners who have paid in full for the month get nothing.
             </span>
           </span>
         </label>

@@ -83,8 +83,9 @@ All invoices are listed under Financial Management → Invoices; learners see th
 
 ## Payment reminders ✅ (migration 012)
 
+- Since 21 Dec 2026: reminders go out **only on the 25th and the 7th** (the 23rd reminder was removed).
+
 - The same daily 08:00 job also emails (and SMSes, if SMS is on) learners on a payment plan whose month is **not fully paid in the system**:
-  - on the **23rd** – "payments open on the 25th";
   - on the **25th** – "your monthly payment is now due";
   - on the **7th** – "today is the last day to pay; the late fee applies from tomorrow".
 - Each reminder shows the amount for the month, any overdue amount from earlier months (with penalties), the bank details and the student number as reference.
