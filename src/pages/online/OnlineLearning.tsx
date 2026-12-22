@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Eye, EyeOff, ExternalLink, Laptop, Paperclip, Pencil, Plus, Trash2 } from "lucide-react";
-import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
+import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { useTeachingGroups } from "@/hooks/useTeachingGroups";
 import { useAuth } from "@/hooks/useAuth";
 import { lookup, useModules } from "@/hooks/useReferenceData";
@@ -25,7 +25,7 @@ export default function OnlineLearning() {
   useEffect(() => { if (!groupId && list.length) setGroupId(list[0].id); }, [list, groupId]);
   const group = list.find((g) => g.id === groupId);
   const items = useOnlineItems(groupId ? [groupId] : []);
-  const [tab, setTab] = useState<"work" | "marking">("work");
+  const [tab, setTab] = useState<"work" | "marking" | "progress">("work");
   const [editing, setEditing] = useState<OnlineItem | "new" | null>(null);
 
   if (groups.isLoading) return <Spinner />;
@@ -44,9 +44,9 @@ export default function OnlineLearning() {
                 </Select>
               </Field>
               <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
-                {(["work", "marking"] as const).map((t) => (
+                {(["work", "marking", ...(isAdmin && group?.learning_mode === "online" ? ["progress"] as const : [])] as const).map((t) => (
                   <button key={t} onClick={() => setTab(t)} className={cn("rounded-lg px-4 py-2 text-sm", tab === t ? "bg-brand-800 font-semibold text-white" : "text-slate-600")}>
-                    {t === "work" ? "Work" : "Marking"}
+                    {t === "work" ? "Work" : t === "marking" ? "Marking" : "Progress"}
                   </button>
                 ))}
               </div>
@@ -59,6 +59,8 @@ export default function OnlineLearning() {
             <Alert tone="gold">Online learning is not switched on yet. Run database update 098 (supabase/migrations/20261215000098_online_learning.sql) in Supabase.</Alert>
           ) : items.isLoading ? <Spinner /> : tab === "work" ? (
             <WorkTab group={group} classes={isAdmin ? list : []} items={items.data ?? []} editing={editing} setEditing={setEditing} />
+          ) : tab === "progress" && isAdmin ? (
+            <ProgressTab groupId={groupId} />
           ) : (
             <MarkingTab groupId={groupId} tasks={(items.data ?? []).filter((i) => i.kind === "task")} />
           )}
@@ -349,6 +351,71 @@ function ItemForm({ groupId, qualificationId, otherClasses, modules, item, onDon
 }
 
 interface Learner { id: string; first_names: string; surname: string; student_number: string | null }
+
+/** Management / administrators: each online learner's own overall progress %. */
+function ProgressTab({ groupId }: { groupId: string }) {
+  const qc = useQueryClient();
+  const learners = useQuery({
+    queryKey: ["online-class-progress", groupId],
+    queryFn: () => fetchClassLearners<Learner & { online_progress: number | null }>(groupId, ["active", "pending"], "id, first_names, surname, student_number, online_progress"),
+  });
+  const [vals, setVals] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState<{ tone: "green" | "red"; text: string } | null>(null);
+  useEffect(() => {
+    if (learners.data) setVals(Object.fromEntries(learners.data.map((l) => [l.id, l.online_progress != null ? String(Math.round(Number(l.online_progress))) : ""])));
+  }, [learners.data]);
+
+  async function save() {
+    setMsg(null);
+    const changed = (learners.data ?? []).filter((l) => (vals[l.id] ?? "") !== (l.online_progress != null ? String(Math.round(Number(l.online_progress))) : ""));
+    for (const l of changed) {
+      const v = vals[l.id].trim();
+      if (v && (Number.isNaN(Number(v)) || Number(v) < 0 || Number(v) > 100)) return setMsg({ tone: "red", text: `${l.first_names} ${l.surname}: type a number from 0 to 100.` });
+    }
+    setSaving(true);
+    for (const l of changed) {
+      const v = vals[l.id].trim();
+      const { error } = await supabase.from("students").update({ online_progress: v ? Number(v) : null } as never).eq("id", l.id);
+      if (error) {
+        setSaving(false);
+        return setMsg({ tone: "red", text: /online_progress/.test(error.message) ? "Run database update 121 in Supabase first." : friendlyError(error) });
+      }
+    }
+    setSaving(false);
+    setMsg({ tone: "green", text: changed.length ? `Saved for ${changed.length} learner${changed.length === 1 ? "" : "s"}.` : "Nothing changed." });
+    qc.invalidateQueries({ queryKey: ["online-class-progress", groupId] });
+  }
+
+  if (learners.isLoading) return <Spinner />;
+  if (learners.error) return <Alert>{friendlyError(learners.error)}</Alert>;
+  const list = learners.data ?? [];
+  if (!list.length) return <EmptyState icon={<CheckCircle2 className="h-6 w-6" />} title="No learners in this class" />;
+  return (
+    <Card>
+      <CardHeader title="Learner progress" description="Type each learner's overall progress (0–100 %) from your records. The learner sees it in My Progress." />
+      <ul className="divide-y divide-slate-100">
+        {list.map((l) => (
+          <li key={l.id} className="flex flex-wrap items-center gap-3 px-5 py-2.5">
+            <div className="min-w-0 flex-1">
+              <div className="font-medium text-slate-800">{l.surname}, {l.first_names}</div>
+              <div className="text-xs text-slate-500">{l.student_number}</div>
+            </div>
+            <div className="flex items-center gap-1">
+              <Input inputMode="numeric" className="h-9 w-20 text-right" value={vals[l.id] ?? ""} placeholder="—" aria-label={`Progress of ${l.first_names} ${l.surname}`}
+                onChange={(e) => setVals((v) => ({ ...v, [l.id]: e.target.value.replace(/[^0-9.,]/g, "").replace(",", ".") }))} />
+              <span className="text-sm text-slate-500">%</span>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 px-5 py-3">
+        <Button onClick={save} disabled={saving}>{saving ? "Saving…" : "Save progress"}</Button>
+        {msg && <span className={cn("text-sm", msg.tone === "green" ? "text-green-700" : "text-red-700")}>{msg.text}</span>}
+      </div>
+    </Card>
+  );
+}
 
 function MarkingTab({ groupId, tasks }: { groupId: string; tasks: OnlineItem[] }) {
   const [taskId, setTaskId] = useState("");

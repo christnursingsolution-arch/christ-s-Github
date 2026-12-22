@@ -73,6 +73,8 @@ export interface LearnerGroup {
 
 export interface Student extends LearnerDemographics {
   id: string;
+  /** Online learners: overall progress %, set by the office (update 121). */
+  online_progress?: number | null;
   /** Update 055: no automatic messages while true */
   messages_paused?: boolean;
   messages_paused_at?: string | null;

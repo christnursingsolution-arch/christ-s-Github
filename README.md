@@ -986,3 +986,8 @@ upload, read only – signed at the academy, or read only – for information.
 
 - Run `supabase/migrations/20261222000120_online_progress_standing.sql` once. Online classes that started by March 2026 get 1 Feb 2026 – 28 Feb 2027 and standing "Good"; later classes are not touched.
 - Classes → edit an online class → "Overall standing" (Excellent / Good / Satisfactory). Online learners no longer see the weekly timetable.
+
+## Update 121 – Each online learner's overall progress
+
+- Run `supabase/migrations/20261222000121_learner_online_progress.sql` once. Online learners of classes that started by March 2026 get a starting figure from 60 to 85 % (different per learner, fixed). Learners see "My overall progress".
+- Change any learner: Online learning → choose the online class → Progress (Management / administrators).
