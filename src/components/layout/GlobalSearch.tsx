@@ -45,11 +45,15 @@ export function GlobalSearch() {
         out.push({ kind: "Learner", label: `${s.first_names} ${s.surname}`, detail: s.student_number ?? "", to: `/students/${s.id}` });
       }
       if (hasRole("super_admin", "admin")) {
-        const ap = await supabase.from("applications").select("id, first_names, surname, reference_number, email, status")
+        const ap = await supabase.from("applications").select("id, first_names, surname, reference_number, email, status, student_id, students(student_number)")
           .or(like(["first_names", "surname", "reference_number", "email", "id_number"])).order("created_at", { ascending: false }).limit(12);
         for (const a of (ap.data ?? []) as Record<string, string>[]) {
           if (!second(a, ["first_names", "surname", "reference_number"])) continue;
-          out.push({ kind: "Application", label: `${a.first_names} ${a.surname}`, detail: `${a.reference_number ?? ""} · ${String(a.status ?? "").replace(/_/g, " ")}`, to: `/admissions/${a.id}` });
+          const sn = (a as unknown as { students: { student_number: string } | null }).students?.student_number;
+          // An enrolled application is the same person as their learner file: show it once, as the learner's application.
+          if (sn && out.some((o) => o.kind === "Learner" && o.detail === sn)) continue;
+          out.push({ kind: "Application", label: `${a.first_names} ${a.surname}`,
+            detail: `${a.reference_number ?? ""} · ${sn ? `enrolled – learner ${sn}` : String(a.status ?? "").replace(/_/g, " ")}`, to: `/admissions/${a.id}` });
         }
       }
       if (hasRole("super_admin")) {
