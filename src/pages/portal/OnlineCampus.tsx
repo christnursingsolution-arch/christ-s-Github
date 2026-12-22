@@ -180,10 +180,18 @@ function Home({ student: s, go }: { student: Student; go: (v: View) => void }) {
           <div className="text-sm font-semibold text-brand-900">My Programme</div>
           <div className="text-sm text-slate-600">{prog.qual?.title ?? "Your programme"}{prog.qual?.nqf_level ? ` (NQF ${prog.qual.nqf_level})` : ""}</div>
           <div className="mt-2 flex items-center gap-3">
-            <div className="h-2.5 flex-1 rounded-full bg-slate-200"><div className="h-2.5 rounded-full bg-brand-700" style={{ width: `${prog.pct ?? 0}%` }} /></div>
-            <span className="w-28 text-right text-xs text-slate-600">{prog.pct != null ? `${prog.pct}% of the time` : "Dates not set yet"}</span>
+            {s.online_progress != null ? (
+              <>
+                <div className="h-2.5 flex-1 rounded-full bg-slate-200"><div className="h-2.5 rounded-full bg-green-600" style={{ width: `${Number(s.online_progress)}%` }} /></div>
+                <span className="w-28 text-right text-xs font-semibold text-green-700">{Math.round(Number(s.online_progress))}% progress</span>
+              </>
+            ) : (
+              <>
+                <div className="h-2.5 flex-1 rounded-full bg-slate-200"><div className="h-2.5 rounded-full bg-brand-700" style={{ width: `${prog.pct ?? 0}%` }} /></div>
+                <span className="w-28 text-right text-xs text-slate-600">{prog.pct != null ? `${prog.pct}% of the time` : "Dates not set yet"}</span>
+              </>
+            )}
           </div>
-          {s.online_progress != null && <div className="mt-1 text-xs text-slate-600">My overall progress: <strong className="text-green-700">{Math.round(Number(s.online_progress))}%</strong></div>}
           {prog.group?.prev_standing && <div className="mt-1 text-xs font-semibold text-green-700">Overall standing: {STANDING[prog.group.prev_standing]} ✓</div>}
           {(tasks.length + (prog.group?.prev_tasks_total ?? 0)) > 0 && <div className="mt-1 text-xs text-slate-500">Assessments handed in: <strong>{handed.size + (prog.group?.prev_tasks_done ?? 0)} of {tasks.length + (prog.group?.prev_tasks_total ?? 0)}</strong>{prog.group?.prev_average != null && <> · Average: <strong>{Math.round(Number(prog.group.prev_average))}%</strong></>}</div>}
         </div>
@@ -273,14 +281,18 @@ function Programme({ student: s }: { student: Student }) {
         </Card>
         <Card className="p-5">
           <div className="text-sm font-semibold text-brand-900">My progress</div>
-          <div className="mt-3 text-xs text-slate-500">Programme time</div>
-          <div className="flex items-center gap-3">
-            <div className="h-3 flex-1 rounded-full bg-slate-200"><div className="h-3 rounded-full bg-brand-700" style={{ width: `${prog.pct ?? 0}%` }} /></div>
-            <span className="text-sm font-semibold">{prog.pct != null ? `${prog.pct}%` : "—"}</span>
-          </div>
+          {s.online_progress == null && (
+            <>
+              <div className="mt-3 text-xs text-slate-500">Programme time</div>
+              <div className="flex items-center gap-3">
+                <div className="h-3 flex-1 rounded-full bg-slate-200"><div className="h-3 rounded-full bg-brand-700" style={{ width: `${prog.pct ?? 0}%` }} /></div>
+                <span className="text-sm font-semibold">{prog.pct != null ? `${prog.pct}%` : "—"}</span>
+              </div>
+            </>
+          )}
           {s.online_progress != null && (
             <>
-              <div className="mt-4 text-xs text-slate-500">My overall progress</div>
+              <div className="mt-3 text-xs text-slate-500">My overall progress</div>
               <div className="flex items-center gap-3">
                 <div className="h-3 flex-1 rounded-full bg-slate-200"><div className="h-3 rounded-full bg-green-600" style={{ width: `${Number(s.online_progress)}%` }} /></div>
                 <span className="text-sm font-semibold">{Math.round(Number(s.online_progress))}%</span>
