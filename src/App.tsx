@@ -51,6 +51,7 @@ import MyHome from "@/pages/MyHome";
 import Courses from "@/pages/settings/Courses";
 import LearnerScores from "@/pages/students/LearnerScores";
 import Duplicates from "@/pages/students/Duplicates";
+import LearnerReport from "@/pages/students/LearnerReport";
 import History from "@/pages/history/History";
 import SystemUse from "@/pages/usage/SystemUse";
 import { PresenceBeat } from "@/hooks/usePresence";
@@ -177,6 +178,7 @@ export default function App() {
               <Route path="scores" element={<RequireRole roles={STAFF}><LearnerScores /></RequireRole>} />
               <Route path="duplicates" element={<RequireRole roles={ADMIN}><Duplicates /></RequireRole>} />
               <Route path="students/:id" element={<RequireRole roles={STAFF}><StudentProfile /></RequireRole>} />
+              <Route path="students/:id/report" element={<RequireRole roles={STAFF}><LearnerReport /></RequireRole>} />
               <Route path="students/:id/card" element={<RequireRole roles={ADMIN}><StudentCardPage /></RequireRole>} />
               <Route path="cards" element={<RequireRole roles={ADMIN}><StudentCardsBatch /></RequireRole>} />
               <Route path="messages" element={<RequireRole roles={["super_admin", "admin", "facilitator", "student"]}><Messages /></RequireRole>} />

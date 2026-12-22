@@ -3,7 +3,7 @@ import { fileNameOf, logActivity } from "@/lib/activity";
 import { useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Bell, BellOff, Camera, Download, FileText, IdCard, KeyRound, Mail, MessageCircle, Pencil, Trash2, Upload, UserMinus, UserPlus, UserRound } from "lucide-react";
+import { ArrowLeft, BarChart3, Bell, BellOff, Camera, Download, FileText, IdCard, KeyRound, Mail, MessageCircle, Pencil, Trash2, Upload, UserMinus, UserPlus, UserRound } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { DocumentStatusBadge, StudentStatusBadge } from "@/components/StatusBadges";
 import { PaymentsPanel } from "@/components/PaymentsPanel";
@@ -417,6 +417,7 @@ export default function StudentProfile() {
             <Link to="/students"><Button variant="outline"><ArrowLeft className="h-4 w-4" /> All learners</Button></Link>
             {s.user_id && s.user_id !== session?.user.id && <Link to={`/messages?with=${s.user_id}`}><Button variant="outline" title="Send this learner a message in their portal"><MessageCircle className="h-4 w-4" /> Message</Button></Link>}
             {isAdmin && <a href="#portal-access"><Button variant="outline" title="Send the portal login link and see when it was sent"><KeyRound className="h-4 w-4" /> Portal login</Button></a>}
+            <Link to={`/students/${s.id}/report`}><Button variant="outline" title="A one-page report on the letterhead: attendance, hours, marks, score and fees"><BarChart3 className="h-4 w-4" /> Learner report</Button></Link>
             {isAdmin && <Link to={`/students/${s.id}/card`}><Button variant="outline"><IdCard className="h-4 w-4" /> Student card</Button></Link>}
             {isAdmin && (s.letter_token
               ? <a href={`/letter/${s.letter_token}`} target="_blank" rel="noopener"><Button variant="outline"><FileText className="h-4 w-4" /> Enrolment letter</Button></a>
