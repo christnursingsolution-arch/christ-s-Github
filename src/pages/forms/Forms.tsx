@@ -15,7 +15,8 @@ import {
   type FormKind, type FormTemplate, type SignedForm,
 } from "@/lib/signedForms";
 import { cn, formatDate, formatDateTime, friendlyError, fullName } from "@/lib/utils";
-import { Watermark } from "@/components/Watermark";
+import { LetterPage } from "@/components/Letterhead";
+import { signatureUrl } from "@/pages/EnrolmentLetter";
 import { usePrintLog } from "@/lib/activity";
 
 const KIND_TONE: Record<FormKind, "green" | "red" | "gold" | "blue" | "slate"> = {
@@ -395,26 +396,20 @@ function PaperDoc({ title, letter, body, learner, items }: {
 }) {
   const st = useInstitutionSettings().data;
   const name = st?.institution_name || "Christ Nursing Solution Academy";
+  const sig = signatureUrl(st?.letter_signature_path ?? null);
   return (
-    <div className="relative isolate hidden bg-white text-sm text-slate-800 print:block">
-      <Watermark />
-      <div className="flex items-center gap-4 border-b-4 border-gold-400 pb-4">
-        <img src="/logo.png" alt="" className="h-16 w-16 rounded-full" />
-        <div>
-          <div className="text-lg font-bold text-brand-900">{name.toUpperCase()}</div>
-          {st?.physical_address && <div className="text-xs text-slate-600">{st.physical_address}</div>}
-          <div className="text-xs text-slate-600">{[st?.contact_phone, st?.contact_email].filter(Boolean).join(" · ")}</div>
-        </div>
-      </div>
+    <div className="hidden print:block">
+    <LetterPage>
       {letter ? (
         <>
           <div className="mt-6 flex justify-between text-sm"><span>{items.map((i) => i.value).join(", ")}</span><span>{formatDate(localToday())}</span></div>
           <div className="mt-1 text-xs text-slate-500">Ref: {title.split(" ")[0]} · {learner.number}</div>
           <div className="mt-6 leading-relaxed"><FormText body={body} /></div>
-          <div className="mt-16 w-72 border-b border-slate-500" />
-          <div className="mt-1 text-sm font-semibold">Management</div>
-          <div className="text-xs text-slate-600">{name}</div>
-          <div className="mt-6 flex h-24 w-40 items-center justify-center rounded border border-dashed border-slate-300 text-[10px] text-slate-400">Academy stamp</div>
+          {sig ? <img src={sig} alt="Stamp and signature" className="my-2 max-h-36 max-w-[85mm]" /> : <div className="mt-16" />}
+          <div className="w-72 border-t border-slate-500 pt-1">
+            <div className="text-sm font-semibold">{st?.letter_signatory || "Management"}</div>
+            <div className="text-xs text-slate-600">{name}</div>
+          </div>
         </>
       ) : (
         <>
@@ -434,6 +429,7 @@ function PaperDoc({ title, letter, body, learner, items }: {
         </>
       )}
       <p className="mt-10 text-center text-[10px] text-slate-400">{title} · printed {formatDate(localToday())}</p>
+    </LetterPage>
     </div>
   );
 }
@@ -445,8 +441,6 @@ export function SignedFormView() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { hasRole } = useAuth();
-  const settings = useInstitutionSettings();
-  const st = settings.data;
   const form = useQuery({
     queryKey: ["signed_form", id],
     queryFn: async () => {
@@ -478,17 +472,8 @@ export function SignedFormView() {
         <Button variant="gold" onClick={() => window.print()}><Printer className="h-4 w-4" /> Print / save as PDF</Button>
         {hasRole("super_admin") && <Button variant="outline" className="text-red-600 hover:bg-red-50" onClick={remove}><Trash2 className="h-4 w-4" /> Delete</Button>}
       </div>
-      <div className="relative isolate mx-auto max-w-[210mm] bg-white p-8 text-sm text-slate-800 shadow-sm print:max-w-none print:p-0 print:shadow-none sm:p-10">
-        <Watermark />
-        <div className="flex items-center gap-4 border-b-4 border-gold-400 pb-4">
-          <img src="/logo.png" alt="" className="h-16 w-16 rounded-full" />
-          <div>
-            <div className="text-base font-bold text-brand-900 sm:text-lg">{(st?.institution_name || "Christ Nursing Solution Academy").toUpperCase()}</div>
-            {st?.physical_address && <div className="text-xs text-slate-600">{st.physical_address}</div>}
-            <div className="text-xs text-slate-600">{[st?.contact_phone, st?.contact_email].filter(Boolean).join(" · ")}</div>
-          </div>
-        </div>
-        <h1 className="mt-5 text-xl font-bold text-brand-900">{f.title}</h1>
+      <LetterPage>
+        <h1 className="text-xl font-bold text-brand-900">{f.title}</h1>
         <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1">
           <dt className="text-slate-500">Learner</dt><dd className="font-medium">{who?.name ?? "—"}</dd>
           <dt className="text-slate-500">Student number</dt><dd>{who?.number ?? "—"}</dd>
@@ -509,7 +494,7 @@ export function SignedFormView() {
           </div>
         </div>
         <p className="mt-8 text-center text-[10px] text-slate-400">Signed electronically in CNS-IMS · form reference {f.id.slice(0, 8).toUpperCase()}</p>
-      </div>
+      </LetterPage>
     </div>
   );
 }
