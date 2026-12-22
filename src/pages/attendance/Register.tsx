@@ -203,13 +203,23 @@ export default function Register() {
         // Update 119: knowledge / practical / both (sent only when chosen, so registers still save before the update).
         ...(form.session_type ? { session_type: form.session_type, second_module_id: form.session_type === "both" ? form.second_module_id || null : null } : {}),
       };
+      // Before update 119: save without the class type, and put the practical module in "What we did".
+      const pm = moduleOptions.find((m) => m.id === form.second_module_id);
+      const oldPayload = {
+        ...payload, session_type: undefined, second_module_id: undefined,
+        content_covered: [form.content_covered.trim(), form.session_type === "both" && pm ? `Practical module: ${pm.code ? pm.code + " " : ""}${pm.title}` : ""].filter(Boolean).join("\n") || null,
+      };
+      delete oldPayload.session_type; delete oldPayload.second_module_id;
+      const no119 = (e: { message?: string } | null) => Boolean(e && /second_module_id|session_type/.test(e.message ?? ""));
       let sessionId = id;
       if (isNew) {
-        const { data, error } = await supabase.from("class_sessions").insert(payload).select("id").single();
+        let { data, error } = await supabase.from("class_sessions").insert(payload).select("id").single();
+        if (no119(error)) ({ data, error } = await supabase.from("class_sessions").insert(oldPayload).select("id").single());
         if (error) throw error;
-        sessionId = data.id;
+        sessionId = data!.id;
       } else {
-        const { error } = await supabase.from("class_sessions").update(payload).eq("id", id!);
+        let { error } = await supabase.from("class_sessions").update(payload).eq("id", id!);
+        if (no119(error)) ({ error } = await supabase.from("class_sessions").update(oldPayload).eq("id", id!));
         if (error) throw error;
       }
       const rows = roster.map((l) => {
