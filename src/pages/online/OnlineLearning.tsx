@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Eye, EyeOff, ExternalLink, Laptop, Paperclip, Pencil, Plus, Trash2 } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { useTeachingGroups } from "@/hooks/useTeachingGroups";
+import { useAuth } from "@/hooks/useAuth";
 import { lookup, useModules } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
 import { fetchClassLearners } from "@/lib/classLearners";
@@ -14,9 +15,10 @@ import {
 
 const MODE_LABEL: Record<string, string> = { online: "online", blended: "blended", face_to_face: "contact" };
 
-/** Facilitators: put work online for a class (videos, links, textbook, notes, tasks) and mark what learners hand in. */
+/** Management, admin and facilitators: put work online for a class (videos, links, textbook, notes, tasks) and mark what learners hand in. */
 export default function OnlineLearning() {
   const groups = useTeachingGroups();
+  const { isAdmin } = useAuth();
   const list = useMemo(() => [...(groups.data ?? [])].filter((g) => g.is_active)
     .sort((a, b) => Number(b.learning_mode !== "face_to_face") - Number(a.learning_mode !== "face_to_face") || a.name.localeCompare(b.name)), [groups.data]);
   const [groupId, setGroupId] = useState("");
@@ -31,7 +33,7 @@ export default function OnlineLearning() {
     <div>
       <PageHeader title="Online learning" description="Put work online for a class – videos, links, the textbook, notes and tasks – and mark what learners hand in." />
       {!list.length ? (
-        <EmptyState icon={<Laptop className="h-6 w-6" />} title="No classes" description="You are not the facilitator of an active class yet." />
+        <EmptyState icon={<Laptop className="h-6 w-6" />} title="No classes" description={isAdmin ? "There are no active classes yet. Add a class under Classes first." : "You are not the facilitator of an active class yet."} />
       ) : (
         <>
           <Card className="mb-4 p-4">
@@ -56,7 +58,7 @@ export default function OnlineLearning() {
           {!group ? <Spinner /> : items.data === null ? (
             <Alert tone="gold">Online learning is not switched on yet. Run database update 098 (supabase/migrations/20261215000098_online_learning.sql) in Supabase.</Alert>
           ) : items.isLoading ? <Spinner /> : tab === "work" ? (
-            <WorkTab group={group} items={items.data ?? []} editing={editing} setEditing={setEditing} />
+            <WorkTab group={group} classes={isAdmin ? list : []} items={items.data ?? []} editing={editing} setEditing={setEditing} />
           ) : (
             <MarkingTab groupId={groupId} tasks={(items.data ?? []).filter((i) => i.kind === "task")} />
           )}
@@ -66,7 +68,9 @@ export default function OnlineLearning() {
   );
 }
 
-function WorkTab({ group, items, editing, setEditing }: { group: { id: string; qualification_id: string | null }; items: OnlineItem[]; editing: OnlineItem | "new" | null; setEditing: (v: OnlineItem | "new" | null) => void }) {
+type ClassOpt = { id: string; name: string; qualification_id: string | null };
+
+function WorkTab({ group, classes, items, editing, setEditing }: { group: { id: string; qualification_id: string | null }; classes: ClassOpt[]; items: OnlineItem[]; editing: OnlineItem | "new" | null; setEditing: (v: OnlineItem | "new" | null) => void }) {
   const queryClient = useQueryClient();
   const modules = useModules(group.qualification_id);
   const moduleMap = lookup(modules.data);
@@ -85,7 +89,7 @@ function WorkTab({ group, items, editing, setEditing }: { group: { id: string; q
   return (
     <div className="space-y-4">
       {editing ? (
-        <ItemForm key={editing === "new" ? "new" : editing.id} groupId={group.id} modules={modules.data ?? []} item={editing === "new" ? null : editing}
+        <ItemForm key={editing === "new" ? "new" : editing.id} groupId={group.id} qualificationId={group.qualification_id} otherClasses={editing === "new" ? classes.filter((c) => c.id !== group.id) : []} modules={modules.data ?? []} item={editing === "new" ? null : editing}
           onDone={() => { setEditing(null); refresh(); }} />
       ) : (
         <Button variant="primary" onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> Add work</Button>
@@ -135,7 +139,7 @@ function WorkTab({ group, items, editing, setEditing }: { group: { id: string; q
   );
 }
 
-function ItemForm({ groupId, modules, item, onDone }: { groupId: string; modules: { id: string; code: string | null; title: string }[]; item: OnlineItem | null; onDone: () => void }) {
+function ItemForm({ groupId, qualificationId, otherClasses, modules, item, onDone }: { groupId: string; qualificationId: string | null; otherClasses: ClassOpt[]; modules: { id: string; code: string | null; title: string }[]; item: OnlineItem | null; onDone: () => void }) {
   const [kind, setKind] = useState<OnlineKind>(item?.kind ?? "textbook");
   const [title, setTitle] = useState(item?.title ?? "");
   const [moduleId, setModuleId] = useState(item?.module_id ?? "");
@@ -147,6 +151,7 @@ function ItemForm({ groupId, modules, item, onDone }: { groupId: string; modules
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [alsoFor, setAlsoFor] = useState<string[]>([]);
   const wantsUrl = kind === "video" || kind === "link";
   const wantsFile = kind !== "link";
 
@@ -183,7 +188,22 @@ function ItemForm({ groupId, modules, item, onDone }: { groupId: string; modules
       if (error) { setBusy(false); return setError(friendlyError(error)); }
       if (item?.file_path) await supabase.storage.from(BUCKET).remove([item.file_path]);
     }
+    // Management / admin: the same work for other classes too (a copy per class, each with its own file).
+    const problems: string[] = [];
+    for (const c of otherClasses.filter((x) => alsoFor.includes(x.id))) {
+      const copy = { ...row, group_id: c.id, module_id: c.qualification_id === qualificationId ? row.module_id : null };
+      const { data, error } = await supabase.from("online_items" as never).insert(copy as never).select("id").single();
+      if (error) { problems.push(`${c.name}: ${friendlyError(error)}`); continue; }
+      const cid = (data as { id: string }).id;
+      if (file && wantsFile) {
+        const path = `items/${cid}/${Date.now()}-${safeName(file.name)}`;
+        const up = await supabase.storage.from(BUCKET).upload(path, file, { contentType: file.type || undefined });
+        if (up.error) { problems.push(`${c.name}: file not uploaded (${up.error.message})`); continue; }
+        await supabase.from("online_items" as never).update({ file_path: path, file_name: file.name.slice(0, 120) } as never).eq("id", cid);
+      }
+    }
     setBusy(false);
+    if (problems.length) return setError(`Saved for this class, but not for: ${problems.join("; ")}`);
     onDone();
   }
 
@@ -239,9 +259,27 @@ function ItemForm({ groupId, modules, item, onDone }: { groupId: string; modules
           <input type="checkbox" checked={published} onChange={(e) => setPublished(e.target.checked)} /> Learners can see this now
         </label>
       </div>
+      {otherClasses.length > 0 && (
+        <div className="mt-4 rounded-xl border border-slate-200 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-sm font-semibold text-slate-800">Also add this work to other classes (optional)</div>
+            <div className="flex gap-3 text-xs">
+              <button type="button" className="text-brand-700 underline" onClick={() => setAlsoFor(otherClasses.map((c) => c.id))}>Select all</button>
+              <button type="button" className="text-brand-700 underline" onClick={() => setAlsoFor([])}>Clear</button>
+            </div>
+          </div>
+          <div className="mt-2 grid gap-1 sm:grid-cols-2">
+            {otherClasses.map((c) => (
+              <label key={c.id} className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={alsoFor.includes(c.id)} onChange={(e) => setAlsoFor((a) => e.target.checked ? [...a, c.id] : a.filter((x) => x !== c.id))} /> {c.name}
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
       {error && <div className="mt-3"><Alert tone="red">{error}</Alert></div>}
       <div className="mt-4 flex gap-2">
-        <Button variant="primary" onClick={save} loading={busy}>{item ? "Save changes" : "Add"}</Button>
+        <Button variant="primary" onClick={save} loading={busy}>{item ? "Save changes" : alsoFor.length ? `Add to ${alsoFor.length + 1} classes` : "Add"}</Button>
         <Button variant="ghost" onClick={onDone} disabled={busy}>Cancel</Button>
       </div>
     </Card>
