@@ -6,6 +6,7 @@ import { EMAIL_FUNCTION, sendLoginEmail, supabase } from "@/lib/supabase";
 import type { InstitutionSettings } from "@/lib/types";
 import { friendlyError } from "@/lib/utils";
 import { signatureUrl } from "@/pages/EnrolmentLetter";
+import { SignaturePad, type SignatureValue } from "@/components/SignaturePad";
 
 const TEXT_FIELDS = ["institution_name", "contact_phone", "contact_email", "bank_name", "account_name", "account_number", "branch_code", "account_type", "payment_instructions", "physical_address", "accreditation_number", "company_registration_number", "uif_reference_number", "paye_reference_number", "letter_contact_name", "letter_signatory", "letter_website", "email_copy_to", "reply_inbox", "mailboxes", "stationery_list"] as const;
 type Values = Record<(typeof TEXT_FIELDS)[number], string> & { require_fee_before_enrolment: boolean; minimum_attendance_percent: string; payment_window_start_day: string; payment_due_day: string; late_penalty_percent: string; payment_reminders_enabled: boolean; default_pass_mark_percent: string; payfast_enabled: boolean; gate_block_overdue: boolean; birthday_wishes_enabled: boolean; birthday_wishes_staff: boolean; birthday_sms_enabled: boolean; birthday_message: string };
@@ -251,7 +252,7 @@ export default function InstitutionSettingsTab() {
             <Field label="Contact person (top of the letter)"><Input value={values.letter_contact_name} onChange={set("letter_contact_name")} /></Field>
             <Field label="Signed by"><Input value={values.letter_signatory} onChange={set("letter_signatory")} /></Field>
             <Field label="Website"><Input value={values.letter_website} onChange={set("letter_website")} /></Field>
-            <div className="sm:col-span-3"><SignatureUpload path={(settings.data as { letter_signature_path?: string | null }).letter_signature_path ?? null} /></div>
+            <div className="sm:col-span-3"><SignatureUpload signatory={values.letter_signatory} onSigned={(n) => set("letter_signatory")({ target: { value: n } })} path={(settings.data as { letter_signature_path?: string | null }).letter_signature_path ?? null} /></div>
           </div>
         </Card>
       )}
@@ -262,13 +263,16 @@ export default function InstitutionSettingsTab() {
 }
 
 /** The stamp-and-signature picture printed at the bottom of the enrolment letter. Saved at once. */
-function SignatureUpload({ path }: { path: string | null }) {
+function SignatureUpload({ path, signatory, onSigned }: { path: string | null; signatory: string; onSigned: (name: string) => void }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
+  const [signing, setSigning] = useState(false);
+  const [sig, setSig] = useState<SignatureValue | null>(null);
+  const [name, setName] = useState(signatory ?? "");
   const [error, setError] = useState("");
   const url = signatureUrl(path);
 
-  async function upload(file: File) {
+  async function upload(file: File, signedBy?: string) {
     setError("");
     if (!file.type.startsWith("image/")) return setError("Choose a picture (PNG or JPG).");
     if (file.size > 3 * 1024 * 1024) return setError("The picture must be smaller than 3 MB.");
@@ -277,11 +281,22 @@ function SignatureUpload({ path }: { path: string | null }) {
     const newPath = `letters/${crypto.randomUUID()}.${ext}`;
     const up = await supabase.storage.from("website").upload(newPath, file, { contentType: file.type });
     if (up.error) { setBusy(false); return setError(friendlyError(up.error)); }
-    const { error } = await supabase.from("institution_settings").update({ letter_signature_path: newPath }).eq("id", true);
+    const { error } = await supabase.from("institution_settings").update(signedBy ? { letter_signature_path: newPath, letter_signatory: signedBy } : { letter_signature_path: newPath }).eq("id", true);
     setBusy(false);
     if (error) return setError(friendlyError(error));
+    if (signedBy) onSigned(signedBy);
     if (path) void supabase.storage.from("website").remove([path]);
+    setSigning(false); setSig(null);
     queryClient.invalidateQueries({ queryKey: ["institution_settings"] });
+  }
+
+  /** The owner signs on screen (mouse, touch screen or signature pad): saved as the letter's signature. */
+  async function saveDrawn() {
+    setError("");
+    if (!sig) return setError("Sign in the box first.");
+    if (!name.trim()) return setError("Type the name that must show under the signature.");
+    const blob = await (await fetch(sig.dataUrl)).blob();
+    await upload(new File([blob], "signature.png", { type: "image/png" }), name.trim());
   }
 
   async function remove() {
@@ -303,8 +318,20 @@ function SignatureUpload({ path }: { path: string | null }) {
           {busy ? "Saving…" : url ? "Change picture" : "Upload picture"}
           <input type="file" accept="image/*" className="hidden" disabled={busy} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
         </label>
+        {!signing && <Button type="button" size="sm" variant="gold" onClick={() => { setName(signatory ?? ""); setSigning(true); }}>{url ? "Sign again on screen" : "Sign here on screen"}</Button>}
         {url && <Button type="button" size="sm" variant="ghost" onClick={remove}>Remove</Button>}
       </div>
+      {signing && (
+        <div className="mt-3 space-y-3 rounded-xl border border-brand-200 bg-brand-50/40 p-4">
+          <p className="text-sm text-slate-600">The owner of the institution signs below (mouse, finger on a touch screen, or the signature pad). The signature and name are printed on the confirmation of enrolment letter.</p>
+          <SignaturePad onChange={setSig} who={name || "the owner"} />
+          <Field label="Name under the signature" required><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. M.C Nxedlana" /></Field>
+          <div className="flex gap-2">
+            <Button type="button" variant="gold" loading={busy} onClick={saveDrawn}>Save signature</Button>
+            <Button type="button" variant="outline" onClick={() => { setSigning(false); setSig(null); }}>Cancel</Button>
+          </div>
+        </div>
+      )}
       {error && <div className="mt-2"><Alert>{error}</Alert></div>}
     </div>
   );
