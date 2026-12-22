@@ -1,21 +1,24 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Printer } from "lucide-react";
+import { ArrowLeft, Download, Mail, Printer } from "lucide-react";
+import { toCanvas } from "html-to-image";
+import { jsPDF } from "jspdf";
 import { Alert, Button, Card, Field, Input, PageHeader, Spinner, Textarea } from "@/components/ui";
 import { LetterPage } from "@/components/Letterhead";
 import { useLearnerScore } from "@/components/LearnerScore";
 import { useFeeSchedule } from "@/components/TuitionPanel";
 import { useAuth } from "@/hooks/useAuth";
 import { lookup, useGroups, useInstitutionSettings, useModules, useQualifications } from "@/hooks/useReferenceData";
-import { supabase } from "@/lib/supabase";
+import { sendLoginEmail, supabase } from "@/lib/supabase";
 import { useMySignature } from "@/lib/staffSignature";
 import type { Assessment, AssessmentResult, LearnerHours } from "@/lib/types";
-import { formatDate, formatHours, formatRand, friendlyError, fullName, OUTCOME_LABELS, STATUS_LABELS } from "@/lib/utils";
+import { ASSESSMENT_TYPE_LABELS, formatDate, formatHours, formatRand, friendlyError, fullName, OUTCOME_LABELS, STATUS_LABELS } from "@/lib/utils";
 import { useStudentFile } from "./StudentProfile";
 
 const GREEN = "#0A4502";
 type Result = AssessmentResult & { assessments: Assessment | null };
+interface Sub { id: string; mark: number | null; feedback: string | null; submitted_at: string; online_items: { title: string; total_marks: number | null; due_date: string | null; module_id: string | null; kind: string } | null }
 interface Att { status: string; class_sessions: { session_date: string; content_covered: string | null; module_id: string | null; session_type?: string | null } | null }
 
 function H({ children }: { children: React.ReactNode }) {
@@ -41,6 +44,13 @@ export default function LearnerReport() {
   const [comment, setComment] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const page = useRef<HTMLDivElement>(null);
+  const [saving, setSaving] = useState(false);
+  const [mailOpen, setMailOpen] = useState(false);
+  const [mailTo, setMailTo] = useState("");
+  const [mailMsg, setMailMsg] = useState("");
+  const [mailing, setMailing] = useState(false);
+  const [mailResult, setMailResult] = useState<{ ok: boolean; text: string } | null>(null);
 
   const hours = useQuery({
     queryKey: ["learner_hours", id],
@@ -68,6 +78,63 @@ export default function LearnerReport() {
         .sort((x, y) => y.class_sessions!.session_date.localeCompare(x.class_sessions!.session_date));
     },
   });
+
+  // Assignments / tasks handed in online and marked by the facilitator.
+  const subs = useQuery({
+    queryKey: ["learner-report-submissions", id],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("online_submissions" as never).select("id, mark, feedback, submitted_at, online_items(title, total_marks, due_date, module_id, kind)").eq("student_id", id!);
+      if (error) return [] as Sub[]; // online learning not switched on
+      return ((data ?? []) as unknown as Sub[]).filter((x) => x.online_items)
+        .sort((x, y) => x.submitted_at.localeCompare(y.submitted_at));
+    },
+  });
+
+  /** The report as an A4 PDF (a long report continues on the next page). */
+  async function makePdf() {
+      const canvas = await toCanvas(page.current!, { pixelRatio: 2, cacheBust: true, backgroundColor: "#ffffff" });
+      const pdf = new jsPDF({ unit: "mm", format: "a4" });
+      const W = 210, H = 297, pageH = Math.floor((canvas.width * H) / W);
+      for (let y = 0, n = 0; y < canvas.height; y += pageH, n++) {
+        const part = document.createElement("canvas");
+        part.width = canvas.width; part.height = Math.min(pageH, canvas.height - y);
+        const g = part.getContext("2d")!; g.fillStyle = "#fff"; g.fillRect(0, 0, part.width, part.height);
+        g.drawImage(canvas, 0, -y);
+        if (n) pdf.addPage();
+        pdf.addImage(part.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, W, (part.height * W) / part.width);
+      }
+      return pdf;
+  }
+  const pdfName = () => `Learner report ${s!.student_number} ${fullName(s!)}.pdf`.replace(/[^\w.\- ]+/g, "_");
+
+  async function downloadPdf() {
+    if (!page.current || !s) return;
+    setSaving(true);
+    try {
+      (await makePdf()).save(pdfName());
+    } catch (e) {
+      alert("The PDF could not be made: " + friendlyError(e) + "\n\nUse Print / save as PDF instead.");
+    } finally { setSaving(false); }
+  }
+
+  /** Email the report as a PDF attachment (Management / administrators). */
+  async function emailPdf() {
+    if (!page.current || !s) return;
+    setMailResult(null);
+    if (!mailTo.trim()) return setMailResult({ ok: false, text: "Type the email address." });
+    setMailing(true);
+    try {
+      const blob = (await makePdf()).output("blob");
+      const path = `mail/${crypto.randomUUID()}/${pdfName()}`;
+      const up = await supabase.storage.from("application-files").upload(path, blob, { contentType: "application/pdf" });
+      if (up.error) throw up.error;
+      const body = (mailMsg.trim() || `Dear ${s.first_names}\n\nPlease find attached your learner progress report.`) + `\n\nKind regards\n${settings.data?.institution_name || "Christ Nursing Solution Academy"}`;
+      const r = await sendLoginEmail({ run: "mail-send", to: mailTo.trim(), subject: `Learner report – ${fullName(s)} (${s.student_number})`, body, attachments: [{ path, name: pdfName() }] });
+      setMailResult({ ok: r.ok, text: r.ok ? (r.message || `Sent to ${mailTo.trim()}.`) : r.message || "The email could not be sent." });
+    } catch (e) {
+      setMailResult({ ok: false, text: friendlyError(e) });
+    } finally { setMailing(false); }
+  }
 
   if (student.isLoading) return <Spinner />;
   if (student.error || !s) return <Alert>{student.error ? friendlyError(student.error) : "Learner not found."}</Alert>;
@@ -103,8 +170,21 @@ export default function LearnerReport() {
         <PageHeader title="Learner report" description={`${fullName(s)} · ${s.student_number}. Choose a period (optional), add a comment, then print or save as PDF.`}
           actions={<>
             <Link to={`/students/${s.id}`}><Button variant="outline"><ArrowLeft className="h-4 w-4" /> Learner file</Button></Link>
-            <Button variant="gold" onClick={() => window.print()}><Printer className="h-4 w-4" /> Print / save as PDF</Button>
+            <Button variant="gold" loading={saving} onClick={downloadPdf}><Download className="h-4 w-4" /> Download PDF</Button>
+            {isAdmin && <Button variant="outline" onClick={() => { setMailTo(s.email ?? ""); setMailOpen((o) => !o); setMailResult(null); }}><Mail className="h-4 w-4" /> Email</Button>}
+            <Button variant="outline" onClick={() => window.print()}><Printer className="h-4 w-4" /> Print</Button>
           </>} />
+        {isAdmin && mailOpen && (
+          <Card className="mb-4">
+            <div className="grid gap-4 p-5 sm:grid-cols-2">
+              <Field label="Send to (email address)" required><Input type="email" value={mailTo} onChange={(e) => setMailTo(e.target.value)} placeholder="learner, parent or sponsor" /></Field>
+              <div className="text-xs text-slate-500 sm:pt-6">The report is attached as a PDF. Separate more addresses with a comma. Only send it to the learner or people the learner agreed to (POPIA).</div>
+              <div className="sm:col-span-2"><Field label="Message (optional)"><Textarea rows={3} value={mailMsg} onChange={(e) => setMailMsg(e.target.value)} placeholder={`Dear ${s.first_names}\n\nPlease find attached your learner progress report.`} /></Field></div>
+              {mailResult && <div className="sm:col-span-2"><Alert tone={mailResult.ok ? "green" : "red"}>{mailResult.text}</Alert></div>}
+              <div className="sm:col-span-2"><Button variant="gold" loading={mailing} onClick={emailPdf}><Mail className="h-4 w-4" /> Send the report</Button></div>
+            </div>
+          </Card>
+        )}
         <Card className="mb-4">
           <div className="grid gap-4 p-5 sm:grid-cols-3">
             <Field label="From (optional)"><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
@@ -116,7 +196,7 @@ export default function LearnerReport() {
       </div>
 
       <style>{"@media print { @page { size: A4; margin: 0 } * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }"}</style>
-      <LetterPage className="min-h-[297mm]">
+      <div ref={page}><LetterPage className="min-h-[297mm]">
         <div className="text-center">
           <div className="font-display text-[18px] font-extrabold uppercase tracking-wide" style={{ color: GREEN }}>Learner progress report</div>
           <div className="text-[11px] text-slate-500">{period} · printed {formatDate(new Date().toISOString())}</div>
@@ -161,7 +241,7 @@ export default function LearnerReport() {
         {results.isLoading ? <Spinner /> : !res.length ? <p className="text-[12px] text-slate-500">No results{from || to ? " in this period" : " yet"}.</p> : (
           <>
             <table className="w-full text-[11.5px]">
-              <thead><tr className="text-left text-slate-500"><th className="font-medium">Date</th><th className="font-medium">Module</th><th className="font-medium">Assessment</th><th className="font-medium">Mark</th><th className="font-medium">Outcome</th></tr></thead>
+              <thead><tr className="text-left text-slate-500"><th className="font-medium">Date</th><th className="font-medium">Module</th><th className="font-medium">Assessment</th><th className="font-medium">Type</th><th className="font-medium">Mark</th><th className="font-medium">Outcome</th></tr></thead>
               <tbody>
                 {res.map((r) => {
                   const a = r.assessments!; const m = a.module_id ? mods.get(a.module_id) : undefined;
@@ -170,6 +250,7 @@ export default function LearnerReport() {
                       <td className="whitespace-nowrap pr-2">{formatDate(a.assessment_date)}</td>
                       <td className="pr-2">{m ? (m.code || m.title) : "General"}</td>
                       <td className="pr-2">{a.title}{a.attempt > 1 ? " (re-assessment)" : ""}</td>
+                      <td className="pr-2">{ASSESSMENT_TYPE_LABELS[a.assessment_type]?.split(" (")[0]}</td>
                       <td className="whitespace-nowrap pr-2">{r.status === "absent" ? "Absent" : r.status === "exempt" ? "Exempt" : r.marks != null ? `${Number(r.marks)}/${Number(a.total_marks)} (${Number(r.percent)}%)` : "—"}</td>
                       <td>{r.outcome ? OUTCOME_LABELS[r.outcome] : "—"}</td>
                     </tr>
@@ -180,6 +261,34 @@ export default function LearnerReport() {
             <p className="mt-1 text-[11.5px]">Competent: <strong>{comp}</strong> · Not yet competent: <strong>{nyc}</strong></p>
           </>
         )}
+
+        {(() => {
+          const list = (subs.data ?? []).filter((x) => inRange(x.submitted_at.slice(0, 10)));
+          if (!list.length) return null;
+          const markedList = list.filter((x) => x.mark != null && x.online_items!.total_marks);
+          const avg = markedList.length ? Math.round(markedList.reduce((t, x) => t + (Number(x.mark) / Number(x.online_items!.total_marks)) * 100, 0) / markedList.length) : null;
+          return <>
+            <H>Assignments handed in</H>
+            <table className="w-full text-[11.5px]">
+              <thead><tr className="text-left text-slate-500"><th className="font-medium">Handed in</th><th className="font-medium">Module</th><th className="font-medium">Assignment / task</th><th className="font-medium">Mark</th><th className="font-medium">Feedback</th></tr></thead>
+              <tbody>
+                {list.map((x) => {
+                  const it = x.online_items!; const m = it.module_id ? mods.get(it.module_id) : undefined;
+                  return (
+                    <tr key={x.id} className="border-t border-slate-100 align-top">
+                      <td className="whitespace-nowrap pr-2">{formatDate(x.submitted_at)}</td>
+                      <td className="pr-2">{m ? (m.code || m.title) : "—"}</td>
+                      <td className="pr-2">{it.title}</td>
+                      <td className="whitespace-nowrap pr-2">{x.mark == null ? "Not marked yet" : it.total_marks ? `${Number(x.mark)}/${Number(it.total_marks)} (${Math.round((Number(x.mark) / Number(it.total_marks)) * 100)}%)` : Number(x.mark)}</td>
+                      <td>{x.feedback || ""}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <p className="mt-1 text-[11.5px]">Handed in: <strong>{list.length}</strong> · Marked: <strong>{markedList.length}</strong>{avg != null && <> · Average: <strong>{avg}%</strong></>}</p>
+          </>;
+        })()}
 
         {score.data && <>
           <H>Learner score</H>
@@ -211,7 +320,7 @@ export default function LearnerReport() {
           </div>
           <div className="text-right text-slate-500">Date: {formatDate(new Date().toISOString())}</div>
         </div>
-      </LetterPage>
+      </LetterPage></div>
     </div>
   );
 }
