@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Laptop, Paperclip } from "lucide-react";
-import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, PageHeader, Spinner, Textarea } from "@/components/ui";
+import { Alert, Badge, Button, Card, EmptyState, Field, PageHeader, Spinner, Textarea } from "@/components/ui";
 import { lookup, useGroups, useModules } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
 import { useMyStudent } from "@/lib/portal";
 import { formatDate, formatDateTime, friendlyError } from "@/lib/utils";
 import {
-  BUCKET, embedUrl, isVideoFile, KIND_ORDER, useOnlineFileUrl, KINDS, MAX_FILE, openOnlineFile, safeName, useOnlineItems, useOnlineSubmissions,
+  BUCKET, embedUrl, isVideoFile, useOnlineFileUrl, KINDS, MAX_FILE, openOnlineFile, safeName, useOnlineItems, useOnlineSubmissions,
   type OnlineItem, type OnlineSubmission,
 } from "@/lib/onlineLearning";
 import { NotLinked } from "./MyAttendance";
@@ -30,38 +30,26 @@ export default function MyOnlineLearning({ only, embedded }: { only?: "materials
   const modules = lookup(useModules().data);
   const list = (items.data ?? []).filter((i) => i.published && (!only || (only === "tasks") === (i.kind === "task")));
   const subs = useOnlineSubmissions((items.data ?? []).filter((i) => i.published).filter((i) => i.kind === "task").map((i) => i.id), me.data?.id);
-  const [kind, setKind] = useState<"all" | OnlineItem["kind"]>("all");
 
   if (me.isLoading) return <Spinner />;
   if (!me.data) return <NotLinked />;
   const subMap = new Map((subs.data ?? []).map((s) => [s.item_id, s]));
   const open = list.filter((i) => i.kind === "task" && !subMap.has(i.id)).length;
-  const present = KIND_ORDER.filter((k) => list.some((i) => i.kind === k));
 
   return (
     <div>
-      {!embedded && <PageHeader title="Online learning" description="Your textbook, videos, links, notes and tasks from your facilitator." />}
+      {!embedded && <PageHeader title="Online learning" description="Your lessons, PDFs, videos and tasks from your facilitator." />}
       {items.isLoading || extra.isLoading ? <Spinner /> : !list.length ? (
         <EmptyState icon={<Laptop className="h-6 w-6" />} title={only === "tasks" ? "No assessments yet" : only === "materials" ? "No learning materials yet" : "No online work yet"} description="When your facilitator puts work online, it appears here." />
       ) : (
         <>
           {open > 0 && <div className="mb-4"><Alert tone="gold">You have {open} task{open > 1 ? "s" : ""} still to hand in.</Alert></div>}
-          {present.length > 1 && <div className="mb-4 flex flex-wrap gap-2">
-            {(["all", ...present] as const).map((k) => (
-              <button key={k} onClick={() => setKind(k)} className={`rounded-xl px-3 py-1.5 text-sm ${kind === k ? "bg-brand-800 font-semibold text-white" : "bg-white text-slate-600 ring-1 ring-slate-200"}`}>
-                {k === "all" ? "Everything" : KINDS[k].plural}
-              </button>
-            ))}
-          </div>}
           <div className="space-y-4">
-            {present.filter((k) => kind === "all" || kind === k).map((k) => (
-              <Card key={k}>
-                <CardHeader title={KINDS[k].plural} />
-                <ul className="divide-y divide-slate-100">
-                  {list.filter((i) => i.kind === k).map((i) => (
-                    <ItemView key={i.id} item={i} sub={subMap.get(i.id)} studentId={me.data!.id}
-                      context={[groupIds.length > 1 ? groups.get(i.group_id)?.name : null, i.module_id ? [modules.get(i.module_id)?.code, modules.get(i.module_id)?.title].filter(Boolean).join(" ") : null].filter(Boolean).join(" · ")} />
-                  ))}
+            {list.map((i) => (
+              <Card key={i.id}>
+                <ul>
+                  <ItemView item={i} sub={subMap.get(i.id)} studentId={me.data!.id}
+                    context={[groupIds.length > 1 ? groups.get(i.group_id)?.name : null, i.module_id ? [modules.get(i.module_id)?.code, modules.get(i.module_id)?.title].filter(Boolean).join(" ") : null].filter(Boolean).join(" · ")} />
                 </ul>
               </Card>
             ))}
@@ -84,7 +72,7 @@ function ItemView({ item: i, sub, studentId, context }: { item: OnlineItem; sub?
         <Icon className="mt-0.5 h-5 w-5 shrink-0 text-brand-700" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-slate-800">{i.title}</span>
+            <h3 className="text-base font-bold text-brand-900">{i.title}</h3>
             {i.kind === "task" && (sub?.marked_at ? <Badge tone="green">Marked</Badge> : sub ? <Badge tone="blue">Handed in</Badge> : <Badge tone="gold">To do</Badge>)}
             {i.due_date && <Badge tone={!sub && i.due_date < new Date().toISOString().slice(0, 10) ? "red" : "slate"}>Hand in by {formatDate(i.due_date)}</Badge>}
           </div>

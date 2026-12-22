@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Eye, EyeOff, ExternalLink, Laptop, Paperclip, Pencil, Plus, Trash2 } from "lucide-react";
-import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
+import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { useTeachingGroups } from "@/hooks/useTeachingGroups";
 import { useAuth } from "@/hooks/useAuth";
 import { lookup, useModules } from "@/hooks/useReferenceData";
@@ -9,7 +9,7 @@ import { supabase } from "@/lib/supabase";
 import { fetchClassLearners } from "@/lib/classLearners";
 import { cn, formatDate, formatDateTime, friendlyError } from "@/lib/utils";
 import {
-  ADD_ORDER, BUCKET, KIND_ORDER, KINDS, MAX_FILE, openOnlineFile, safeName, useOnlineFileUrl, useOnlineItems, useOnlineSubmissions,
+  ADD_ORDER, BUCKET, KINDS, MAX_FILE, openOnlineFile, safeName, useOnlineFileUrl, useOnlineItems, useOnlineSubmissions,
   type OnlineItem, type OnlineKind, type OnlineSubmission,
 } from "@/lib/onlineLearning";
 
@@ -106,25 +106,21 @@ function WorkTab({ group, classes, items, editing, setEditing }: { group: { id: 
       {!items.length && editing !== "new" && (
         <EmptyState icon={<Laptop className="h-6 w-6" />} title="No work yet" description="Click “Add work” to put a PDF, a video, pictures, a link or a task online for this class." />
       )}
-      {KIND_ORDER.map((k) => {
-        const rows = items.filter((i) => i.kind === k);
-        if (!rows.length) return null;
-        const Icon = KINDS[k].icon;
-        return (
-          <Card key={k}>
-            <CardHeader title={`${KINDS[k].plural} (${rows.length})`} />
-            <ul className="divide-y divide-slate-100">
-              {rows.map((i) => editing !== "new" && editing?.id === i.id ? (
+      {items.length > 0 && (
+        <Card>
+          <ul className="divide-y divide-slate-100">
+              {items.map((i) => editing !== "new" && editing?.id === i.id ? (
                 <li key={i.id} className="bg-brand-50/40 p-3">
                   <ItemForm hasTextbook={items.some((x) => x.kind === "textbook")} groupId={group.id} qualificationId={group.qualification_id} otherClasses={[]} modules={modules.data ?? []} item={i}
                     onDone={() => { setEditing(null); refresh(); }} />
                 </li>
               ) : (
                 <li key={i.id} className="flex flex-wrap items-start gap-3 p-4">
-                  <Icon className="mt-0.5 h-5 w-5 shrink-0 text-brand-700" />
+                  {(() => { const Icon = KINDS[i.kind].icon; return <Icon className="mt-0.5 h-5 w-5 shrink-0 text-brand-700" />; })()}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-slate-800">{i.title}</span>
+                      <span className="text-base font-bold text-brand-900">{i.title}</span>
+                      <Badge tone="slate">{KINDS[i.kind].label}</Badge>
                       {!i.published && <Badge tone="slate">Hidden from learners</Badge>}
                       {i.due_date && <Badge tone="gold">Due {formatDate(i.due_date)}</Badge>}
                       {i.total_marks != null && <Badge tone="blue">{Number(i.total_marks)} marks</Badge>}
@@ -146,10 +142,9 @@ function WorkTab({ group, classes, items, editing, setEditing }: { group: { id: 
                   </div>
                 </li>
               ))}
-            </ul>
-          </Card>
-        );
-      })}
+          </ul>
+        </Card>
+      )}
     </div>
   );
 }
