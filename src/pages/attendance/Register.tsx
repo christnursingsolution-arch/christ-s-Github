@@ -171,6 +171,9 @@ export default function Register() {
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const mark = (studentId: string, patch: Partial<Mark>) => setMarks((m) => ({ ...m, [studentId]: { ...m[studentId], ...patch } }));
   const roster = learners.data ?? [];
+  const [find, setFind] = useState("");
+  const needle = find.trim().toLowerCase();
+  const shown = needle ? roster.filter((l) => `${l.first_names} ${l.surname} ${l.surname} ${l.first_names} ${l.student_number ?? ""}`.toLowerCase().includes(needle)) : roster;
   const totals = STATUSES.map((s) => [s, roster.filter((l) => marks[l.id]?.status === s).length] as const);
 
   async function save(e: FormEvent) {
@@ -360,6 +363,12 @@ export default function Register() {
                   <CheckCheck className="h-4 w-4" /> Mark all present
                 </Button>
               )} />
+            {roster.length > 0 && (
+              <div className="border-b border-slate-100 px-5 py-3">
+                <Input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search a learner by name, surname or student number…" aria-label="Search a learner" />
+                {find.trim() && <p className="mt-1 text-xs text-slate-500">{shown.length} of {roster.length} learners shown. <button type="button" className="font-medium text-brand-700 hover:underline" onClick={() => setFind("")}>Show everyone</button></p>}
+              </div>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-2 text-xs text-slate-500">
               <span>In alphabetical order by surname.</span>
               <Link to={`/attendance?tab=list&group=${form.group_id}`} className="font-medium text-brand-700 hover:underline">Print the class list</Link>
@@ -368,7 +377,8 @@ export default function Register() {
               <EmptyState title="No active learners in this group" description="Allocate learners to this group from their learner file." />
             ) : (
               <ul className="divide-y divide-slate-100">
-                {roster.map((l, i) => {
+                {shown.map((l) => {
+                  const i = roster.indexOf(l);
                   const m = marks[l.id] ?? { status: "present", arrival: "", departure: "", notes: "" };
                   const present = m.status === "present" || m.status === "late";
                   return (
