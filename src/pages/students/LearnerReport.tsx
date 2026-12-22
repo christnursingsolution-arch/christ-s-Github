@@ -196,7 +196,8 @@ export default function LearnerReport() {
       </div>
 
       <style>{"@media print { @page { size: A4; margin: 0 } * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }"}</style>
-      <div ref={page}><LetterPage className="min-h-[297mm]">
+      <p className="mb-2 text-xs text-slate-500 sm:hidden print:hidden">On a phone: swipe left and right to read the whole page, or press Download PDF.</p>
+      <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0 print:overflow-visible"><div ref={page} className="w-[210mm] sm:w-auto print:w-auto"><LetterPage className="min-h-[297mm]">
         <div className="text-center">
           <div className="font-display text-[18px] font-extrabold uppercase tracking-wide" style={{ color: GREEN }}>Learner progress report</div>
           <div className="text-[11px] text-slate-500">{period} · printed {formatDate(new Date().toISOString())}</div>
@@ -320,7 +321,7 @@ export default function LearnerReport() {
           </div>
           <div className="text-right text-slate-500">Date: {formatDate(new Date().toISOString())}</div>
         </div>
-      </LetterPage></div>
+      </LetterPage></div></div>
     </div>
   );
 }

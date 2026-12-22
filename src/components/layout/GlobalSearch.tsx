@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 
@@ -14,7 +14,11 @@ export function GlobalSearch() {
   const [text, setText] = useState("");
   const [term, setTerm] = useState("");
   const [open, setOpen] = useState(false);
+  // Phones: the search opens as a bar under the top bar.
+  const [phone, setPhone] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (phone) setTimeout(() => input.current?.focus(), 50); }, [phone]);
 
   useEffect(() => {
     const t = setTimeout(() => setTerm(text.trim()), 250);
@@ -78,14 +82,23 @@ export function GlobalSearch() {
   function go(h: Hit) {
     setOpen(false);
     setText("");
+    setPhone(false);
     navigate(h.to);
   }
 
   const list = hits.data ?? [];
   return (
-    <div ref={box} className="relative hidden max-w-md flex-1 md:block">
+    <>
+    <button type="button" onClick={() => setPhone((v) => !v)} className="rounded-lg p-2 text-brand-800 hover:bg-brand-50 md:hidden" aria-label="Search">
+      {phone ? <X className="h-5 w-5" /> : <Search className="h-5 w-5" />}
+    </button>
+    <div ref={box} className={phone
+      ? "fixed left-0 right-0 top-16 z-50 border-b border-slate-200 bg-white p-2 shadow-md md:relative md:top-auto md:block md:max-w-md md:flex-1 md:border-0 md:p-0 md:shadow-none"
+      : "relative hidden max-w-md flex-1 md:block"}>
+      <div className="relative">
       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
       <input
+        ref={input}
         value={text}
         onChange={(e) => { setText(e.target.value); setOpen(true); }}
         onFocus={() => setOpen(true)}
@@ -94,6 +107,7 @@ export function GlobalSearch() {
         className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm outline-none focus:border-brand-400 focus:bg-white"
         aria-label="Search"
       />
+      </div>
       {open && term.length >= 2 && (
         <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-96 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
           {hits.isLoading ? <div className="px-4 py-3 text-sm text-slate-500">Searching…</div>
@@ -110,5 +124,6 @@ export function GlobalSearch() {
         </div>
       )}
     </div>
+    </>
   );
 }
