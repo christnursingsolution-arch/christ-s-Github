@@ -9,7 +9,7 @@ import { supabase } from "@/lib/supabase";
 import { fetchClassLearners } from "@/lib/classLearners";
 import { cn, formatDate, formatDateTime, friendlyError } from "@/lib/utils";
 import {
-  BUCKET, KIND_ORDER, KINDS, MAX_FILE, openOnlineFile, safeName, useOnlineItems, useOnlineSubmissions,
+  BUCKET, KIND_ORDER, KINDS, MAX_FILE, openOnlineFile, safeName, useOnlineFileUrl, useOnlineItems, useOnlineSubmissions,
   type OnlineItem, type OnlineKind, type OnlineSubmission,
 } from "@/lib/onlineLearning";
 
@@ -68,6 +68,12 @@ export default function OnlineLearning() {
   );
 }
 
+/** Small preview of an uploaded picture. */
+function Thumb({ path, alt }: { path: string; alt: string }) {
+  const url = useOnlineFileUrl(path);
+  return url.data ? <img src={url.data} alt={alt} loading="lazy" className="mt-2 max-h-32 rounded-lg border border-slate-200 object-contain" /> : <div className="mt-2 h-24 w-36 animate-pulse rounded-lg bg-slate-100" />;
+}
+
 type ClassOpt = { id: string; name: string; qualification_id: string | null };
 
 function WorkTab({ group, classes, items, editing, setEditing }: { group: { id: string; qualification_id: string | null }; classes: ClassOpt[]; items: OnlineItem[]; editing: OnlineItem | "new" | null; setEditing: (v: OnlineItem | "new" | null) => void }) {
@@ -88,13 +94,13 @@ function WorkTab({ group, classes, items, editing, setEditing }: { group: { id: 
 
   return (
     <div className="space-y-4">
-      {editing ? (
-        <ItemForm key={editing === "new" ? "new" : editing.id} groupId={group.id} qualificationId={group.qualification_id} otherClasses={editing === "new" ? classes.filter((c) => c.id !== group.id) : []} modules={modules.data ?? []} item={editing === "new" ? null : editing}
+      {editing === "new" ? (
+        <ItemForm key="new" groupId={group.id} qualificationId={group.qualification_id} otherClasses={editing === "new" ? classes.filter((c) => c.id !== group.id) : []} modules={modules.data ?? []} item={null}
           onDone={() => { setEditing(null); refresh(); }} />
       ) : (
         <Button variant="primary" onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> Add work</Button>
       )}
-      {!items.length && !editing && (
+      {!items.length && editing !== "new" && (
         <EmptyState icon={<Laptop className="h-6 w-6" />} title="No work yet" description="Click “Add work” to put the textbook, a video, a link, notes or a task online for this class." />
       )}
       {KIND_ORDER.map((k) => {
@@ -105,7 +111,12 @@ function WorkTab({ group, classes, items, editing, setEditing }: { group: { id: 
           <Card key={k}>
             <CardHeader title={`${KINDS[k].plural} (${rows.length})`} />
             <ul className="divide-y divide-slate-100">
-              {rows.map((i) => (
+              {rows.map((i) => editing !== "new" && editing?.id === i.id ? (
+                <li key={i.id} className="bg-brand-50/40 p-3">
+                  <ItemForm groupId={group.id} qualificationId={group.qualification_id} otherClasses={[]} modules={modules.data ?? []} item={i}
+                    onDone={() => { setEditing(null); refresh(); }} />
+                </li>
+              ) : (
                 <li key={i.id} className="flex flex-wrap items-start gap-3 p-4">
                   <Icon className="mt-0.5 h-5 w-5 shrink-0 text-brand-700" />
                   <div className="min-w-0 flex-1">
@@ -117,17 +128,18 @@ function WorkTab({ group, classes, items, editing, setEditing }: { group: { id: 
                     </div>
                     {i.module_id && <div className="text-xs text-slate-500">{moduleMap.get(i.module_id)?.code} {moduleMap.get(i.module_id)?.title}</div>}
                     {i.description && <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-sm text-slate-600">{i.description}</p>}
+                    {i.kind === "picture" && i.file_path && <Thumb path={i.file_path} alt={i.title} />}
                     <div className="mt-2 flex flex-wrap gap-3 text-xs">
                       {i.url && <a href={i.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-brand-700 underline"><ExternalLink className="h-3 w-3" /> Open link</a>}
                       {i.file_path && <button onClick={() => openOnlineFile(i.file_path!)} className="inline-flex items-center gap-1 text-brand-700 underline"><Paperclip className="h-3 w-3" /> {i.file_name ?? "File"}</button>}
                     </div>
                   </div>
-                  <div className="flex gap-1">
-                    <Button variant="ghost" size="sm" onClick={() => setEditing(i)} title="Change"><Pencil className="h-4 w-4" /></Button>
+                  <div className="flex flex-wrap gap-1">
+                    <Button variant="outline" size="sm" onClick={() => setEditing(i)} title="Edit or correct"><Pencil className="h-4 w-4" /> Edit</Button>
                     <Button variant="ghost" size="sm" onClick={() => togglePublished(i)} title={i.published ? "Hide from learners" : "Show to learners"}>
-                      {i.published ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      {i.published ? <><EyeOff className="h-4 w-4" /> Hide</> : <><Eye className="h-4 w-4" /> Show</>}
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={() => remove(i)} title="Delete"><Trash2 className="h-4 w-4 text-red-600" /></Button>
+                    <Button variant="ghost" size="sm" onClick={() => remove(i)} title="Delete"><Trash2 className="h-4 w-4 text-red-600" /> <span className="text-red-600">Delete</span></Button>
                   </div>
                 </li>
               ))}
@@ -150,6 +162,7 @@ function ItemForm({ groupId, qualificationId, otherClasses, modules, item, onDon
   const [published, setPublished] = useState(item?.published ?? true);
   const [file, setFile] = useState<File | null>(null);
   const [pictures, setPictures] = useState<File[]>([]);
+  const [dropFile, setDropFile] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [alsoFor, setAlsoFor] = useState<string[]>([]);
@@ -164,7 +177,9 @@ function ItemForm({ groupId, qualificationId, otherClasses, modules, item, onDon
     if (link && !/^https?:\/\//i.test(link)) return setError("The link must start with https://");
     if (kind === "link" && !link) return setError("Paste the link.");
     if (kind === "textbook" && !file && !item?.file_path) return setError("Choose the PDF of the textbook.");
-    if (kind === "video" && !link && !file && !item?.file_path) return setError("Choose the video file, or paste a YouTube link.");
+    const keepsFile = Boolean(item?.file_path) && !dropFile;
+    if (kind === "video" && !link && !file && !keepsFile) return setError("Choose the video file, or paste a YouTube link.");
+    if ((kind === "notes" || kind === "task") && dropFile && !file && !description.trim()) return setError("Type the notes or instructions, or choose a file.");
     if (kind === "picture" && !item && !pictures.length) return setError("Choose one or more pictures.");
     if (kind === "picture" && item && !file && !item.file_path) return setError("Choose the picture.");
     const tooBig = [file, ...pictures].find((f) => f && f.size > MAX_FILE);
@@ -206,6 +221,10 @@ function ItemForm({ groupId, qualificationId, otherClasses, modules, item, onDon
         const { error: e2 } = await supabase.from("online_items" as never).update({ file_path: path, file_name: file.name.slice(0, 120) } as never).eq("id", item.id);
         if (e2) { setBusy(false); return setError(friendly(e2)); }
         if (item.file_path) await supabase.storage.from(BUCKET).remove([item.file_path]);
+      } else if (dropFile && item.file_path) {
+        const { error: e3 } = await supabase.from("online_items" as never).update({ file_path: null, file_name: null } as never).eq("id", item.id);
+        if (e3) { setBusy(false); return setError(friendly(e3)); }
+        await supabase.storage.from(BUCKET).remove([item.file_path]);
       }
     } else {
       const files: (File | null)[] = kind === "picture" ? pictures : [wantsFile ? file : null];
@@ -224,13 +243,14 @@ function ItemForm({ groupId, qualificationId, otherClasses, modules, item, onDon
 
   return (
     <Card className="p-5">
-      <div className="mb-3 text-base font-semibold text-slate-800">{item ? "Change work" : "Add work"}</div>
+      <div className="mb-3 text-base font-semibold text-slate-800">{item ? `Edit: ${item.title}` : "Add work"}</div>
+      {item && <p className="mb-3 text-xs text-slate-500">Correct anything below and click “Save changes”. To replace the file, choose a new one; to keep it, leave the file box empty.{item.kind === "task" ? " A task stays a task, so learners' handed-in work is kept." : ""}</p>}
       <div className="mb-4 flex flex-wrap gap-2">
         {KIND_ORDER.map((k) => {
           const Icon = KINDS[k].icon;
           return (
-            <button key={k} type="button" disabled={Boolean(item)} onClick={() => setKind(k)}
-              className={cn("inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm", kind === k ? "border-brand-700 bg-brand-50 font-semibold text-brand-800" : "border-slate-200 text-slate-600", item && kind !== k && "opacity-40")}>
+            <button key={k} type="button" disabled={Boolean(item) && (item!.kind === "task" || k === "task")} onClick={() => setKind(k)}
+              className={cn("inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm disabled:opacity-40", kind === k ? "border-brand-700 bg-brand-50 font-semibold text-brand-800" : "border-slate-200 text-slate-600")}>
               <Icon className="h-4 w-4" /> {KINDS[k].label}
             </button>
           );
@@ -270,6 +290,11 @@ function ItemForm({ groupId, qualificationId, otherClasses, modules, item, onDon
               accept={kind === "textbook" ? "application/pdf" : kind === "video" ? "video/*" : ".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,image/*"}
               className="block w-full text-sm" />
           </Field>
+        )}
+        {item?.file_path && !file && (kind === "video" || kind === "notes" || kind === "task") && (
+          <label className="flex items-center gap-2 text-sm text-red-700 sm:col-span-2">
+            <input type="checkbox" checked={dropFile} onChange={(e) => setDropFile(e.target.checked)} /> Remove the current file ({item.file_name ?? "file"})
+          </label>
         )}
         {kind === "video" && (
           <Field label="Or paste a YouTube link (optional)" className="sm:col-span-2">
