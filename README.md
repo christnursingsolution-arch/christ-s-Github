@@ -1007,3 +1007,9 @@ upload, read only – signed at the academy, or read only – for information.
 
 - Run `supabase/migrations/20261222000124_hours_knowledge_practical.sql` once (after 119).
 - "Both" registers count half the hours to knowledge and half to practical; registers with only a class type count to that type.
+
+## Update 125 – Staff signatures; no learner signatures
+
+- Run `supabase/migrations/20261222000125_staff_signatures.sql` once.
+- Forms & signatures → My signature: each manager / supervisor signs once. It is placed on the letters and forms they print and used when a form is saved.
+- Forms are signed by the supervisor / manager only (no learner signature). Forms signed before keep their learner signature.

@@ -35,7 +35,7 @@ export interface SignedFormDetails {
 
 export interface SignedForm {
   id: string; student_id: string; template_id: string | null; kind: FormKind; title: string; body: string;
-  details: SignedFormDetails; signature: string; signed_with: "pad" | "screen"; signed_at: string;
+  details: SignedFormDetails; signature: string | null; signed_with: "pad" | "screen"; signed_at: string;
   witnessed_by: string | null; witness_name: string | null; witness_signature?: string | null; created_at: string;
 }
 

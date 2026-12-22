@@ -16,6 +16,8 @@ import {
 } from "@/lib/signedForms";
 import { cn, formatDate, formatDateTime, friendlyError, fullName } from "@/lib/utils";
 import { LetterPage } from "@/components/Letterhead";
+import { MySignatureCard } from "@/components/MySignatureCard";
+import { useMySignature, type StaffSignature } from "@/lib/staffSignature";
 import { signatureUrl } from "@/pages/EnrolmentLetter";
 import { usePrintLog } from "@/lib/activity";
 
@@ -141,20 +143,20 @@ function Templates() {
 
 export function SignedFormsPage() {
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "templates" ? "templates" : "signed";
+  const tab = params.get("tab") === "templates" ? "templates" : params.get("tab") === "signature" ? "signature" : "signed";
   return (
     <div>
       <PageHeader title="Forms & signatures" description="Learners sign early departure forms, warnings, the code of conduct and the terms and conditions on the signature pad or on screen."
         actions={<Link to="/forms/new"><Button variant="gold"><FileSignature className="h-4 w-4" /> Sign or print a form / letter</Button></Link>} />
       <div className="mb-6 flex w-fit gap-1 rounded-xl border border-slate-200 bg-white p-1">
-        {(["signed", "templates"] as const).map((t) => (
+        {(["signed", "templates", "signature"] as const).map((t) => (
           <button key={t} onClick={() => setParams(t === "signed" ? {} : { tab: t })}
             className={cn("rounded-lg px-4 py-1.5 text-sm font-medium", tab === t ? "bg-brand-800 text-white" : "text-slate-600 hover:bg-brand-50")}>
-            {t === "signed" ? "Signed forms" : "Form templates"}
+            {t === "signed" ? "Signed forms" : t === "templates" ? "Form templates" : "My signature"}
           </button>
         ))}
       </div>
-      {tab === "signed" ? <SignedList /> : <Templates />}
+      {tab === "signed" ? <SignedList /> : tab === "templates" ? <Templates /> : <MySignatureCard />}
     </div>
   );
 }
@@ -191,7 +193,10 @@ export function SignFormPage() {
   const [d, setD] = useState({ date: localToday(), time: nowTime(), reason: "", level: WARNING_LEVELS[1], expected: "", note: "" });
   const [read, setRead] = useState(false);
   const [fv, setFv] = useState<Record<string, string>>({});
-  const [sig, setSig] = useState<SignatureValue | null>(null);
+  const mySig = useMySignature();
+  const [signAgain, setSignAgain] = useState(false);
+  const saved = mySig.data && !signAgain ? mySig.data : null;
+  useEffect(() => { if (saved) setWitnessSig({ dataUrl: saved.signature, via: "screen" }); }, [saved?.signature]);
   const [witnessSig, setWitnessSig] = useState<SignatureValue | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -256,14 +261,13 @@ export function SignFormPage() {
     if (missing) return setError(`Fill in “${missing.label}”.`);
     if (!fields.length && (kind === "early_departure" || kind === "warning") && !d.reason.trim()) return setError(kind === "warning" ? "Write what happened." : "Write the reason for leaving early.");
     if (!read) return setError("Tick that the learner has read the form (or that it was read to them).");
-    if (!sig) return setError("The learner must sign first.");
-    if (!witnessSig) return setError("The witness must sign as well.");
+    if (!witnessSig) return setError("The supervisor / manager must sign.");
     setSaving(true);
     const q = lookup(quals.data).get(learner.qualification_id ?? ""), g = lookup(groups.data).get(learner.group_id ?? "");
     const { data, error } = await supabase.from("signed_forms").insert({
       student_id: learner.id, template_id: template.id, kind: template.kind, title: templateName(template), body: filled,
       details: { learner: { name: fullName(learner), number: learner.student_number, course: q?.title ?? null, class: g?.name ?? null }, items: items() },
-      signature: sig.dataUrl, signed_with: sig.via, witness_signature: witnessSig.dataUrl, witnessed_by: session?.user.id, witness_name: profile?.full_name || session?.user.email || null,
+      signature: null, signed_with: witnessSig.via, witness_signature: witnessSig.dataUrl, witnessed_by: session?.user.id, witness_name: (saved?.full_name ? `${saved.full_name}${saved.job_title ? `, ${saved.job_title}` : ""}` : null) || profile?.full_name || session?.user.email || null,
     }).select("id").single();
     setSaving(false);
     if (error) return setError(/witness_signature/.test(error.message) ? RUN_097 : formsMissing(error) ? RUN_096 : friendlyError(error));
@@ -276,7 +280,7 @@ export function SignFormPage() {
     {printing && template && learner && (
       <PaperDoc title={templateName(template)} letter={isLetter} body={filled}
         learner={{ name: fullName(learner), number: learner.student_number, course: qual?.title ?? null, class: grp?.name ?? null }}
-        items={isLetter ? items().filter((i) => /^addressed to/i.test(i.label)) : items()} />
+        items={isLetter ? items().filter((i) => /^addressed to/i.test(i.label)) : items()} staff={mySig.data ?? null} />
     )}
     <form onSubmit={save} className={printing ? "print:hidden" : ""}>
       <PageHeader title="Forms & letters" description="Choose the learner and the form, let the learner read it, then the learner signs on the signature pad or on screen."
@@ -363,23 +367,25 @@ export function SignFormPage() {
           </Card>
         )}
 
-        {template && learner && !isLetter && (
-          <Card>
-            <CardHeader title="3. Learner signs" description={`Witnessed by ${profile?.full_name || "you"} · ${formatDateTime(new Date().toISOString())}`} />
-            <div className="space-y-4 p-5">
-              <SignaturePad onChange={setSig} disabled={!read} who={fullName(learner)} />
-              {!read && <p className="text-sm text-gold-700">Tick that the learner has read the form first.</p>}
-            </div>
-          </Card>
-        )}
 
         {template && learner && !isLetter && (
           <Card>
-            <CardHeader title={`4. Witness signs – ${profile?.full_name || "you"}`} description="After the learner has signed, the staff member who witnessed it signs here. Using the pad? Press “Connect signature pad” in this box so the pad switches to the witness." />
+            <CardHeader title={`3. Supervisor / manager signs – ${saved?.full_name || profile?.full_name || "you"}`} description="Only the supervisor / manager signs. Save your signature once under My signature and it is filled in here." />
             <div className="space-y-4 p-5">
-              <SignaturePad onChange={setWitnessSig} disabled={!sig} who={profile?.full_name || "the witness"} />
-              {!sig && <p className="text-sm text-gold-700">The learner signs first.</p>}
-              <Button type="submit" variant="gold" loading={saving} disabled={!sig || !witnessSig || !read}><Save className="h-4 w-4" /> Save signed form</Button>
+              {saved ? (
+                <div className="flex flex-wrap items-end gap-4">
+                  <div className="rounded-xl border border-slate-200 bg-white p-3"><img src={saved.signature} alt="Saved signature" className="h-20 max-w-[70mm] object-contain" /></div>
+                  <div className="text-sm text-slate-600">Your saved signature is used{saved.full_name ? ` (${saved.full_name}${saved.job_title ? `, ${saved.job_title}` : ""})` : ""}.</div>
+                  <Button type="button" size="sm" variant="outline" onClick={() => { setSignAgain(true); setWitnessSig(null); }}>Sign by hand instead</Button>
+                </div>
+              ) : (
+                <>
+                  <SignaturePad onChange={setWitnessSig} disabled={!read} who={profile?.full_name || "the supervisor / manager"} />
+                  {mySig.data === null && <p className="text-xs text-slate-500">Tip: save your signature once under Forms &amp; signatures → My signature, then it is filled in for you.</p>}
+                </>
+              )}
+              {!read && <p className="text-sm text-gold-700">Tick that the learner has read the form (or that it was read to them) first.</p>}
+              <Button type="submit" variant="gold" loading={saving} disabled={!witnessSig || !read}><Save className="h-4 w-4" /> Save form</Button>
             </div>
           </Card>
         )}
@@ -390,8 +396,8 @@ export function SignFormPage() {
 }
 
 /** A form to sign on paper, or a letter on the letterhead – shown only when printing. */
-function PaperDoc({ title, letter, body, learner, items }: {
-  title: string; letter: boolean; body: string; items: { label: string; value: string }[];
+function PaperDoc({ title, letter, body, learner, items, staff }: {
+  title: string; letter: boolean; body: string; items: { label: string; value: string }[]; staff: StaffSignature | null;
   learner: { name: string; number: string; course: string | null; class: string | null };
 }) {
   const st = useInstitutionSettings().data;
@@ -405,10 +411,11 @@ function PaperDoc({ title, letter, body, learner, items }: {
           <div className="mt-6 flex justify-between text-sm"><span>{items.map((i) => i.value).join(", ")}</span><span>{formatDate(localToday())}</span></div>
           <div className="mt-1 text-xs text-slate-500">Ref: {title.split(" ")[0]} · {learner.number}</div>
           <div className="mt-6 leading-relaxed"><FormText body={body} /></div>
-          {sig ? <img src={sig} alt="Stamp and signature" className="my-2 max-h-36 max-w-[85mm]" /> : <div className="mt-16" />}
+          {staff ? <img src={staff.signature} alt="Signature" className="my-2 max-h-28 max-w-[75mm]" />
+            : sig ? <img src={sig} alt="Stamp and signature" className="my-2 max-h-36 max-w-[85mm]" /> : <div className="mt-16" />}
           <div className="w-72 border-t border-slate-500 pt-1">
-            <div className="text-sm font-semibold">{st?.letter_signatory || "Management"}</div>
-            <div className="text-xs text-slate-600">{name}</div>
+            <div className="text-sm font-semibold">{staff?.full_name || st?.letter_signatory || "Management"}</div>
+            <div className="text-xs text-slate-600">{staff?.job_title ? `${staff.job_title}, ` : ""}{name}</div>
           </div>
         </>
       ) : (
@@ -422,9 +429,13 @@ function PaperDoc({ title, letter, body, learner, items }: {
             {items.map((i) => <Fragment key={i.label}><dt className="text-slate-500">{i.label}</dt><dd className="whitespace-pre-wrap">{i.value}</dd></Fragment>)}
           </dl>
           <div className="mt-5 rounded-lg border border-slate-200 p-4"><FormText body={body} /></div>
-          <div className="mt-10 grid grid-cols-2 gap-10">
-            <div><div className="h-16 border-b border-slate-500" /><div className="mt-1 text-xs text-slate-500">Signature of learner · {learner.name}</div><div className="mt-3 text-xs text-slate-500">Date: ____________________</div></div>
-            <div><div className="h-16 border-b border-slate-500" /><div className="mt-1 text-xs text-slate-500">Signature of witness / staff member</div><div className="mt-3 text-xs text-slate-500">Name: ____________________</div></div>
+          <div className="mt-10 grid max-w-[95mm] gap-10">
+            <div>
+              <div className="flex h-16 items-end border-b border-slate-500">{staff && <img src={staff.signature} alt="Signature" className="max-h-full max-w-full object-contain object-left-bottom" />}</div>
+              <div className="mt-1 text-xs text-slate-500">Signature of supervisor / manager</div>
+              <div className="mt-3 text-xs text-slate-500">Date: {formatDate(localToday())}</div>
+              <div className="mt-1 text-xs text-slate-500">Name: {staff?.full_name ? `${staff.full_name}${staff.job_title ? `, ${staff.job_title}` : ""}` : "____________________"}</div>
+            </div>
           </div>
         </>
       )}
@@ -482,15 +493,17 @@ export function SignedFormView() {
           {(f.details?.items ?? []).map((i) => <Fragment key={i.label}><dt className="text-slate-500">{i.label}</dt><dd className="whitespace-pre-wrap">{i.value}</dd></Fragment>)}
         </dl>
         <div className="mt-5 rounded-lg border border-slate-200 p-4"><FormText body={f.body} /></div>
-        <div className="mt-6 grid gap-6 sm:grid-cols-2 print:grid-cols-2">
-          <div>
-            <div className="flex h-28 items-end border-b border-slate-400"><img src={f.signature} alt="Learner's signature" className="max-h-full max-w-full object-contain object-left-bottom" /></div>
-            <div className="mt-1 text-xs text-slate-500">Signature of learner · {who?.name}</div>
-            <div className="text-xs text-slate-500">Signed {formatDateTime(f.signed_at)} {f.signed_with === "pad" ? "on the signature pad" : "on screen"}</div>
-          </div>
+        <div className={cn("mt-6 grid gap-6", f.signature ? "sm:grid-cols-2 print:grid-cols-2" : "max-w-[95mm]")}>
+          {f.signature && (
+            <div>
+              <div className="flex h-28 items-end border-b border-slate-400"><img src={f.signature} alt="Learner's signature" className="max-h-full max-w-full object-contain object-left-bottom" /></div>
+              <div className="mt-1 text-xs text-slate-500">Signature of learner · {who?.name}</div>
+            </div>
+          )}
           <div className="flex flex-col justify-end">
-            <div className="flex h-28 items-end border-b border-slate-400">{f.witness_signature && <img src={f.witness_signature} alt="Witness signature" className="max-h-full max-w-full object-contain object-left-bottom" />}</div>
-            <div className="mt-1 text-xs text-slate-500">Witnessed by {f.witness_name ?? "—"}</div>
+            <div className="flex h-28 items-end border-b border-slate-400">{f.witness_signature && <img src={f.witness_signature} alt="Signature" className="max-h-full max-w-full object-contain object-left-bottom" />}</div>
+            <div className="mt-1 text-xs text-slate-500">Supervisor / manager: {f.witness_name ?? "—"}</div>
+            <div className="text-xs text-slate-500">Signed {formatDateTime(f.signed_at)}</div>
           </div>
         </div>
         <p className="mt-8 text-center text-[10px] text-slate-400">Signed electronically in CNS-IMS · form reference {f.id.slice(0, 8).toUpperCase()}</p>
