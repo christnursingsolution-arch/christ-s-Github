@@ -111,7 +111,7 @@ where not exists (select 1 from public.form_templates where code = 'CNS-F13');
 
 insert into public.form_templates (code, kind, doc_type, title, body, fields, sort_order)
 select 'CNS-F14', 'other', 'form', $t$Practical Attendance / Placement Record$t$, $t$This record confirms the practical placement and hours of {learner}, student number {student_number}, programme {course}.
-The learner and the supervisor confirm that the hours and details above are true and correct.$t$, $t$[{"label": "Facility / placement site", "type": "text", "required": true}, {"label": "Unit / ward", "type": "text", "required": false}, {"label": "Start date", "type": "date", "required": true}, {"label": "End date", "type": "date", "required": false}, {"label": "Hours completed", "type": "text", "required": true}, {"label": "Supervisor / mentor name", "type": "text", "required": true}, {"label": "Supervisor comments", "type": "textarea", "required": false}]$t$::jsonb, 114
+The learner and the supervisor confirm that the hours and details above are true and correct.$t$, $t$[{"label": "Facility / placement site", "type": "text", "required": true}, {"label": "Unit / ward", "type": "text", "required": false}, {"label": "Start date", "type": "date", "required": true}, {"label": "End date", "type": "date", "required": false}, {"label": "Hours completed", "type": "text", "required": true}, {"label": "Supervisor / mentor name", "type": "text", "required": false}, {"label": "Supervisor comments", "type": "textarea", "required": false}]$t$::jsonb, 114
 where not exists (select 1 from public.form_templates where code = 'CNS-F14');
 
 insert into public.form_templates (code, kind, doc_type, title, body, fields, sort_order)
@@ -173,7 +173,7 @@ REQUEST FOR PRACTICAL PLACEMENT: {learner} (student number {student_number})
 
 Christ Nursing Solution Academy kindly requests a practical / workplace placement at your facility for our learner {learner}, who is registered for the programme {course}.
 
-The practical training is a requirement of the programme. The learner will be supervised and assessed according to the programme's practical requirements and will follow your facility's rules, uniform and confidentiality requirements.
+The practical training is a requirement of the programme.{supervision} The learner will follow your facility's rules, uniform and confidentiality requirements.
 
 We would appreciate your favourable consideration. Please contact the academy for any further information.
 

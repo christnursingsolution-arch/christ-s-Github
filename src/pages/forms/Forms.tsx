@@ -241,6 +241,8 @@ export function SignFormPage() {
   const ctx = {
     learner: learner ? fullName(learner) : "", student_number: learner?.student_number ?? "", id_number: learner?.id_number ?? "",
     course: qual?.title ?? "", class: grp?.name ?? "", today: formatDate(localToday()),
+    // Supervision sentence: only for the Social Auxiliary Worker course.
+    supervision: /social\s+auxiliary/i.test(qual?.title ?? "") ? " The learner will be supervised and assessed according to the programme's practical requirements." : "",
     details: items().filter((i) => !/^addressed to/i.test(i.label)).map((i) => `${i.label}: ${i.value}`).join("\n"),
   };
   const filled = template ? fillFormText(template.body, ctx) : "";

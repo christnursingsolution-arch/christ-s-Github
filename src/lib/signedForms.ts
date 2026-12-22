@@ -23,9 +23,9 @@ export interface FormTemplate {
 /** Template title with its code, e.g. "CNS-F07 Final Written Warning Form". */
 export const templateName = (t: Pick<FormTemplate, "code" | "title">) => (t.code ? `${t.code} ${t.title}` : t.title);
 
-/** Fill {learner}, {student_number}, {id_number}, {course}, {class}, {today} and {details} in a form's text. */
+/** Fill {learner}, {student_number}, {id_number}, {course}, {class}, {today}, {details} and {supervision} in a form's text. */
 export function fillFormText(body: string, v: Record<string, string | null | undefined>) {
-  return body.replace(/\{(learner|student_number|id_number|course|class|today|details)\}/g, (_, k: string) => (v[k] ?? "").trim() || (k === "details" ? "" : "________________"));
+  return body.replace(/\{(learner|student_number|id_number|course|class|today|details|supervision)\}/g, (_, k: string) => k === "supervision" ? (v[k] ?? "") : (v[k] ?? "").trim() || (k === "details" || k === "supervision" ? "" : "________________"));
 }
 
 export interface SignedFormDetails {

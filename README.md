@@ -1013,3 +1013,8 @@ upload, read only – signed at the academy, or read only – for information.
 - Run `supabase/migrations/20261222000125_staff_signatures.sql` once.
 - Forms & signatures → My signature: each manager / supervisor signs once. It is placed on the letters and forms they print and used when a form is saved.
 - Forms are signed by the supervisor / manager only (no learner signature). Forms signed before keep their learner signature.
+
+## Update 126 – Practical letter: supervision only for Social Auxiliary Work
+
+- Run `supabase/migrations/20261222000126_practical_letter_supervision.sql` once.
+- CNS-F22 mentions supervision and assessment only for learners of the Social Auxiliary Worker course ({supervision}). CNS-F14 supervisor name is optional.
