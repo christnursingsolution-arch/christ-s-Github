@@ -10,6 +10,7 @@ import { cn, formatDate, formatRand, friendlyError } from "@/lib/utils";
 import { PaymentReturnNotice, PayOnlineButton } from "@/components/PayOnline";
 import { PaidBeforeForm } from "@/components/OpeningFees";
 import { planMonths } from "@/lib/feeMonths";
+import { useIsOnlineLearner } from "@/lib/portal";
 
 export const INSTALMENT_STATUS: Record<InstalmentStatus, { label: string; tone: BadgeTone }> = {
   paid: { label: "Paid", tone: "green" },
@@ -308,6 +309,9 @@ export function NextPaymentCard({ student }: { student: Student }) {
   const next = open ?? upcoming;
   const payNow = Math.round((lateAmount + Number(open?.balance ?? 0)) * 100) / 100;
   const pct = Number(st?.late_penalty_percent ?? 0);
+  // PayFast: online learners always; other learners only when a payment is late (else EFT / bank deposit).
+  const online = useIsOnlineLearner();
+  const canPayfast = Boolean(st?.payfast_enabled) && (online === true || lateAmount > 0);
 
   return (
     <Card>
@@ -334,9 +338,13 @@ export function NextPaymentCard({ student }: { student: Student }) {
           ) : lateAmount === 0 && (
             <div className="rounded-xl bg-brand-50 p-4 text-sm font-semibold text-brand-800">✔ You are up to date. Thank you!</div>
           )}
-          {st?.payfast_enabled && payNow >= 10 && (
-            <PayOnlineButton target={{ kind: "tuition", amount: payNow }} label={`Pay ${formatRand(payNow)} online now`} />
+          {canPayfast && payNow >= 10 && (
+            <>
+              <PayOnlineButton target={{ kind: "tuition", amount: payNow }} label={`Pay ${formatRand(payNow)} online now`} />
+              <p className="text-xs text-slate-500">Or pay by EFT / bank deposit with the banking details below.</p>
+            </>
           )}
+          {!canPayfast && payNow > 0 && <p className="text-sm text-slate-600">Pay by EFT or bank deposit with the banking details below, then send the proof of payment to the office.</p>}
         </div>
       )}
     </Card>
