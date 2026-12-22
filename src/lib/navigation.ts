@@ -26,6 +26,8 @@ export interface NavItem {
   section?: Section;
   /** Only for learners in an online class (or with learning mode "online"). */
   onlineOnly?: boolean;
+  /** Hidden for online learners (no attendance register, uniform or signed forms). */
+  notOnline?: boolean;
   /** Shown inside a joined page's tabs instead of on its own in the menu. */
   inHub?: HubKey;
   /** Small tag next to the menu item, e.g. JOINED / ONE LIST. */
@@ -58,15 +60,15 @@ export const NAV_ITEMS: NavItem[] = [
     summary: "Your learner portal: notices, next class, attendance, fees and your learner file.", planned: [] },
   { key: "my-classes", label: "My Classes", path: "/my-classes", icon: CalendarRange, roles: ["student"], phase: "live", inHub: "home",
     summary: "Online classes with the link to join, your timetable and class history.", planned: [] },
-  { key: "my-attendance", label: "My Attendance", path: "/my-attendance", icon: UserRoundCheck, roles: ["student"], phase: "live", inHub: "home",
+  { key: "my-attendance", label: "My Attendance", path: "/my-attendance", icon: UserRoundCheck, roles: ["student"], phase: "live", inHub: "home", notOnline: true,
     summary: "Your registers. Give the reason for an absence with proof.", planned: [] },
   { key: "my-payments", label: "My Payments", path: "/my-payments", icon: WalletIcon, roles: ["student"], phase: "live", inHub: "home",
     summary: "Your fees, payments, invoices and how to pay.", planned: [] },
-  { key: "my-uniform", label: "My Uniform", path: "/my-uniform", icon: Shirt, roles: ["student"], phase: "live", inHub: "home",
+  { key: "my-uniform", label: "My Uniform", path: "/my-uniform", icon: Shirt, roles: ["student"], phase: "live", inHub: "home", notOnline: true,
     summary: "Order and pay for your uniform online, and follow your orders.", planned: [] },
   { key: "my-online", label: "Online Learning", path: "/my-online", icon: Laptop, roles: ["student"], phase: "live", inHub: "home",
     summary: "Your textbook, videos, links, notes and tasks to hand in.", planned: [] },
-  { key: "my-forms", label: "My Signed Forms", path: "/my-forms", icon: FileSignature, roles: ["student"], phase: "live", inHub: "home",
+  { key: "my-forms", label: "My Signed Forms", path: "/my-forms", icon: FileSignature, roles: ["student"], phase: "live", inHub: "home", notOnline: true,
     summary: "Forms you signed: early departures, warnings, code of conduct, terms and conditions.", planned: [] },
   { key: "my-portal", label: "My Staff Portal", path: "/my-portal", icon: BriefcaseBusiness, roles: ["admin", "facilitator", "staff"], phase: "live", inHub: "home",
     summary: "Your own staff portal: messages, work, register and payslips.", planned: [] },

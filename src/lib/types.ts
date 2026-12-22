@@ -63,6 +63,10 @@ export interface LearnerGroup {
   course_fee?: number | null;
   monthly_fee?: number | null;
   monthly_payments?: number | null;
+  /** Online classes: work done on the previous system (update 117). */
+  prev_tasks_done?: number | null;
+  prev_tasks_total?: number | null;
+  prev_average?: number | null;
 }
 
 export interface Student extends LearnerDemographics {

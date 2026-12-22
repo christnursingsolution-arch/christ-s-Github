@@ -966,3 +966,9 @@ upload, read only – signed at the academy, or read only – for information.
 
 - Run `supabase/migrations/20261222000116_learner_chat_classmates.sql` once.
 - Learners can message only: the facilitator selected for them (their own facilitator, their class's facilitator or a module facilitator of their class), their classmates, and the office (fees and proof of payment). They can still reply to staff who write to them.
+
+## Update 117 – Online learners: previous work, simpler portal
+
+- Run `supabase/migrations/20261222000117_online_previous_work.sql` once.
+- Classes → edit an **online** class → "Work done before the new portal": assessments handed in, out of, and the class average %. Learners see it in My Progress, added to work handed in on the portal. Programme time comes from the class start and end dates.
+- Online learners no longer see Formative Assessments, Practical Learning, My Attendance, My Uniform or My Signed Forms.

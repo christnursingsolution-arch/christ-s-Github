@@ -18,7 +18,8 @@ export function AppLayout() {
   useQualifications(); // so CPD units are labelled Theory / Practical everywhere
   const online = useIsOnlineLearner();
   // "My Online Campus" only for online learners.
-  const tabsOf = (h: HubKey) => hubTabs(h, hasRole).filter((t) => !t.onlineOnly || (hasRole("student") && online === true));
+  const tabsOf = (h: HubKey) => hubTabs(h, hasRole).filter((t) => (!t.onlineOnly || (hasRole("student") && online === true))
+    && !(t.notOnline && online === true && !hasRole("super_admin", "admin", "facilitator", "staff")));
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();

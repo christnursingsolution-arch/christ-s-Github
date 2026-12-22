@@ -6,7 +6,7 @@ import { useChatContacts } from "@/pages/messages/Messages";
 import { useGroups } from "@/hooks/useReferenceData";
 import type { Student } from "@/lib/types";
 import { cn, formatDate, formatRand, shortTime } from "@/lib/utils";
-import { dayDate, sessionEnd, sessionStart, todayIso, useAbsenceReasons, useMyAttendance, useMyClassSessions, useNotices } from "@/lib/portal";
+import { dayDate, sessionEnd, sessionStart, todayIso, useAbsenceReasons, useIsOnlineLearner, useMyAttendance, useMyClassSessions, useNotices } from "@/lib/portal";
 
 function Tile({ to, icon, label, value, sub, alert }: { to: string; icon: React.ReactNode; label: string; value: React.ReactNode; sub?: React.ReactNode; alert?: boolean }) {
   return (
@@ -21,6 +21,7 @@ function Tile({ to, icon, label, value, sub, alert }: { to: string; icon: React.
 
 /** The four tiles at the top of the learner portal. */
 export function PortalSummary({ student }: { student: Student }) {
+  const online = useIsOnlineLearner();
   const sessions = useMyClassSessions(student);
   const attendance = useMyAttendance(student.id);
   const reasons = useAbsenceReasons({ studentId: student.id });
@@ -44,13 +45,13 @@ export function PortalSummary({ student }: { student: Student }) {
   const live = nextOnline && now >= sessionStart(nextOnline).getTime() - 15 * 60e3;
 
   return (
-    <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className={`mb-6 grid gap-4 sm:grid-cols-2 ${online === true ? "xl:grid-cols-3" : "xl:grid-cols-4"}`}>
       <Tile to="/my-classes" icon={<Video className="h-4 w-4" />} label="Next online class" alert={Boolean(live)}
         value={nextOnline ? (nextOnline.session_date === todayIso() ? `Today ${shortTime(nextOnline.start_time)}` : `${dayDate(nextOnline.session_date)}`) : "None scheduled"}
         sub={nextOnline ? (live ? "Starting now – open to join" : `${shortTime(nextOnline.start_time)}–${shortTime(nextOnline.end_time)} · ${nextOnline.topic ?? "Online class"}`) : "See your timetable"} />
-      <Tile to="/my-attendance" icon={<CalendarCheck className="h-4 w-4" />} label="Attendance" alert={needsProof > 0}
+      {online !== true && <Tile to="/my-attendance" icon={<CalendarCheck className="h-4 w-4" />} label="Attendance" alert={needsProof > 0}
         value={rows.length ? `${Math.round((attended / rows.length) * 100)}%` : "—"}
-        sub={needsProof > 0 ? <span className="font-semibold text-red-700">{needsProof} absence{needsProof === 1 ? "" : "s"} need proof</span> : `${attended} of ${rows.length} classes attended`} />
+        sub={needsProof > 0 ? <span className="font-semibold text-red-700">{needsProof} absence{needsProof === 1 ? "" : "s"} need proof</span> : `${attended} of ${rows.length} classes attended`} />}
       <Tile to="/my-payments" icon={<Wallet className="h-4 w-4" />} label="Fees to pay now" alert={overdue}
         value={plan.data ? formatRand(outstanding) : "—"}
         sub={!plan.data ? "Payment plan not set up yet" : overdue ? <span className="font-semibold text-red-700">A payment is late</span> : nextPay ? `Next: ${formatRand(nextPay.balance)} by ${formatDate(nextPay.due_date)}` : lastPaid ? `Up to date · last paid ${formatDate(lastPaid)}` : "Up to date"} />

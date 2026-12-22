@@ -2,11 +2,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Bell, BookOpen, CalendarDays, ChevronRight, ClipboardCheck, FileText, House, LifeBuoy, Megaphone, Stethoscope, UserRound, Video,
+  Bell, BookOpen, CalendarDays, ChevronRight, FileText, House, LifeBuoy, Megaphone, UserRound, Video,
 } from "lucide-react";
 import { Badge, Button, Card, CardHeader, EmptyState, Spinner } from "@/components/ui";
-import { HoursProgress } from "@/components/HoursProgress";
-import { PracticalPanel } from "@/components/PracticalPanel";
 import { lookup, useFacilitators, useGroups, useModules, useQualifications } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
 import { useOnlineItems, useOnlineSubmissions } from "@/lib/onlineLearning";
@@ -20,13 +18,11 @@ import MyClasses from "./MyClasses";
 import { NoticesBoard } from "./PortalSummary";
 import { NotLinked } from "./MyAttendance";
 
-type View = "home" | "programme" | "materials" | "assessments" | "practical" | "classes" | "announcements";
+type View = "home" | "programme" | "materials" | "classes" | "announcements";
 const MENU: { key: View | "profile"; label: string; icon: typeof House }[] = [
   { key: "home", label: "Home", icon: House },
   { key: "programme", label: "My Programme", icon: BookOpen },
   { key: "materials", label: "Learning Materials", icon: FileText },
-  { key: "assessments", label: "Formative Assessments", icon: ClipboardCheck },
-  { key: "practical", label: "Practical Learning", icon: Stethoscope },
   { key: "classes", label: "Online Classes", icon: Video },
   { key: "announcements", label: "Announcements", icon: Bell },
   { key: "profile", label: "My Profile", icon: UserRound },
@@ -109,12 +105,6 @@ export default function OnlineCampus() {
           {view === "home" && <Home student={s} go={go} />}
           {view === "programme" && <Programme student={s} />}
           {view === "materials" && <Section title="Learning Materials" sub="Your textbook, notes, videos and links. Open them any time."><MyOnlineLearning only="materials" embedded /></Section>}
-          {view === "assessments" && <Section title="Formative Assessments" sub="Do the activity, hand it in before the due date and see your mark and feedback here."><MyOnlineLearning only="tasks" embedded /></Section>}
-          {view === "practical" && (
-            <Section title="Practical Learning" sub="Your workplace / practical training and your logbook.">
-              <div className="space-y-6"><HoursProgress studentId={s.id} qualificationId={s.qualification_id} /><PracticalPanel studentId={s.id} staff={false} /></div>
-            </Section>
-          )}
           {view === "classes" && <MyClasses />}
           {view === "announcements" && (
             <Section title="Announcements" sub="News, important dates and deadlines from the academy and your facilitator.">
@@ -172,9 +162,6 @@ function Home({ student: s, go }: { student: Student; go: (v: View) => void }) {
   const next = (sessions.data ?? []).filter((x) => x.delivery === "online" && x.status === "scheduled" && sessionEnd(x).getTime() >= now)
     .sort((a, b) => `${a.session_date}${a.start_time}`.localeCompare(`${b.session_date}${b.start_time}`))[0] as PortalSession | undefined;
   const handed = new Set((subs.data ?? []).map((x) => x.item_id));
-  const open = tasks.filter((t) => !handed.has(t.id))
-    .sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999"));
-  const nextTask = open[0];
   const today = todayIso();
   const latest = (notices.data ?? []).filter((n) => !n.show_until || n.show_until >= today)[0];
   const live = next && now >= sessionStart(next).getTime() - 15 * 60e3;
@@ -195,12 +182,12 @@ function Home({ student: s, go }: { student: Student; go: (v: View) => void }) {
             <div className="h-2.5 flex-1 rounded-full bg-slate-200"><div className="h-2.5 rounded-full bg-brand-700" style={{ width: `${prog.pct ?? 0}%` }} /></div>
             <span className="w-28 text-right text-xs text-slate-600">{prog.pct != null ? `${prog.pct}% of the time` : "Dates not set yet"}</span>
           </div>
-          {tasks.length > 0 && <div className="mt-1 text-xs text-slate-500">Assessments handed in: <strong>{handed.size} of {tasks.length}</strong></div>}
+          {(tasks.length + (prog.group?.prev_tasks_total ?? 0)) > 0 && <div className="mt-1 text-xs text-slate-500">Assessments handed in: <strong>{handed.size + (prog.group?.prev_tasks_done ?? 0)} of {tasks.length + (prog.group?.prev_tasks_total ?? 0)}</strong>{prog.group?.prev_average != null && <> · Average: <strong>{Math.round(Number(prog.group.prev_average))}%</strong></>}</div>}
         </div>
         <ChevronRight className="h-5 w-5 text-slate-400" />
       </button>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4">
         {/* Next online class */}
         <Card className={cn("p-5", live && "ring-2 ring-gold-400")}>
           <div className="flex items-start gap-3">
@@ -225,25 +212,6 @@ function Home({ student: s, go }: { student: Student; go: (v: View) => void }) {
           )}
         </Card>
 
-        {/* Upcoming assessments */}
-        <Card className="p-5">
-          <div className="flex items-start gap-3">
-            <ClipboardCheck className="h-8 w-8 shrink-0 text-brand-700" />
-            <div className="min-w-0 flex-1">
-              <div className="text-sm font-semibold text-brand-900">Upcoming Assessments</div>
-              {items.isLoading ? <Spinner /> : nextTask ? (
-                <>
-                  <div className="text-sm text-slate-700">{nextTask.title}</div>
-                  <div className={cn("text-xs", nextTask.due_date && nextTask.due_date < today ? "font-semibold text-red-700" : "text-slate-500")}>
-                    {nextTask.due_date ? `Due: ${formatDate(nextTask.due_date)}${nextTask.due_date < today ? " – late, hand it in now" : ""}` : "No due date"}
-                  </div>
-                  {open.length > 1 && <div className="mt-1 text-xs text-slate-500">+ {open.length - 1} more to hand in</div>}
-                </>
-              ) : <div className="text-sm text-slate-500">{tasks.length ? "Everything is handed in. Well done!" : "No assessments yet."}</div>}
-            </div>
-          </div>
-          <Button variant="outline" className="mt-4 w-full" onClick={() => go("assessments")}>View details <ChevronRight className="h-4 w-4" /></Button>
-        </Card>
       </div>
 
       {/* Recent announcement */}
@@ -258,7 +226,7 @@ function Home({ student: s, go }: { student: Student; go: (v: View) => void }) {
 
       {/* Quick links */}
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {([["materials", "Learning Materials", FileText], ["practical", "Practical Learning", Stethoscope], ["classes", "Online Classes", Video], ["programme", "My Progress", BookOpen]] as const).map(([v, label, Icon]) => (
+        {([["materials", "Learning Materials", FileText], ["classes", "Online Classes", Video], ["announcements", "Announcements", Bell], ["programme", "My Progress", BookOpen]] as const).map(([v, label, Icon]) => (
           <button key={v} onClick={() => go(v)} className="flex flex-col items-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-sm font-medium text-brand-900 shadow-sm hover:border-brand-300">
             <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-800 text-white"><Icon className="h-5 w-5" /></span>{label}
           </button>
@@ -279,6 +247,12 @@ function Programme({ student: s }: { student: Student }) {
   if (prog.loading) return <Spinner />;
   const g = prog.group;
   const marked = tasks.filter((t) => subMap.get(t.id)?.mark != null);
+  const doneCount = subMap.size + (g?.prev_tasks_done ?? 0);
+  const doneTotal = tasks.length + (g?.prev_tasks_total ?? 0);
+  // Average: marks on this portal (as %) together with the previous system's average.
+  const pcts = marked.filter((t) => t.total_marks).map((t) => (Number(subMap.get(t.id)!.mark) / Number(t.total_marks)) * 100);
+  const prevN = g?.prev_average != null ? Math.max(1, g.prev_tasks_done ?? 1) : 0;
+  const avg = pcts.length || prevN ? Math.round(((g?.prev_average != null ? Number(g.prev_average) * prevN : 0) + pcts.reduce((a, b) => a + b, 0)) / (prevN + pcts.length)) : null;
   return (
     <Section title="My Programme" sub="Your course, class and how far you are.">
       <div className="grid gap-4 lg:grid-cols-2">
@@ -303,9 +277,20 @@ function Programme({ student: s }: { student: Student }) {
           </div>
           <div className="mt-4 text-xs text-slate-500">Assessments handed in</div>
           <div className="flex items-center gap-3">
-            <div className="h-3 flex-1 rounded-full bg-slate-200"><div className="h-3 rounded-full bg-gold-400" style={{ width: `${tasks.length ? (subMap.size / tasks.length) * 100 : 0}%` }} /></div>
-            <span className="text-sm font-semibold">{subMap.size} of {tasks.length}</span>
+            <div className="h-3 flex-1 rounded-full bg-slate-200"><div className="h-3 rounded-full bg-gold-400" style={{ width: `${doneTotal ? (doneCount / doneTotal) * 100 : 0}%` }} /></div>
+            <span className="text-sm font-semibold">{doneCount} of {doneTotal}</span>
           </div>
+          {avg != null && (
+            <>
+              <div className="mt-4 text-xs text-slate-500">Average mark</div>
+              <div className="flex items-center gap-3">
+                <div className="h-3 flex-1 rounded-full bg-slate-200"><div className="h-3 rounded-full bg-green-600" style={{ width: `${avg}%` }} /></div>
+                <span className="text-sm font-semibold">{avg}%</span>
+              </div>
+              <div className="mt-1 text-xs font-medium text-green-700">{avg >= 75 ? "Excellent work – keep it up!" : avg >= 60 ? "Good progress – well done!" : avg >= 50 ? "You are on track." : "Ask your facilitator for support."}</div>
+            </>
+          )}
+          {g?.prev_tasks_total ? <p className="mt-2 text-xs text-slate-400">Includes {g.prev_tasks_done ?? 0} of {g.prev_tasks_total} assessments done before the new portal.</p> : null}
           {marked.length > 0 && (
             <>
               <div className="mt-4 text-xs font-semibold uppercase tracking-wide text-slate-500">Marks so far</div>

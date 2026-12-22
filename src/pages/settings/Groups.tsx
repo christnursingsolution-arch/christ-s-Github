@@ -13,12 +13,13 @@ import { classFees, hasClassFees } from "@/lib/classFees";
 
 const FIELDS = ["name", "qualification_id", "facilitator_id", "learning_mode", "start_date", "end_date",
   "orientation_date", "orientation_time", "class_start_time", "class_end_time", "class_days", "venue_address",
-  "registration_fee", "course_fee", "monthly_fee", "monthly_payments"] as const;
+  "registration_fee", "course_fee", "monthly_fee", "monthly_payments", "prev_tasks_done", "prev_tasks_total", "prev_average"] as const;
 const FEES = ["registration_fee", "course_fee", "monthly_fee", "monthly_payments"];
+const PREV = ["prev_tasks_done", "prev_tasks_total", "prev_average"];
 type Values = Record<(typeof FIELDS)[number], string>;
 const EMPTY: Values = { name: "", qualification_id: "", facilitator_id: "", learning_mode: "face_to_face", start_date: "", end_date: "",
   orientation_date: "", orientation_time: "", class_start_time: "", class_end_time: "", class_days: "Monday to Friday", venue_address: "",
-  registration_fee: "", course_fee: "", monthly_fee: "", monthly_payments: "" };
+  registration_fee: "", course_fee: "", monthly_fee: "", monthly_payments: "", prev_tasks_done: "", prev_tasks_total: "", prev_average: "" };
 const TIMES = ["orientation_time", "class_start_time", "class_end_time"];
 
 export default function Groups() {
@@ -59,6 +60,13 @@ export default function Groups() {
       if (payload[k] !== null) payload[k] = Number(String(payload[k]).replace(",", "."));
       else if (!anyFee) delete payload[k]; // classes without own fees also save before update 093
     }
+    // Online classes: work done on the previous system (update 117).
+    const anyPrev = PREV.some((k) => payload[k] !== null);
+    for (const k of PREV) {
+      if (payload[k] !== null) payload[k] = Number(String(payload[k]).replace(",", ".").replace("%", ""));
+      else if (!anyPrev) delete payload[k];
+    }
+    if (anyPrev && PREV.some((k) => payload[k] != null && Number.isNaN(payload[k]))) { setSaving(false); return setError("Type numbers only in “Work done before the new portal”."); }
     const { error } = editing === "new"
       ? await supabase.from("learner_groups").insert(payload as never)
       : await supabase.from("learner_groups").update(payload as never).eq("id", (editing as LearnerGroup).id);
@@ -102,6 +110,16 @@ export default function Groups() {
             </Field>
             <Field label="Start date"><Input type="date" value={values.start_date} onChange={set("start_date")} /></Field>
             <Field label="End date"><Input type="date" value={values.end_date} onChange={set("end_date")} /></Field>
+            {values.learning_mode === "online" && (
+              <>
+                <div className="border-t border-slate-100 pt-3 text-sm font-semibold text-brand-900 sm:col-span-2 lg:col-span-3">
+                  Work done before the new portal <span className="font-normal text-slate-500">– from your previous system's records. Learners see it in My Progress, added to the work handed in on this portal.</span>
+                </div>
+                <Field label="Assessments handed in"><Input inputMode="numeric" value={values.prev_tasks_done} onChange={set("prev_tasks_done")} placeholder="e.g. 18" /></Field>
+                <Field label="Out of (assessments set)"><Input inputMode="numeric" value={values.prev_tasks_total} onChange={set("prev_tasks_total")} placeholder="e.g. 20" /></Field>
+                <Field label="Class average (%)"><Input inputMode="decimal" value={values.prev_average} onChange={set("prev_average")} placeholder="e.g. 72" /></Field>
+              </>
+            )}
             <div className="border-t border-slate-100 pt-3 text-sm font-semibold text-brand-900 sm:col-span-2 lg:col-span-3">
               Joining details <span className="font-normal text-slate-500">– sent to applicants when they are approved for this class</span>
             </div>
