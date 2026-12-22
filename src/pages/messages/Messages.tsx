@@ -155,7 +155,7 @@ export default function Messages() {
   const learner = hasRole("student") && !hasRole("super_admin", "admin", "facilitator");
   const facilitator = hasRole("facilitator") && !hasRole("super_admin", "admin");
   const intro = learner
-    ? "Ask the office or your facilitator a question. Fees, payments and proof of payment go to the office (admin) only – never to your facilitator. Only you and the person you write to can see the conversation."
+    ? "Message your facilitator, your classmates or the office. Fees, payments and proof of payment go to the office (admin) only – never to your facilitator. Only you and the person you write to can see the conversation."
     : facilitator
       ? "Private chat with the office and with the learners you teach. Send learners with fee or payment questions to the admin desk or their portal – facilitators do not handle finances. Only the two people in a conversation can see it."
       : "Private chat with Management, administrators, facilitators and learners. Only the two people in a conversation can see it.";

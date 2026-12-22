@@ -961,3 +961,8 @@ upload, read only – signed at the academy, or read only – for information.
 - Run `supabase/migrations/20261222000115_online_pictures.sql` once.
 - Online learning → Add work → **Pictures**: choose one or many pictures at once (each becomes its own item); learners see them in the portal and tap to enlarge.
 - **Video**: upload a video file from the computer or phone (MP4, 50 MB at most) – it plays inside the learner portal – or paste a YouTube link for longer videos.
+
+## Update 116 – Learner messages: own facilitator and classmates
+
+- Run `supabase/migrations/20261222000116_learner_chat_classmates.sql` once.
+- Learners can message only: the facilitator selected for them (their own facilitator, their class's facilitator or a module facilitator of their class), their classmates, and the office (fees and proof of payment). They can still reply to staff who write to them.
