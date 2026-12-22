@@ -45,15 +45,22 @@ export function GlobalSearch() {
         out.push({ kind: "Learner", label: `${s.first_names} ${s.surname}`, detail: s.student_number ?? "", to: `/students/${s.id}` });
       }
       if (hasRole("super_admin", "admin")) {
-        const ap = await supabase.from("applications").select("id, first_names, surname, reference_number, email, status, student_id, students(student_number)")
+        const ap = await supabase.from("applications").select("id, first_names, surname, reference_number, email, status, student_id")
           .or(like(["first_names", "surname", "reference_number", "email", "id_number"])).order("created_at", { ascending: false }).limit(12);
+        // Student numbers of the learners that enrolled applications became.
+        const sids = [...new Set(((ap.data ?? []) as Record<string, string>[]).map((a) => a.student_id).filter(Boolean))];
+        const sn = new Map<string, string>();
+        if (sids.length) {
+          const st = await supabase.from("students").select("id, student_number").in("id", sids);
+          for (const r of (st.data ?? []) as Record<string, string>[]) sn.set(r.id, r.student_number);
+        }
         for (const a of (ap.data ?? []) as Record<string, string>[]) {
           if (!second(a, ["first_names", "surname", "reference_number"])) continue;
-          const sn = (a as unknown as { students: { student_number: string } | null }).students?.student_number;
-          // An enrolled application is the same person as their learner file: show it once, as the learner's application.
-          if (sn && out.some((o) => o.kind === "Learner" && o.detail === sn)) continue;
+          const num = a.student_id ? sn.get(a.student_id) : undefined;
+          // An enrolled application is the same person as their learner file: show the learner only.
+          if (num && out.some((o) => o.kind === "Learner" && o.detail === num)) continue;
           out.push({ kind: "Application", label: `${a.first_names} ${a.surname}`,
-            detail: `${a.reference_number ?? ""} · ${sn ? `enrolled – learner ${sn}` : String(a.status ?? "").replace(/_/g, " ")}`, to: `/admissions/${a.id}` });
+            detail: `${a.reference_number ?? ""} · ${num ? `enrolled – learner ${num}` : String(a.status ?? "").replace(/_/g, " ")}`, to: `/admissions/${a.id}` });
         }
       }
       if (hasRole("super_admin")) {
