@@ -13,13 +13,13 @@ import { classFees, hasClassFees } from "@/lib/classFees";
 
 const FIELDS = ["name", "qualification_id", "facilitator_id", "learning_mode", "start_date", "end_date",
   "orientation_date", "orientation_time", "class_start_time", "class_end_time", "class_days", "venue_address",
-  "registration_fee", "course_fee", "monthly_fee", "monthly_payments", "prev_tasks_done", "prev_tasks_total", "prev_average"] as const;
+  "registration_fee", "course_fee", "monthly_fee", "monthly_payments", "prev_tasks_done", "prev_tasks_total", "prev_average", "prev_standing"] as const;
 const FEES = ["registration_fee", "course_fee", "monthly_fee", "monthly_payments"];
 const PREV = ["prev_tasks_done", "prev_tasks_total", "prev_average"];
 type Values = Record<(typeof FIELDS)[number], string>;
 const EMPTY: Values = { name: "", qualification_id: "", facilitator_id: "", learning_mode: "face_to_face", start_date: "", end_date: "",
   orientation_date: "", orientation_time: "", class_start_time: "", class_end_time: "", class_days: "Monday to Friday", venue_address: "",
-  registration_fee: "", course_fee: "", monthly_fee: "", monthly_payments: "", prev_tasks_done: "", prev_tasks_total: "", prev_average: "" };
+  registration_fee: "", course_fee: "", monthly_fee: "", monthly_payments: "", prev_tasks_done: "", prev_tasks_total: "", prev_average: "", prev_standing: "" };
 const TIMES = ["orientation_time", "class_start_time", "class_end_time"];
 
 export default function Groups() {
@@ -62,6 +62,7 @@ export default function Groups() {
     }
     // Online classes: work done on the previous system (update 117).
     const anyPrev = PREV.some((k) => payload[k] !== null);
+    if (payload.prev_standing === null) delete payload.prev_standing; // saves before update 120 too
     for (const k of PREV) {
       if (payload[k] !== null) payload[k] = Number(String(payload[k]).replace(",", ".").replace("%", ""));
       else if (!anyPrev) delete payload[k];
@@ -117,6 +118,14 @@ export default function Groups() {
                 </div>
                 <Field label="Assessments handed in"><Input inputMode="numeric" value={values.prev_tasks_done} onChange={set("prev_tasks_done")} placeholder="e.g. 18" /></Field>
                 <Field label="Out of (assessments set)"><Input inputMode="numeric" value={values.prev_tasks_total} onChange={set("prev_tasks_total")} placeholder="e.g. 20" /></Field>
+                <Field label="Overall standing">
+                  <Select value={values.prev_standing} onChange={set("prev_standing")}>
+                    <option value="">Not shown</option>
+                    <option value="excellent">Excellent</option>
+                    <option value="good">Good</option>
+                    <option value="satisfactory">Satisfactory</option>
+                  </Select>
+                </Field>
                 <Field label="Class average (%)"><Input inputMode="decimal" value={values.prev_average} onChange={set("prev_average")} placeholder="e.g. 72" /></Field>
               </>
             )}

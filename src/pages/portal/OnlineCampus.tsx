@@ -18,6 +18,7 @@ import MyClasses from "./MyClasses";
 import { NoticesBoard } from "./PortalSummary";
 import { NotLinked } from "./MyAttendance";
 
+const STANDING: Record<string, string> = { excellent: "Excellent", good: "Good", satisfactory: "Satisfactory" };
 type View = "home" | "programme" | "materials" | "classes" | "announcements";
 const MENU: { key: View | "profile"; label: string; icon: typeof House }[] = [
   { key: "home", label: "Home", icon: House },
@@ -182,6 +183,7 @@ function Home({ student: s, go }: { student: Student; go: (v: View) => void }) {
             <div className="h-2.5 flex-1 rounded-full bg-slate-200"><div className="h-2.5 rounded-full bg-brand-700" style={{ width: `${prog.pct ?? 0}%` }} /></div>
             <span className="w-28 text-right text-xs text-slate-600">{prog.pct != null ? `${prog.pct}% of the time` : "Dates not set yet"}</span>
           </div>
+          {prog.group?.prev_standing && <div className="mt-1 text-xs font-semibold text-green-700">Overall standing: {STANDING[prog.group.prev_standing]} ✓</div>}
           {(tasks.length + (prog.group?.prev_tasks_total ?? 0)) > 0 && <div className="mt-1 text-xs text-slate-500">Assessments handed in: <strong>{handed.size + (prog.group?.prev_tasks_done ?? 0)} of {tasks.length + (prog.group?.prev_tasks_total ?? 0)}</strong>{prog.group?.prev_average != null && <> · Average: <strong>{Math.round(Number(prog.group.prev_average))}%</strong></>}</div>}
         </div>
         <ChevronRight className="h-5 w-5 text-slate-400" />
@@ -208,7 +210,7 @@ function Home({ student: s, go }: { student: Student; go: (v: View) => void }) {
               <Button variant={live ? "gold" : "primary"} className="w-full"><Video className="h-4 w-4" /> Join Class</Button>
             </a>
           ) : (
-            <Button variant="outline" className="mt-4 w-full" onClick={() => go("classes")}>See my timetable</Button>
+            <Button variant="outline" className="mt-4 w-full" onClick={() => go("classes")}>See my online classes</Button>
           )}
         </Card>
 
@@ -289,6 +291,16 @@ function Programme({ student: s }: { student: Student }) {
               </div>
               <div className="mt-1 text-xs font-medium text-green-700">{avg >= 75 ? "Excellent work – keep it up!" : avg >= 60 ? "Good progress – well done!" : avg >= 50 ? "You are on track." : "Ask your facilitator for support."}</div>
             </>
+          )}
+          {g?.prev_standing && (
+            <div className="mt-4 flex items-center gap-3 rounded-xl border border-green-200 bg-green-50 p-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green-600 text-lg font-bold text-white">✓</span>
+              <div>
+                <div className="text-xs uppercase tracking-wide text-green-800">Overall standing</div>
+                <div className="text-base font-bold text-green-800">{STANDING[g.prev_standing] ?? "Good"} standing</div>
+                <div className="text-xs text-green-700">{g.prev_standing === "satisfactory" ? "You are on track to finish." : "You are doing well and are on track to finish"}{g.end_date ? ` in ${new Date(g.end_date).toLocaleDateString("en-ZA", { month: "long", year: "numeric" })}` : ""}. Keep it up!</div>
+              </div>
+            </div>
           )}
           {g?.prev_tasks_total ? <p className="mt-2 text-xs text-slate-400">Includes {g.prev_tasks_done ?? 0} of {g.prev_tasks_total} assessments done before the new portal.</p> : null}
           {marked.length > 0 && (

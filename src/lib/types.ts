@@ -67,6 +67,8 @@ export interface LearnerGroup {
   prev_tasks_done?: number | null;
   prev_tasks_total?: number | null;
   prev_average?: number | null;
+  /** Overall standing of an online class (update 120). */
+  prev_standing?: "excellent" | "good" | "satisfactory" | null;
 }
 
 export interface Student extends LearnerDemographics {

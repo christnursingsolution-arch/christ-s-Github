@@ -5,7 +5,7 @@ import { ClassTimetableCard } from "@/components/ClassTimetableCard";
 import { lookup, useFacilitators, useModules } from "@/hooks/useReferenceData";
 import { ATTENDANCE_LABELS, cn, friendlyError, shortTime } from "@/lib/utils";
 import {
-  dayDate, PLATFORM_LABELS, SESSION_STATUS, sessionEnd, sessionStart, useMyAttendance, useMyClassSessions, useMyStudent, type PortalSession,
+  dayDate, PLATFORM_LABELS, SESSION_STATUS, sessionEnd, sessionStart, useMyAttendance, useIsOnlineLearner, useMyClassSessions, useMyStudent, type PortalSession,
 } from "@/lib/portal";
 import { NotLinked } from "./MyAttendance";
 
@@ -14,6 +14,7 @@ const ATT_TONE = { present: "green", late: "gold", absent: "red", excused: "blue
 /** Learner portal: online classes (with the link to join), the weekly timetable and the history of classes. */
 export default function MyClasses() {
   const me = useMyStudent();
+  const online = useIsOnlineLearner();
   const sessions = useMyClassSessions(me.data);
   const attendance = useMyAttendance(me.data?.id);
   const modules = useModules();
@@ -38,10 +39,10 @@ export default function MyClasses() {
 
   return (
     <div>
-      <PageHeader title="My classes" description="Your online classes, timetable and the classes you have had." />
+      <PageHeader title="My classes" description={online === true ? "Your online classes and the classes you have had." : "Your online classes, timetable and the classes you have had."} />
       {!me.data.group_id && <div className="mb-4"><Alert tone="gold">You are not placed in a class yet. Your classes show here once the office places you in one.</Alert></div>}
-      <div className="grid gap-6 xl:grid-cols-3">
-        <div className="space-y-6 xl:col-span-2">
+      <div className={online === true ? "grid gap-6" : "grid gap-6 xl:grid-cols-3"}>
+        <div className={online === true ? "space-y-6" : "space-y-6 xl:col-span-2"}>
           <Card>
             <CardHeader title="Upcoming online classes" description="Join with the button at the class time. Attendance is taken for online classes too." />
             {sessions.isLoading ? <Spinner /> : sessions.error ? <div className="p-4"><Alert>{friendlyError(sessions.error)}</Alert></div> : !upcomingOnline.length ? (
@@ -120,9 +121,11 @@ export default function MyClasses() {
             )}
           </Card>
         </div>
-        <div className="space-y-6">
-          <ClassTimetableCard groupId={me.data.group_id} />
-        </div>
+        {online !== true && (
+          <div className="space-y-6">
+            <ClassTimetableCard groupId={me.data.group_id} />
+          </div>
+        )}
       </div>
     </div>
   );

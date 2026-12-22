@@ -981,3 +981,8 @@ upload, read only – signed at the academy, or read only – for information.
 
 - Run `supabase/migrations/20261222000119_register_class_type.sql` once.
 - Take register → "Type of class": Knowledge module, Practical module, or Both. With Both, choose the knowledge module and the practical module.
+
+## Update 120 – Online classes: dates and overall standing
+
+- Run `supabase/migrations/20261222000120_online_progress_standing.sql` once. Online classes that started by March 2026 get 1 Feb 2026 – 28 Feb 2027 and standing "Good"; later classes are not touched.
+- Classes → edit an online class → "Overall standing" (Excellent / Good / Satisfactory). Online learners no longer see the weekly timetable.
