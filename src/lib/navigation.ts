@@ -9,6 +9,7 @@ import {
   BadgeCheck,
   Target,
   Activity,
+  Copy,
 } from "lucide-react";
 import type { AppRole } from "./types";
 
@@ -82,6 +83,8 @@ export const NAV_ITEMS: NavItem[] = [
     summary: "Digital learner files with automatic student numbers.", planned: [] },
   { key: "licences", label: "Council licences", path: "/licences", icon: BadgeCheck, roles: ADMIN, phase: "live", section: "LEARNERS",
     summary: "Social Auxiliary Worker learners' SACSSP licences: approve or decline.", planned: [] },
+  { key: "duplicates", label: "Duplicates", path: "/duplicates", icon: Copy, roles: ADMIN, phase: "live", section: "LEARNERS",
+    summary: "Learners and applicants with two records: merge them into one file and one portal.", planned: [] },
   { key: "scores", label: "Learner scores", path: "/scores", icon: Gauge, roles: STAFF, phase: "live", section: "LEARNERS",
     summary: "A score out of 100 per learner from payments, attendance, work and attitude & discipline.", planned: [] },
   { key: "forms", label: "Forms & signatures", path: "/forms", icon: FileSignature, roles: STAFF, phase: "live", section: "LEARNERS",

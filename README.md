@@ -1018,3 +1018,9 @@ upload, read only – signed at the academy, or read only – for information.
 
 - Run `supabase/migrations/20261222000126_practical_letter_supervision.sql` once.
 - CNS-F22 mentions supervision and assessment only for learners of the Social Auxiliary Worker course ({supervision}). CNS-F14 supervisor name is optional.
+
+## Update 127 – One person, one learner file (duplicates)
+
+- Run `supabase/migrations/20261222000127_one_person_one_file.sql` once.
+- Learners → Duplicates (Management / administrators): learners and applications with the same ID / passport number, or the same name with the same cellphone or email. Choose the record to keep and merge: registers, payments, fees, documents, forms, marks, messages and the login move to it; the duplicate is removed. An application is linked to the existing learner.
+- A learner can no longer be added with an ID / passport number another learner already has (spaces and dashes ignored), and enrolling an application finds the existing learner the same way.

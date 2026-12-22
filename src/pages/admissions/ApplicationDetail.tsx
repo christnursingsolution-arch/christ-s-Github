@@ -380,6 +380,7 @@ export default function ApplicationDetail() {
                 {dup.others.map((o) => (
                   <Link key={o.id} to={`/admissions/${o.id}`} className="mr-2 font-semibold underline">application {o.reference_number}</Link>
                 ))}
+                <div className="mt-1">One person may only have one file. <Link to="/duplicates" className="font-semibold underline">Link or merge duplicates</Link>.</div>
               </div>
             </div>
           </Alert>
