@@ -122,18 +122,19 @@ const POPIA_POINTS = [
   "Why: your photograph is used for your learner file, your student card, to identify you at the gate, in class and in assessments, and for records the QCTO and other education authorities require.",
   "Who sees it: only staff of Christ Nursing Solution Academy who need it. It is stored securely and is not shared with anyone else, unless the law requires it.",
   "How long: for as long as the law requires us to keep learner records.",
-  "Your rights (POPIA): you may withdraw this consent at any time on this page, and you may ask to see or correct your information. Questions or complaints: contact our office, or the Information Regulator (inforegulator.org.za).",
+  "Class and graduation photos: photographs and videos taken in class, at practical training, events and graduations may be posted on the academy's website and social media platforms (for example Facebook, Instagram, WhatsApp and TikTok), as set out in our privacy policy.",
+  "Your rights (POPIA): you may ask to see or correct your information. A request to withdraw this consent or to object must be made in writing to the office – it cannot be done in the portal. Questions or complaints: contact our office, or the Information Regulator (inforegulator.org.za).",
 ];
 
 /**
  * Learner gives POPIA consent and uploads their own photograph (migration 067).
- * Shows as a prompt until it is done; afterwards a short line with "withdraw".
+ * Shows as a prompt until it is done. Withdrawing is done in writing through the office, not in the portal.
  */
 function PhotoConsent({ student }: { student: Student }) {
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const [agree, setAgree] = useState(false);
-  const [marketing, setMarketing] = useState(false);
+  const marketing = true; // class & graduation photos are part of the consent (privacy policy clause 15)
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
@@ -167,26 +168,14 @@ function PhotoConsent({ student }: { student: Student }) {
     }
   }
 
-  async function withdraw() {
-    if (!confirm("Withdraw your consent? Your photograph will be removed from the system and will not be used any more. Your student card will then have no photo.")) return;
-    setBusy(true); setError(""); setDone("");
-    const { data, error } = await supabase.rpc("withdraw_photo_consent");
-    if (error) { setBusy(false); return setError(friendly(error.message)); }
-    if (typeof data === "string" && data.includes("/my-photo-")) await supabase.storage.from(STUDENT_FILES_BUCKET).remove([data]);
-    setBusy(false);
-    setDone("Your consent was withdrawn and your photograph removed.");
-    refresh();
-  }
-
   const fileInput = <input ref={input} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />;
 
   if (student.photo_consent_at && student.photo_path) {
     return (
       <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-brand-100 bg-brand-50 px-4 py-3 text-sm text-brand-900">
         <ShieldCheck className="h-5 w-5 text-brand-700" />
-        <span className="flex-1">You gave POPIA consent for your photograph on {formatDate(student.photo_consent_at)}{student.photo_marketing_consent ? " (also for our website / social media)" : ""}.</span>
+        <span className="flex-1">You gave POPIA consent for your photograph on {formatDate(student.photo_consent_at)}{" (including class and graduation photos on our website and social media)"}.</span>
         <button className="font-medium text-brand-700 hover:underline" disabled={busy} onClick={() => input.current?.click()}>Change photo</button>
-        <button className="font-medium text-red-700 hover:underline" disabled={busy} onClick={withdraw}>Withdraw consent</button>
         {fileInput}
         {(error || done) && <div className="w-full"><Alert tone={error ? "red" : "green"}>{error || done}</Alert></div>}
       </div>
@@ -200,14 +189,10 @@ function PhotoConsent({ student }: { student: Student }) {
         <ul className="list-disc space-y-1.5 pl-5">{POPIA_POINTS.map((p) => <li key={p}>{p}</li>)}</ul>
         <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 hover:bg-brand-50">
           <input type="checkbox" className="mt-1" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-          <span><strong>I give my consent</strong> under the Protection of Personal Information Act (POPIA) for Christ Nursing Solution Academy to keep and use my photograph as explained above.</span>
-        </label>
-        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 hover:bg-brand-50">
-          <input type="checkbox" className="mt-1" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} />
-          <span><strong>Optional:</strong> photos of me (for example at graduation or in class) may also be used on the academy's website and social media. You can say no – it does not affect your studies.</span>
+          <span><strong>I give my consent</strong> under the Protection of Personal Information Act (POPIA) for Christ Nursing Solution Academy to keep and use my photograph as explained above, and to use photographs and videos of me taken in class or at graduations on its website and social media platforms.</span>
         </label>
         <p className="text-xs text-slate-500">Photo tips: face the camera, plain light background, no sunglasses or hat, good light.</p>
-        {student.photo_consent_withdrawn_at && <Alert tone="gold">You withdrew your consent on {formatDate(student.photo_consent_withdrawn_at)}. You can give it again here at any time.</Alert>}
+        {student.photo_consent_withdrawn_at && <Alert tone="gold">Your consent was withdrawn on {formatDate(student.photo_consent_withdrawn_at)}. You can give it again here at any time.</Alert>}
         {error && <Alert>{error}</Alert>}
         {done && <Alert tone="green">{done}</Alert>}
         <Button disabled={!agree || busy} onClick={() => input.current?.click()}>

@@ -291,3 +291,54 @@ function lateText(r: { late?: boolean; paid_on?: string | null; due_date: string
   if (r.paid_on && r.paid_on <= r.due_date && Number(r.paid) < Number(r.amount)) return "Paid on time, but not in full";
   return "Late";
 }
+
+/**
+ * Learner portal: only the next payment (or what is late) – no month-by-month list,
+ * no totals. Learners who want a statement ask the office.
+ */
+export function NextPaymentCard({ student }: { student: Student }) {
+  const plan = useFeePlan(student.id);
+  const schedule = useFeeSchedule(student.id, Boolean(plan.data));
+  const st = useInstitutionSettings().data;
+  const rows = schedule.data ?? [];
+  const late = rows.filter((r) => r.status === "overdue" && Number(r.balance) > 0);
+  const lateAmount = late.reduce((s, r) => s + Number(r.balance), 0);
+  const open = rows.find((r) => r.status === "open" && Number(r.balance) > 0);
+  const upcoming = rows.find((r) => r.status === "upcoming" && Number(r.balance) > 0);
+  const next = open ?? upcoming;
+  const payNow = Math.round((lateAmount + Number(open?.balance ?? 0)) * 100) / 100;
+  const pct = Number(st?.late_penalty_percent ?? 0);
+
+  return (
+    <Card>
+      <div className="px-5 pt-4 empty:hidden"><PaymentReturnNotice /></div>
+      <CardHeader title="My next payment" />
+      {plan.isLoading || (plan.data && schedule.isLoading) ? <Spinner /> : !plan.data ? (
+        <p className="px-5 pb-5 text-sm text-slate-600">The office has not set up your payment plan yet.</p>
+      ) : schedule.error ? <div className="p-4"><Alert>{friendlyError(schedule.error)}</Alert></div> : (
+        <div className="space-y-3 p-5 pt-0">
+          {lateAmount > 0 && (
+            <div className="rounded-xl border border-red-200 bg-red-50 p-4">
+              <div className="text-xs font-bold uppercase tracking-wide text-red-700">Late payment</div>
+              <div className="text-2xl font-bold text-red-700">{formatRand(lateAmount)}</div>
+              <div className="text-sm text-red-800">Was due by {formatDate(late[0].due_date)}{late.length > 1 ? ` (${late.length} months not paid in full)` : ""}. Late penalties are included. Please pay as soon as possible.</div>
+            </div>
+          )}
+          {next ? (
+            <div className={cn("rounded-xl p-4", open ? "bg-gold-100" : "bg-brand-50")}>
+              <div className="text-xs font-bold uppercase tracking-wide text-slate-600">{open ? "Payment due now" : "Next payment"}</div>
+              <div className="text-2xl font-bold text-brand-900">{formatRand(next.balance)}</div>
+              <div className="text-sm text-slate-700">{open ? <>Pay by <strong>{formatDate(next.due_date)}</strong>.</> : <>Pay between <strong>{formatDate(next.window_opens)}</strong> and <strong>{formatDate(next.due_date)}</strong>.</>}
+                {pct > 0 && plan.data.plan === "monthly" ? ` A ${pct}% late fee is added if it is not paid in full by then.` : ""}</div>
+            </div>
+          ) : lateAmount === 0 && (
+            <div className="rounded-xl bg-brand-50 p-4 text-sm font-semibold text-brand-800">✔ You are up to date. Thank you!</div>
+          )}
+          {st?.payfast_enabled && payNow >= 10 && (
+            <PayOnlineButton target={{ kind: "tuition", amount: payNow }} label={`Pay ${formatRand(payNow)} online now`} />
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}

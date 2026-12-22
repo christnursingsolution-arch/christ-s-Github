@@ -285,7 +285,44 @@ export const PRIVACY_SECTIONS: { title: string; blocks: ["p" | "li", string][] }
     ]
   },
   {
-    "title": "15. Security compromises",
+    "title": "15. Photographs, videos and social media",
+    "blocks": [
+      [
+        "p",
+        "15.1 Photographs and videos are taken during classes, practical training, events, open days and graduation ceremonies. By enrolling with the Institution, students acknowledge and agree that these photographs and videos may be used by the Institution to promote its programmes and activities, including on:"
+      ],
+      [
+        "li",
+        "the Institution's website;"
+      ],
+      [
+        "li",
+        "the Institution's social media platforms, including Facebook, Instagram, WhatsApp, TikTok and LinkedIn; and"
+      ],
+      [
+        "li",
+        "brochures, posters, prospectuses, newsletters and other marketing and information material."
+      ],
+      [
+        "p",
+        "15.2 Photographs taken in class or at graduations are used respectfully. We do not publish a student's ID number, contact details, health information, results or financial information with a photograph, and we do not publish photographs of patients or clients."
+      ],
+      [
+        "p",
+        "15.3 Photographs already published before a request under clause 15.4 remain lawful and do not have to be removed from material that has already been printed or shared, but we will not use the photograph in any new publication."
+      ],
+      [
+        "p",
+        "15.4 A student who objects to the use of their photograph, or who wishes to withdraw consent, must do so in writing to the Information Officer at our office or by email to {email}. The request is handled by the office and cannot be made through the student portal. An objection does not affect the student's studies in any way."
+      ],
+      [
+        "p",
+        "15.5 Passport-style photographs uploaded for the learner file and student card are used only for identification and records, and are not posted on the website or social media."
+      ]
+    ]
+  },
+  {
+    "title": "16. Security compromises",
     "blocks": [
       [
         "p",
@@ -294,7 +331,7 @@ export const PRIVACY_SECTIONS: { title: string; blocks: ["p" | "li", string][] }
     ]
   },
   {
-    "title": "16. Website and third-party services",
+    "title": "17. Website and third-party services",
     "blocks": [
       [
         "p",
@@ -303,7 +340,7 @@ export const PRIVACY_SECTIONS: { title: string; blocks: ["p" | "li", string][] }
     ]
   },
   {
-    "title": "17. Limitation of liability",
+    "title": "18. Limitation of liability",
     "blocks": [
       [
         "p",
@@ -328,7 +365,7 @@ export const PRIVACY_SECTIONS: { title: string; blocks: ["p" | "li", string][] }
     ]
   },
   {
-    "title": "18. Complaints",
+    "title": "19. Complaints",
     "blocks": [
       [
         "p",
@@ -337,7 +374,7 @@ export const PRIVACY_SECTIONS: { title: string; blocks: ["p" | "li", string][] }
     ]
   },
   {
-    "title": "19. Amendments",
+    "title": "20. Amendments",
     "blocks": [
       [
         "p",
