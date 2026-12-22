@@ -98,6 +98,7 @@ export default function MyAttendance() {
                       <div className="min-w-0 flex-1 text-sm text-slate-700">
                         {s?.topic || (m ? `${m.code ? m.code + " · " : ""}${m.title}` : "Class")}
                         {s?.delivery === "online" && <span className="ml-2"><Badge tone="blue">Online</Badge></span>}
+                        {s?.content_covered && <div className="mt-0.5 whitespace-pre-line text-xs text-slate-500"><span className="font-semibold text-slate-600">What we did:</span> {s.content_covered}</div>}
                       </div>
                       <Badge tone={ATT_TONE[r.status]}>{ATTENDANCE_LABELS[r.status]}</Badge>
                       {latest && <Badge tone={REASON_STATUS[latest.status].tone}>{REASON_STATUS[latest.status].label}</Badge>}

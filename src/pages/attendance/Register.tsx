@@ -270,6 +270,11 @@ export default function Register() {
                 {moduleOptions.map((m) => <option key={m.id} value={m.id}>{moduleLabel(m).short} · {m.code ? `${m.code} ` : ""}{m.title}</option>)}
               </Select>
             </Field>
+            <Field label="What we did in class" required={!form.module_id} className="sm:col-span-2"
+              hint="Learners see this in their portal under My Attendance, next to this class.">
+              <Textarea rows={3} value={form.content_covered} onChange={set("content_covered")}
+                placeholder={form.module_id ? "e.g. Pages 4–8: the heart and its valves. Group activity on blood flow." : "e.g. KM-01 Anatomy – the cardiovascular system, pages 4–8, or Infant CPR practical"} />
+            </Field>
             <Field label="Date" required><Input type="date" value={form.session_date} onChange={set("session_date")} required /></Field>
             <Field label="Venue"><Input value={form.venue} onChange={set("venue")} placeholder="e.g. Classroom 1 / Online" /></Field>
             <Field label="Start time" required><Input type="time" value={form.start_time} onChange={set("start_time")} required /></Field>
@@ -327,9 +332,9 @@ export default function Register() {
           )}
         </Card>
 
-        {form.group_id && (
+        {form.module_id && !!topics.data?.length && (
           <Card>
-            <CardHeader title="What was covered" description={form.module_id ? "Recorded as evidence of curriculum delivery." : "No module chosen – type the topic, module or curriculum code covered in this class."} />
+            <CardHeader title="Topics covered" description="Tick the topics of this module covered in this class – recorded as evidence of curriculum delivery." />
             <div className="space-y-4 p-5">
               {!!topics.data?.length && (
                 <div className="grid gap-2 sm:grid-cols-2">
@@ -342,10 +347,6 @@ export default function Register() {
                   ))}
                 </div>
               )}
-              <Field label={form.module_id ? "Notes on content covered" : "What was covered"} required={!form.module_id}
-                hint={form.module_id ? "e.g. pages / study units completed, activities, evidence collected." : "e.g. “KM-01 Anatomy – the cardiovascular system, pages 4–8” or “Infant CPR practical”."}>
-                <Textarea value={form.content_covered} onChange={set("content_covered")} placeholder={form.module_id ? "" : "Type the topic, module or curriculum code covered…"} />
-              </Field>
             </div>
           </Card>
         )}
