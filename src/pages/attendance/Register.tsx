@@ -10,7 +10,7 @@ import { supabase } from "@/lib/supabase";
 import { fetchClassLearners } from "@/lib/classLearners";
 import type { AttendanceRecord, AttendanceStatus, ClassSession, ModuleTopic, Student, TimetableSlot } from "@/lib/types";
 import { localToday } from "./DayReport";
-import { ATTENDANCE_LABELS, cn, formatHours, friendlyError, shortTime, moduleLabel } from "@/lib/utils";
+import { ATTENDANCE_LABELS, cn, formatDate, formatHours, friendlyError, shortTime, moduleLabel } from "@/lib/utils";
 
 interface Mark { status: AttendanceStatus; arrival: string; departure: string; notes: string }
 const STATUSES: AttendanceStatus[] = ["present", "late", "absent", "excused"];
@@ -176,7 +176,12 @@ export default function Register() {
 
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const mark = (studentId: string, patch: Partial<Mark>) => setMarks((m) => ({ ...m, [studentId]: { ...m[studentId], ...patch } }));
-  const roster = learners.data ?? [];
+  // Only learners who had started by the day of this register (registration date on or before it).
+  // Learners already recorded on this register stay on it.
+  const recorded = new Set((existing.data?.attendance ?? []).map((a) => a.student_id));
+  const startedBy = (l: Student) => !l.registration_date || l.registration_date <= form.session_date || recorded.has(l.id);
+  const roster = (learners.data ?? []).filter(startedBy);
+  const notYet = (learners.data ?? []).filter((l) => !startedBy(l));
   const [find, setFind] = useState("");
   const needle = find.trim().toLowerCase();
   const shown = needle ? roster.filter((l) => `${l.first_names} ${l.surname} ${l.surname} ${l.first_names} ${l.student_number ?? ""}`.toLowerCase().includes(needle)) : roster;
@@ -393,6 +398,12 @@ export default function Register() {
                   <CheckCheck className="h-4 w-4" /> Mark all present
                 </Button>
               )} />
+            {notYet.length > 0 && (
+              <div className="border-b border-gold-200 bg-gold-50 px-5 py-2 text-xs text-gold-800">
+                <strong>{notYet.length} learner{notYet.length === 1 ? " is" : "s are"} not on this register</strong> – they started after {formatDate(form.session_date)}, so they were not learners yet on that day:{" "}
+                {notYet.map((l) => `${l.first_names} ${l.surname} (started ${formatDate(l.registration_date)})`).join(", ")}.
+              </div>
+            )}
             {roster.length > 0 && (
               <div className="border-b border-slate-100 px-5 py-3">
                 <Input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search a learner by name, surname or student number…" aria-label="Search a learner" />
