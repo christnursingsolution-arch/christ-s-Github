@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, ClipboardList, FileText, Link2, PlayCircle, type LucideIcon } from "lucide-react";
+import { BookOpen, ClipboardList, FileText, Image as ImageIcon, Link2, PlayCircle, type LucideIcon } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 /** Online learning (database update 098). */
-export type OnlineKind = "textbook" | "video" | "link" | "notes" | "task";
+export type OnlineKind = "textbook" | "video" | "picture" | "link" | "notes" | "task";
 
 export interface OnlineItem {
   id: string;
@@ -35,10 +35,11 @@ export interface OnlineSubmission {
   marked_at: string | null;
 }
 
-export const KIND_ORDER: OnlineKind[] = ["textbook", "video", "link", "notes", "task"];
+export const KIND_ORDER: OnlineKind[] = ["textbook", "video", "picture", "link", "notes", "task"];
 export const KINDS: Record<OnlineKind, { label: string; plural: string; icon: LucideIcon; hint: string }> = {
   textbook: { label: "Textbook (PDF)", plural: "Textbooks", icon: BookOpen, hint: "Upload the textbook or a chapter as a PDF." },
-  video: { label: "Video", plural: "Videos", icon: PlayCircle, hint: "Paste a YouTube link (best: “Unlisted”), or upload a short video (50 MB at most)." },
+  video: { label: "Video", plural: "Videos", icon: PlayCircle, hint: "Upload a video from your computer or phone (50 MB at most – about 3 to 5 minutes), or paste a YouTube link for longer videos." },
+  picture: { label: "Pictures", plural: "Pictures", icon: ImageIcon, hint: "Upload one or more pictures (JPG or PNG). Learners see them in their portal and can tap to enlarge." },
   link: { label: "Link", plural: "Links", icon: Link2, hint: "A web page learners must read or use." },
   notes: { label: "Notes / worksheet", plural: "Notes & worksheets", icon: FileText, hint: "Class notes, slides or a worksheet – type them and/or upload a PDF or Word file." },
   task: { label: "Task to hand in", plural: "Tasks to hand in", icon: ClipboardList, hint: "Work learners must do and hand in (typed answer and/or a file). You mark it here." },
@@ -57,6 +58,23 @@ export async function openOnlineFile(path: string) {
   if (error || !data?.signedUrl) { w?.close(); alert("The file could not be opened."); return; }
   if (w) w.location.href = data.signedUrl; else window.location.href = data.signedUrl;
 }
+
+/** A short-lived link to a stored file, to show a picture or play a video in the page. */
+export function useOnlineFileUrl(path: string | null | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ["online_file_url", path],
+    enabled: Boolean(path) && enabled,
+    staleTime: 50 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path!, 3600);
+      if (error) throw error;
+      return data.signedUrl;
+    },
+  });
+}
+
+/** Uploaded video files are played in the page; other files are opened. */
+export const isVideoFile = (name: string | null | undefined) => /\.(mp4|webm|mov|m4v|ogg|ogv|3gp)$/i.test(name ?? "");
 
 /** YouTube / Vimeo link → address that can be shown inside the page. */
 export function embedUrl(url: string | null | undefined) {

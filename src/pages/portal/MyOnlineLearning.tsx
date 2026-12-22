@@ -7,7 +7,7 @@ import { supabase } from "@/lib/supabase";
 import { useMyStudent } from "@/lib/portal";
 import { formatDate, formatDateTime, friendlyError } from "@/lib/utils";
 import {
-  BUCKET, embedUrl, KIND_ORDER, KINDS, MAX_FILE, openOnlineFile, safeName, useOnlineItems, useOnlineSubmissions,
+  BUCKET, embedUrl, isVideoFile, KIND_ORDER, useOnlineFileUrl, KINDS, MAX_FILE, openOnlineFile, safeName, useOnlineItems, useOnlineSubmissions,
   type OnlineItem, type OnlineSubmission,
 } from "@/lib/onlineLearning";
 import { NotLinked } from "./MyAttendance";
@@ -76,6 +76,8 @@ function ItemView({ item: i, sub, studentId, context }: { item: OnlineItem; sub?
   const Icon = KINDS[i.kind].icon;
   const embed = i.kind === "video" ? embedUrl(i.url) : null;
   const [show, setShow] = useState(false);
+  const playable = i.kind === "video" && isVideoFile(i.file_name);
+  const media = useOnlineFileUrl(i.file_path, i.kind === "picture" || (playable && show));
   return (
     <li className="p-4">
       <div className="flex items-start gap-3">
@@ -91,12 +93,23 @@ function ItemView({ item: i, sub, studentId, context }: { item: OnlineItem; sub?
           <div className="mt-2 flex flex-wrap gap-3 text-sm">
             {embed && <button onClick={() => setShow(!show)} className="text-brand-700 underline">{show ? "Hide video" : "Watch video"}</button>}
             {i.url && <a href={i.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-brand-700 underline"><ExternalLink className="h-4 w-4" /> {i.kind === "video" ? "Open on YouTube" : "Open link"}</a>}
-            {i.file_path && <button onClick={() => openOnlineFile(i.file_path!)} className="inline-flex items-center gap-1 text-brand-700 underline"><Paperclip className="h-4 w-4" /> {i.kind === "textbook" ? "Open the textbook" : i.file_name ?? "Open file"}</button>}
+            {playable && !embed && <button onClick={() => setShow(!show)} className="text-brand-700 underline">{show ? "Hide video" : "Watch video"}</button>}
+            {i.file_path && i.kind !== "picture" && !playable && <button onClick={() => openOnlineFile(i.file_path!)} className="inline-flex items-center gap-1 text-brand-700 underline"><Paperclip className="h-4 w-4" /> {i.kind === "textbook" ? "Open the textbook" : i.file_name ?? "Open file"}</button>}
           </div>
           {embed && show && (
             <div className="mt-3 aspect-video w-full max-w-2xl overflow-hidden rounded-xl bg-black">
               <iframe src={embed} title={i.title} className="h-full w-full" allow="encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
             </div>
+          )}
+          {playable && show && !embed && (
+            <div className="mt-3 w-full max-w-2xl overflow-hidden rounded-xl bg-black">
+              {media.data ? <video src={media.data} controls playsInline preload="metadata" className="max-h-[70vh] w-full" /> : <div className="p-6 text-center text-sm text-white">Loading the video…</div>}
+            </div>
+          )}
+          {i.kind === "picture" && i.file_path && (
+            media.data
+              ? <a href={media.data} target="_blank" rel="noopener noreferrer" className="mt-3 block w-fit"><img src={media.data} alt={i.title} loading="lazy" className="max-h-80 max-w-full rounded-xl border border-slate-200 object-contain" /></a>
+              : <div className="mt-3 h-40 w-64 animate-pulse rounded-xl bg-slate-100" />
           )}
           {i.kind === "task" && <HandIn item={i} sub={sub} studentId={studentId} />}
         </div>

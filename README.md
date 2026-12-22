@@ -955,3 +955,9 @@ upload, read only – signed at the academy, or read only – for information.
 - **Oversight → Who's online** (Management only): everyone who is signed in right now, per portal (Management, Finance, Admin, Facilitator, Staff, Student), with a green dot, the page they are on, since when and on which device. Orange = away (page closed or phone locked in the last 15 minutes), grey = offline. Refreshes by itself every 20 seconds. Management also sees "● 4 online" at the top of every page.
 - **Usage report** tab: for any period (today, last 7/30 days, this or last month, or chosen dates) and per role: days used, visits, time in the system, pages opened, actions recorded in History, the parts each person uses most and when they were last seen. Click a person for a day-by-day breakdown. Print or download to Excel (both recorded in History).
 - Time only counts while the system is open on the screen. Database: `user_presence` and `usage_daily`, readable by Management only. Let staff and learners know that system use is recorded (POPIA).
+
+## Update 115 – Online learning: pictures and video uploads
+
+- Run `supabase/migrations/20261222000115_online_pictures.sql` once.
+- Online learning → Add work → **Pictures**: choose one or many pictures at once (each becomes its own item); learners see them in the portal and tap to enlarge.
+- **Video**: upload a video file from the computer or phone (MP4, 50 MB at most) – it plays inside the learner portal – or paste a YouTube link for longer videos.

@@ -149,6 +149,7 @@ function ItemForm({ groupId, qualificationId, otherClasses, modules, item, onDon
   const [marks, setMarks] = useState(item?.total_marks != null ? String(item.total_marks) : "");
   const [published, setPublished] = useState(item?.published ?? true);
   const [file, setFile] = useState<File | null>(null);
+  const [pictures, setPictures] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [alsoFor, setAlsoFor] = useState<string[]>([]);
@@ -163,8 +164,11 @@ function ItemForm({ groupId, qualificationId, otherClasses, modules, item, onDon
     if (link && !/^https?:\/\//i.test(link)) return setError("The link must start with https://");
     if (kind === "link" && !link) return setError("Paste the link.");
     if (kind === "textbook" && !file && !item?.file_path) return setError("Choose the PDF of the textbook.");
-    if (kind === "video" && !link && !file && !item?.file_path) return setError("Paste the video link or choose a video file.");
-    if (file && file.size > MAX_FILE) return setError(`${file.name} is too big (50 MB at most). For long videos use a YouTube link.`);
+    if (kind === "video" && !link && !file && !item?.file_path) return setError("Choose the video file, or paste a YouTube link.");
+    if (kind === "picture" && !item && !pictures.length) return setError("Choose one or more pictures.");
+    if (kind === "picture" && item && !file && !item.file_path) return setError("Choose the picture.");
+    const tooBig = [file, ...pictures].find((f) => f && f.size > MAX_FILE);
+    if (tooBig) return setError(`${tooBig.name} is too big (50 MB at most).${kind === "video" ? " Shorten the video, or put it on YouTube (Unlisted) and paste the link." : ""}`);
     if (marks && !(Number(marks) > 0)) return setError("Total marks must be a number above 0.");
     setBusy(true);
     const row = {
@@ -172,39 +176,49 @@ function ItemForm({ groupId, qualificationId, otherClasses, modules, item, onDon
       url: wantsUrl && link ? link : null, due_date: kind === "task" && due ? due : null,
       total_marks: kind === "task" && marks ? Number(marks) : null, published,
     };
-    let id = item?.id;
-    if (id) {
-      const { error } = await supabase.from("online_items" as never).update(row as never).eq("id", id);
-      if (error) { setBusy(false); return setError(friendlyError(error)); }
-    } else {
-      const { data, error } = await supabase.from("online_items" as never).insert(row as never).select("id").single();
-      if (error) { setBusy(false); return setError(friendlyError(error)); }
-      id = (data as { id: string }).id;
+    const friendly = (e: unknown) => /online_items_kind_check/i.test(String((e as { message?: string })?.message)) ? "Pictures are not switched on yet – run database update 115 in Supabase first." : friendlyError(e);
+
+    /** Add one item (with its file) for one class. Returns an error text or null. */
+    async function addOne(gid: string, mod: string | null, f: File | null, t: string): Promise<string | null> {
+      const { data, error } = await supabase.from("online_items" as never).insert({ ...row, group_id: gid, module_id: mod, title: t } as never).select("id").single();
+      if (error) return friendly(error);
+      if (!f) return null;
+      const id = (data as { id: string }).id;
+      const path = `items/${id}/${Date.now()}-${safeName(f.name)}`;
+      const up = await supabase.storage.from(BUCKET).upload(path, f, { contentType: f.type || undefined });
+      if (up.error) return `the file ${f.name} could not be uploaded (${up.error.message})`;
+      const { error: e2 } = await supabase.from("online_items" as never).update({ file_path: path, file_name: f.name.slice(0, 120) } as never).eq("id", id);
+      return e2 ? friendly(e2) : null;
     }
-    if (file && wantsFile) {
-      const path = `items/${id}/${Date.now()}-${safeName(file.name)}`;
-      const up = await supabase.storage.from(BUCKET).upload(path, file, { contentType: file.type || undefined });
-      if (up.error) { setBusy(false); return setError(`The work is saved, but the file could not be uploaded: ${up.error.message}`); }
-      const { error } = await supabase.from("online_items" as never).update({ file_path: path, file_name: file.name.slice(0, 120) } as never).eq("id", id);
-      if (error) { setBusy(false); return setError(friendlyError(error)); }
-      if (item?.file_path) await supabase.storage.from(BUCKET).remove([item.file_path]);
-    }
-    // Management / admin: the same work for other classes too (a copy per class, each with its own file).
+
     const problems: string[] = [];
-    for (const c of otherClasses.filter((x) => alsoFor.includes(x.id))) {
-      const copy = { ...row, group_id: c.id, module_id: c.qualification_id === qualificationId ? row.module_id : null };
-      const { data, error } = await supabase.from("online_items" as never).insert(copy as never).select("id").single();
-      if (error) { problems.push(`${c.name}: ${friendlyError(error)}`); continue; }
-      const cid = (data as { id: string }).id;
+    const targets = [{ id: groupId, name: "this class", mod: row.module_id },
+      ...otherClasses.filter((x) => alsoFor.includes(x.id)).map((c) => ({ id: c.id, name: c.name, mod: c.qualification_id === qualificationId ? row.module_id : null }))];
+
+    if (item) {
+      // Changing existing work (this class only).
+      const { error } = await supabase.from("online_items" as never).update(row as never).eq("id", item.id);
+      if (error) { setBusy(false); return setError(friendly(error)); }
       if (file && wantsFile) {
-        const path = `items/${cid}/${Date.now()}-${safeName(file.name)}`;
+        const path = `items/${item.id}/${Date.now()}-${safeName(file.name)}`;
         const up = await supabase.storage.from(BUCKET).upload(path, file, { contentType: file.type || undefined });
-        if (up.error) { problems.push(`${c.name}: file not uploaded (${up.error.message})`); continue; }
-        await supabase.from("online_items" as never).update({ file_path: path, file_name: file.name.slice(0, 120) } as never).eq("id", cid);
+        if (up.error) { setBusy(false); return setError(`The work is saved, but the file could not be uploaded: ${up.error.message}`); }
+        const { error: e2 } = await supabase.from("online_items" as never).update({ file_path: path, file_name: file.name.slice(0, 120) } as never).eq("id", item.id);
+        if (e2) { setBusy(false); return setError(friendly(e2)); }
+        if (item.file_path) await supabase.storage.from(BUCKET).remove([item.file_path]);
+      }
+    } else {
+      const files: (File | null)[] = kind === "picture" ? pictures : [wantsFile ? file : null];
+      for (const t of targets) {
+        for (const [n, f] of files.entries()) {
+          const name = files.length > 1 ? `${row.title} (${n + 1} of ${files.length})` : row.title;
+          const err = await addOne(t.id, t.mod, f, name.slice(0, 200));
+          if (err) problems.push(`${t.name}: ${err}`);
+        }
       }
     }
     setBusy(false);
-    if (problems.length) return setError(`Saved for this class, but not for: ${problems.join("; ")}`);
+    if (problems.length) return setError(`Not everything was saved – ${problems.join("; ")}`);
     onDone();
   }
 
@@ -233,8 +247,8 @@ function ItemForm({ groupId, qualificationId, otherClasses, modules, item, onDon
             </Select>
           </Field>
         )}
-        {wantsUrl && (
-          <Field label={kind === "video" ? "Video link (YouTube or other)" : "Link"} required={kind === "link"} className="sm:col-span-2">
+        {kind === "link" && (
+          <Field label="Link" required className="sm:col-span-2">
             <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" />
           </Field>
         )}
@@ -242,12 +256,24 @@ function ItemForm({ groupId, qualificationId, otherClasses, modules, item, onDon
           <Textarea rows={kind === "task" || kind === "notes" ? 10 : 3} value={description} onChange={(e) => setDescription(e.target.value)}
             placeholder={kind === "task" ? "1. Explain …\n2. List …" : ""} />
         </Field>
-        {wantsFile && (
-          <Field label={kind === "textbook" ? "Textbook PDF" : kind === "video" ? "Or a video file (optional)" : "File (optional – PDF, Word, slides)"} required={kind === "textbook" && !item?.file_path} className="sm:col-span-2"
-            hint={item?.file_name ? `Now: ${item.file_name}. Choose a new file only to replace it.` : "50 MB at most."}>
+        {kind === "picture" ? (
+          <Field label={item ? "Picture" : "Pictures"} required={!item?.file_path} className="sm:col-span-2"
+            hint={item?.file_name ? `Now: ${item.file_name}. Choose a new picture only to replace it.` : pictures.length ? `${pictures.length} picture${pictures.length > 1 ? "s" : ""} chosen.` : "You can choose several pictures at once (hold Ctrl, or select them on your phone)."}>
+            <input type="file" accept="image/*" multiple={!item}
+              onChange={(e) => { const list = Array.from(e.target.files ?? []); if (item) setFile(list[0] ?? null); else setPictures(list); }}
+              className="block w-full text-sm" />
+          </Field>
+        ) : wantsFile && (
+          <Field label={kind === "textbook" ? "Textbook PDF" : kind === "video" ? "Upload a video from your computer or phone" : "File (optional – PDF, Word, slides)"} required={kind === "textbook" && !item?.file_path} className="sm:col-span-2"
+            hint={item?.file_name ? `Now: ${item.file_name}. Choose a new file only to replace it.` : kind === "video" ? "MP4 works best. 50 MB at most (about 3 to 5 minutes). For longer videos use a YouTube link below." : "50 MB at most."}>
             <input type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)}
               accept={kind === "textbook" ? "application/pdf" : kind === "video" ? "video/*" : ".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,image/*"}
               className="block w-full text-sm" />
+          </Field>
+        )}
+        {kind === "video" && (
+          <Field label="Or paste a YouTube link (optional)" className="sm:col-span-2">
+            <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" />
           </Field>
         )}
         {kind === "task" && (
