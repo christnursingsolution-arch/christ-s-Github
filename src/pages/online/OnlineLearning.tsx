@@ -159,6 +159,7 @@ function ItemForm({ groupId, qualificationId, otherClasses, modules, item, onDon
     setError("");
     const link = url.trim();
     if (!title.trim()) return setError("Type a title.");
+    if (title.trim().length > 200) return setError(`The title is too long (${title.trim().length} characters – 200 at most). Keep the title short, e.g. “Task 1 – Infection control”, and put the rest in the box below.`);
     if (link && !/^https?:\/\//i.test(link)) return setError("The link must start with https://");
     if (kind === "link" && !link) return setError("Paste the link.");
     if (kind === "textbook" && !file && !item?.file_path) return setError("Choose the PDF of the textbook.");
@@ -223,7 +224,7 @@ function ItemForm({ groupId, qualificationId, otherClasses, modules, item, onDon
       </div>
       <p className="mb-3 text-xs text-slate-500">{KINDS[kind].hint}</p>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Title" required className="sm:col-span-2"><Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={kind === "task" ? "e.g. Task 1 – Infection control" : kind === "textbook" ? "e.g. Home-Based Care textbook" : ""} /></Field>
+        <Field label="Title" required className="sm:col-span-2" hint={title.length > 150 ? `${title.length} / 200 characters` : "A short name, e.g. the task or chapter name. Put instructions in the box below."}><Input maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={kind === "task" ? "e.g. Task 1 – Infection control" : kind === "textbook" ? "e.g. Home-Based Care textbook" : ""} /></Field>
         {modules.length > 0 && (
           <Field label="Module (optional)" className="sm:col-span-2">
             <Select value={moduleId} onChange={(e) => setModuleId(e.target.value)}>
