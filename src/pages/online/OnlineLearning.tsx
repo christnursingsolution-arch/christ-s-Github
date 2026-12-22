@@ -74,6 +74,9 @@ function Thumb({ path, alt }: { path: string; alt: string }) {
   return url.data ? <img src={url.data} alt={alt} loading="lazy" className="mt-2 max-h-32 rounded-lg border border-slate-200 object-contain" /> : <div className="mt-2 h-24 w-36 animate-pulse rounded-lg bg-slate-100" />;
 }
 
+/** "Hand_washing-steps.pdf" → "Hand washing steps" */
+const fileTitle = (name: string) => (name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim() || name).slice(0, 200);
+
 type ClassOpt = { id: string; name: string; qualification_id: string | null };
 
 function WorkTab({ group, classes, items, editing, setEditing }: { group: { id: string; qualification_id: string | null }; classes: ClassOpt[]; items: OnlineItem[]; editing: OnlineItem | "new" | null; setEditing: (v: OnlineItem | "new" | null) => void }) {
@@ -169,10 +172,22 @@ function ItemForm({ groupId, qualificationId, otherClasses, modules, item, onDon
   const wantsUrl = kind === "video" || kind === "link";
   const wantsFile = kind !== "link";
 
+  /** No title typed: use the file name, the link, the first line of the text, or the type and date. */
+  function autoTitle() {
+    const typed = title.trim();
+    if (typed) return typed;
+    const f = file ?? pictures[0];
+    if (f) return fileTitle(f.name);
+    if (item?.file_name) return fileTitle(item.file_name);
+    const firstLine = description.trim().split("\n")[0]?.trim();
+    if (firstLine) return firstLine.slice(0, 80) + (firstLine.length > 80 ? "…" : "");
+    if (url.trim()) { try { return new URL(url.trim()).hostname.replace(/^www\./, ""); } catch { /* not a link */ } }
+    return `${KINDS[kind].label} – ${new Date().toLocaleDateString("en-ZA")}`;
+  }
+
   async function save() {
     setError("");
     const link = url.trim();
-    if (!title.trim()) return setError("Type a title.");
     if (title.trim().length > 200) return setError(`The title is too long (${title.trim().length} characters – 200 at most). Keep the title short, e.g. “Task 1 – Infection control”, and put the rest in the box below.`);
     if (link && !/^https?:\/\//i.test(link)) return setError("The link must start with https://");
     if (kind === "link" && !link) return setError("Paste the link.");
@@ -187,7 +202,7 @@ function ItemForm({ groupId, qualificationId, otherClasses, modules, item, onDon
     if (marks && !(Number(marks) > 0)) return setError("Total marks must be a number above 0.");
     setBusy(true);
     const row = {
-      group_id: groupId, kind, title: title.trim(), module_id: moduleId || null, description: description.trim() || null,
+      group_id: groupId, kind, title: autoTitle(), module_id: moduleId || null, description: description.trim() || null,
       url: wantsUrl && link ? link : null, due_date: kind === "task" && due ? due : null,
       total_marks: kind === "task" && marks ? Number(marks) : null, published,
     };
@@ -230,7 +245,7 @@ function ItemForm({ groupId, qualificationId, otherClasses, modules, item, onDon
       const files: (File | null)[] = kind === "picture" ? pictures : [wantsFile ? file : null];
       for (const t of targets) {
         for (const [n, f] of files.entries()) {
-          const name = files.length > 1 ? `${row.title} (${n + 1} of ${files.length})` : row.title;
+          const name = !title.trim() && f ? fileTitle(f.name) : files.length > 1 ? `${row.title} (${n + 1} of ${files.length})` : row.title;
           const err = await addOne(t.id, t.mod, f, name.slice(0, 200));
           if (err) problems.push(`${t.name}: ${err}`);
         }
@@ -258,7 +273,7 @@ function ItemForm({ groupId, qualificationId, otherClasses, modules, item, onDon
       </div>
       <p className="mb-3 text-xs text-slate-500">{KINDS[kind].hint}</p>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Title" required className="sm:col-span-2" hint={title.length > 150 ? `${title.length} / 200 characters` : "A short name, e.g. the task or chapter name. Put instructions in the box below."}><Input maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={kind === "task" ? "e.g. Task 1 – Infection control" : kind === "textbook" ? "e.g. Home-Based Care textbook" : ""} /></Field>
+        <Field label="Title (optional)" className="sm:col-span-2" hint={title.length > 150 ? `${title.length} / 200 characters` : "Leave empty and the file name (or the first line of the text) is used."}><Input maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={kind === "task" ? "e.g. Task 1 – Infection control" : kind === "textbook" ? "e.g. Home-Based Care textbook" : ""} /></Field>
         {modules.length > 0 && (
           <Field label="Module (optional)" className="sm:col-span-2">
             <Select value={moduleId} onChange={(e) => setModuleId(e.target.value)}>
