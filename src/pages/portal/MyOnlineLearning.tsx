@@ -94,7 +94,7 @@ function ItemView({ item: i, sub, studentId, context }: { item: OnlineItem; sub?
             {embed && <button onClick={() => setShow(!show)} className="text-brand-700 underline">{show ? "Hide video" : "Watch video"}</button>}
             {i.url && <a href={i.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-brand-700 underline"><ExternalLink className="h-4 w-4" /> {i.kind === "video" ? "Open on YouTube" : "Open link"}</a>}
             {playable && !embed && <button onClick={() => setShow(!show)} className="text-brand-700 underline">{show ? "Hide video" : "Watch video"}</button>}
-            {i.file_path && i.kind !== "picture" && !playable && <button onClick={() => openOnlineFile(i.file_path!)} className="inline-flex items-center gap-1 text-brand-700 underline"><Paperclip className="h-4 w-4" /> {i.kind === "textbook" ? "Open the textbook" : i.file_name ?? "Open file"}</button>}
+            {i.file_path && i.kind !== "picture" && !playable && <button onClick={() => openOnlineFile(i.file_path!)} className="inline-flex items-center gap-1 text-brand-700 underline"><Paperclip className="h-4 w-4" /> {i.kind === "textbook" ? "Open the textbook" : /\.pdf$/i.test(i.file_name ?? "") ? "Open PDF" : i.file_name ?? "Open file"}</button>}
           </div>
           {embed && show && (
             <div className="mt-3 aspect-video w-full max-w-2xl overflow-hidden rounded-xl bg-black">

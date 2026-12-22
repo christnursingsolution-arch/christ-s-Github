@@ -35,13 +35,15 @@ export interface OnlineSubmission {
   marked_at: string | null;
 }
 
-export const KIND_ORDER: OnlineKind[] = ["textbook", "video", "picture", "link", "notes", "task"];
+export const KIND_ORDER: OnlineKind[] = ["textbook", "notes", "video", "picture", "link", "task"];
+/** Order of the buttons when adding work (the textbook is added once, so it comes last). */
+export const ADD_ORDER: OnlineKind[] = ["notes", "video", "picture", "link", "task", "textbook"];
 export const KINDS: Record<OnlineKind, { label: string; plural: string; icon: LucideIcon; hint: string }> = {
-  textbook: { label: "Textbook (PDF)", plural: "Textbooks", icon: BookOpen, hint: "Upload the textbook or a chapter as a PDF." },
+  textbook: { label: "Textbook", plural: "Textbook", icon: BookOpen, hint: "Upload the textbook or a chapter as a PDF." },
   video: { label: "Video", plural: "Videos", icon: PlayCircle, hint: "Upload a video from your computer or phone (50 MB at most – about 3 to 5 minutes), or paste a YouTube link for longer videos." },
   picture: { label: "Pictures", plural: "Pictures", icon: ImageIcon, hint: "Upload one or more pictures (JPG or PNG). Learners see them in their portal and can tap to enlarge." },
   link: { label: "Link", plural: "Links", icon: Link2, hint: "A web page learners must read or use." },
-  notes: { label: "Notes / worksheet", plural: "Notes & worksheets", icon: FileText, hint: "Class notes, slides or a worksheet – type them and/or upload a PDF or Word file." },
+  notes: { label: "PDF / notes", plural: "PDFs & notes", icon: FileText, hint: "Upload a PDF (lesson, workbook, worksheet or notes) and/or type the notes." },
   task: { label: "Task to hand in", plural: "Tasks to hand in", icon: ClipboardList, hint: "Work learners must do and hand in (typed answer and/or a file). You mark it here." },
 };
 

@@ -9,7 +9,7 @@ import { supabase } from "@/lib/supabase";
 import { fetchClassLearners } from "@/lib/classLearners";
 import { cn, formatDate, formatDateTime, friendlyError } from "@/lib/utils";
 import {
-  BUCKET, KIND_ORDER, KINDS, MAX_FILE, openOnlineFile, safeName, useOnlineFileUrl, useOnlineItems, useOnlineSubmissions,
+  ADD_ORDER, BUCKET, KIND_ORDER, KINDS, MAX_FILE, openOnlineFile, safeName, useOnlineFileUrl, useOnlineItems, useOnlineSubmissions,
   type OnlineItem, type OnlineKind, type OnlineSubmission,
 } from "@/lib/onlineLearning";
 
@@ -31,7 +31,7 @@ export default function OnlineLearning() {
   if (groups.isLoading) return <Spinner />;
   return (
     <div>
-      <PageHeader title="Online learning" description="Put work online for a class – videos, links, the textbook, notes and tasks – and mark what learners hand in." />
+      <PageHeader title="Online learning" description="Put work online for a class – PDFs, videos, pictures, links and tasks (and the textbook once) – and mark what learners hand in." />
       {!list.length ? (
         <EmptyState icon={<Laptop className="h-6 w-6" />} title="No classes" description={isAdmin ? "There are no active classes yet. Add a class under Classes first." : "You are not the facilitator of an active class yet."} />
       ) : (
@@ -98,13 +98,13 @@ function WorkTab({ group, classes, items, editing, setEditing }: { group: { id: 
   return (
     <div className="space-y-4">
       {editing === "new" ? (
-        <ItemForm key="new" groupId={group.id} qualificationId={group.qualification_id} otherClasses={editing === "new" ? classes.filter((c) => c.id !== group.id) : []} modules={modules.data ?? []} item={null}
+        <ItemForm key="new" hasTextbook={items.some((x) => x.kind === "textbook")} groupId={group.id} qualificationId={group.qualification_id} otherClasses={editing === "new" ? classes.filter((c) => c.id !== group.id) : []} modules={modules.data ?? []} item={null}
           onDone={() => { setEditing(null); refresh(); }} />
       ) : (
         <Button variant="primary" onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> Add work</Button>
       )}
       {!items.length && editing !== "new" && (
-        <EmptyState icon={<Laptop className="h-6 w-6" />} title="No work yet" description="Click “Add work” to put the textbook, a video, a link, notes or a task online for this class." />
+        <EmptyState icon={<Laptop className="h-6 w-6" />} title="No work yet" description="Click “Add work” to put a PDF, a video, pictures, a link or a task online for this class." />
       )}
       {KIND_ORDER.map((k) => {
         const rows = items.filter((i) => i.kind === k);
@@ -116,7 +116,7 @@ function WorkTab({ group, classes, items, editing, setEditing }: { group: { id: 
             <ul className="divide-y divide-slate-100">
               {rows.map((i) => editing !== "new" && editing?.id === i.id ? (
                 <li key={i.id} className="bg-brand-50/40 p-3">
-                  <ItemForm groupId={group.id} qualificationId={group.qualification_id} otherClasses={[]} modules={modules.data ?? []} item={i}
+                  <ItemForm hasTextbook={items.some((x) => x.kind === "textbook")} groupId={group.id} qualificationId={group.qualification_id} otherClasses={[]} modules={modules.data ?? []} item={i}
                     onDone={() => { setEditing(null); refresh(); }} />
                 </li>
               ) : (
@@ -154,8 +154,8 @@ function WorkTab({ group, classes, items, editing, setEditing }: { group: { id: 
   );
 }
 
-function ItemForm({ groupId, qualificationId, otherClasses, modules, item, onDone }: { groupId: string; qualificationId: string | null; otherClasses: ClassOpt[]; modules: { id: string; code: string | null; title: string }[]; item: OnlineItem | null; onDone: () => void }) {
-  const [kind, setKind] = useState<OnlineKind>(item?.kind ?? "textbook");
+function ItemForm({ groupId, qualificationId, otherClasses, modules, item, onDone, hasTextbook = false }: { groupId: string; qualificationId: string | null; otherClasses: ClassOpt[]; hasTextbook?: boolean; modules: { id: string; code: string | null; title: string }[]; item: OnlineItem | null; onDone: () => void }) {
+  const [kind, setKind] = useState<OnlineKind>(item?.kind ?? "notes");
   const [title, setTitle] = useState(item?.title ?? "");
   const [moduleId, setModuleId] = useState(item?.module_id ?? "");
   const [description, setDescription] = useState(item?.description ?? "");
@@ -261,7 +261,7 @@ function ItemForm({ groupId, qualificationId, otherClasses, modules, item, onDon
       <div className="mb-3 text-base font-semibold text-slate-800">{item ? `Edit: ${item.title}` : "Add work"}</div>
       {item && <p className="mb-3 text-xs text-slate-500">Correct anything below and click “Save changes”. To replace the file, choose a new one; to keep it, leave the file box empty.{item.kind === "task" ? " A task stays a task, so learners' handed-in work is kept." : ""}</p>}
       <div className="mb-4 flex flex-wrap gap-2">
-        {KIND_ORDER.map((k) => {
+        {ADD_ORDER.filter((k) => k !== "textbook" || !hasTextbook || item?.kind === "textbook").map((k) => {
           const Icon = KINDS[k].icon;
           return (
             <button key={k} type="button" disabled={Boolean(item) && (item!.kind === "task" || k === "task")} onClick={() => setKind(k)}
@@ -299,7 +299,7 @@ function ItemForm({ groupId, qualificationId, otherClasses, modules, item, onDon
               className="block w-full text-sm" />
           </Field>
         ) : wantsFile && (
-          <Field label={kind === "textbook" ? "Textbook PDF" : kind === "video" ? "Upload a video from your computer or phone" : "File (optional – PDF, Word, slides)"} required={kind === "textbook" && !item?.file_path} className="sm:col-span-2"
+          <Field label={kind === "textbook" ? "Textbook (PDF)" : kind === "video" ? "Upload a video from your computer or phone" : kind === "notes" ? "PDF (or Word / slides)" : "File (optional – PDF, Word, slides)"} required={kind === "textbook" && !item?.file_path} className="sm:col-span-2"
             hint={item?.file_name ? `Now: ${item.file_name}. Choose a new file only to replace it.` : kind === "video" ? "MP4 works best. 50 MB at most (about 3 to 5 minutes). For longer videos use a YouTube link below." : "50 MB at most."}>
             <input type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)}
               accept={kind === "textbook" ? "application/pdf" : kind === "video" ? "video/*" : ".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,image/*"}
