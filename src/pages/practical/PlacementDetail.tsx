@@ -1,3 +1,4 @@
+import { Watermark } from "@/components/Watermark";
 import { usePrintLog } from "@/lib/activity";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -63,7 +64,8 @@ export default function PlacementDetail() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="relative isolate space-y-6">
+      <div className="hidden print:block"><Watermark /></div>
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <Link to="/practical"><Button variant="outline"><ArrowLeft className="h-4 w-4" /> Practical Training</Button></Link>
         <div className="flex gap-2">
