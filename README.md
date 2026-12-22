@@ -996,3 +996,9 @@ upload, read only – signed at the academy, or read only – for information.
 
 - Run `supabase/migrations/20261222000122_online_score_attendance_work.sql` once (or `supabase/manual/online_progress_all.sql` for 117–122 together).
 - Online learners of classes that started by March 2026 get online attendance and work & assessments from 75 to 90 (different per learner). Registers and work on the new portal are added to it. The score shows "Online attendance" for online learners.
+
+## Update 123 – Forms and letters CNS-F01 to CNS-F22
+
+- Run `supabase/migrations/20261222000123_academy_forms_letters.sql` once.
+- Forms & signatures → "Sign or print a form / letter": choose the learner and the form. Each form has its own boxes to fill in. Sign on the pad / screen, or "Print to sign on paper". CNS-F21 Recommendation Letter and CNS-F22 Practical Placement Request print on the letterhead with the watermark.
+- Edit the wording under Form templates. Placeholders: {learner} {student_number} {id_number} {course} {class} {today} {details}.

@@ -11,7 +11,7 @@ import { compareLearners } from "@/lib/classLearners";
 import { useMyStudent } from "@/lib/portal";
 import { localToday } from "@/pages/attendance/DayReport";
 import {
-  FORM_KIND_LABELS, formsMissing, useFormTemplates, useSignedForms, WARNING_LEVELS,
+  fillFormText, FORM_KIND_LABELS, formsMissing, templateName, useFormTemplates, useSignedForms, WARNING_LEVELS,
   type FormKind, type FormTemplate, type SignedForm,
 } from "@/lib/signedForms";
 import { cn, formatDate, formatDateTime, friendlyError, fullName } from "@/lib/utils";
@@ -94,7 +94,7 @@ function TemplateEditor({ template, onDone }: { template: FormTemplate | null; o
           </Select>
         </Field>
       </div>
-      <Field label="Text the learner signs" hint="Start a line with “- ” for a bullet point. Forms already signed keep the text they were signed with.">
+      <Field label="Text the learner signs" hint="Start a line with “- ” for a bullet point. You can use {learner}, {student_number}, {id_number}, {course}, {class} and {today}. Forms already signed keep the text they were signed with.">
         <Textarea rows={10} value={v.body} onChange={(e) => setV({ ...v, body: e.target.value })} />
       </Field>
       <label className="flex items-center gap-2 text-sm text-slate-700">
@@ -124,7 +124,7 @@ function Templates() {
               {editing === t.id ? <TemplateEditor template={t} onDone={() => setEditing(null)} /> : (
                 <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2"><span className="font-medium text-slate-800">{t.title}</span><Badge tone={KIND_TONE[t.kind]}>{FORM_KIND_LABELS[t.kind]}</Badge>{!t.is_active && <Badge>Not in use</Badge>}</div>
+                    <div className="flex flex-wrap items-center gap-2"><span className="font-medium text-slate-800">{templateName(t)}</span>{t.doc_type === "letter" ? <Badge tone="blue">Letter</Badge> : <Badge tone={KIND_TONE[t.kind]}>{FORM_KIND_LABELS[t.kind]}</Badge>}{!t.is_active && <Badge>Not in use</Badge>}</div>
                     <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-xs text-slate-500">{t.body}</p>
                   </div>
                   {isAdmin && <Button size="sm" variant="outline" onClick={() => setEditing(t.id)}><Pencil className="h-3.5 w-3.5" /> Edit</Button>}
@@ -144,7 +144,7 @@ export function SignedFormsPage() {
   return (
     <div>
       <PageHeader title="Forms & signatures" description="Learners sign early departure forms, warnings, the code of conduct and the terms and conditions on the signature pad or on screen."
-        actions={<Link to="/forms/new"><Button variant="gold"><FileSignature className="h-4 w-4" /> Sign a form</Button></Link>} />
+        actions={<Link to="/forms/new"><Button variant="gold"><FileSignature className="h-4 w-4" /> Sign or print a form / letter</Button></Link>} />
       <div className="mb-6 flex w-fit gap-1 rounded-xl border border-slate-200 bg-white p-1">
         {(["signed", "templates"] as const).map((t) => (
           <button key={t} onClick={() => setParams(t === "signed" ? {} : { tab: t })}
@@ -160,7 +160,7 @@ export function SignedFormsPage() {
 
 /* --------------------------------------------------------------- sign */
 
-type Learner = { id: string; first_names: string; surname: string; student_number: string; status: string; qualification_id: string | null; group_id: string | null };
+type Learner = { id: string; first_names: string; surname: string; student_number: string; id_number?: string | null; status: string; qualification_id: string | null; group_id: string | null };
 
 /** Shows the form text with “- ” lines as bullet points. */
 export function FormText({ body }: { body: string }) {
@@ -189,6 +189,7 @@ export function SignFormPage() {
   const [templateId, setTemplateId] = useState(params.get("template") ?? "");
   const [d, setD] = useState({ date: localToday(), time: nowTime(), reason: "", level: WARNING_LEVELS[1], expected: "", note: "" });
   const [read, setRead] = useState(false);
+  const [fv, setFv] = useState<Record<string, string>>({});
   const [sig, setSig] = useState<SignatureValue | null>(null);
   const [witnessSig, setWitnessSig] = useState<SignatureValue | null>(null);
   const [saving, setSaving] = useState(false);
@@ -197,7 +198,7 @@ export function SignFormPage() {
   const learners = useQuery({
     queryKey: ["sign-form-learners"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("students").select("id, first_names, surname, student_number, status, qualification_id, group_id").in("status", ["active", "pending"]).limit(2000);
+      const { data, error } = await supabase.from("students").select("id, first_names, surname, student_number, id_number, status, qualification_id, group_id").in("status", ["active", "pending"]).limit(2000);
       if (error) throw error;
       return (data as Learner[]).sort(compareLearners);
     },
@@ -210,9 +211,14 @@ export function SignFormPage() {
   }, [learners.data, search]);
 
   useEffect(() => { setRead(false); }, [templateId, studentId]);
+  useEffect(() => { setFv({}); }, [templateId]);
 
   const kind = template?.kind;
+  const fields = template?.fields ?? [];
+  const isLetter = template?.doc_type === "letter";
+  const fieldValue = (f: { type: string }, v: string) => (f.type === "date" && v ? formatDate(v) : v.trim());
   const items = (): { label: string; value: string }[] => {
+    if (fields.length) return fields.map((f) => ({ label: f.label, value: fieldValue(f, fv[f.label] ?? "") })).filter((i) => i.value);
     if (kind === "early_departure") return [
       { label: "Date", value: formatDate(d.date) }, { label: "Time leaving", value: d.time },
       { label: "Reason for leaving early", value: d.reason.trim() },
@@ -225,17 +231,36 @@ export function SignFormPage() {
     return d.note.trim() ? [{ label: "Note", value: d.note.trim() }] : [];
   };
 
+  const qual = lookup(quals.data).get(learner?.qualification_id ?? ""), grp = lookup(groups.data).get(learner?.group_id ?? "");
+  const ctx = {
+    learner: learner ? fullName(learner) : "", student_number: learner?.student_number ?? "", id_number: learner?.id_number ?? "",
+    course: qual?.title ?? "", class: grp?.name ?? "", today: formatDate(localToday()),
+    details: items().filter((i) => !/^addressed to/i.test(i.label)).map((i) => `${i.label}: ${i.value}`).join("\n"),
+  };
+  const filled = template ? fillFormText(template.body, ctx) : "";
+  const [printing, setPrinting] = useState(false);
+  function printPaper() {
+    setError("");
+    if (!learner || !template) return setError("Choose the learner and the form.");
+    const missing = fields.find((f) => f.required && !(fv[f.label] ?? "").trim());
+    if (missing) return setError(`Fill in “${missing.label}”.`);
+    setPrinting(true);
+    setTimeout(() => { window.print(); setPrinting(false); }, 150);
+  }
+
   async function save(e: FormEvent) {
     e.preventDefault(); setError("");
     if (!learner || !template) return setError("Choose the learner and the form.");
-    if ((kind === "early_departure" || kind === "warning") && !d.reason.trim()) return setError(kind === "warning" ? "Write what happened." : "Write the reason for leaving early.");
+    const missing = fields.find((f) => f.required && !(fv[f.label] ?? "").trim());
+    if (missing) return setError(`Fill in “${missing.label}”.`);
+    if (!fields.length && (kind === "early_departure" || kind === "warning") && !d.reason.trim()) return setError(kind === "warning" ? "Write what happened." : "Write the reason for leaving early.");
     if (!read) return setError("Tick that the learner has read the form (or that it was read to them).");
     if (!sig) return setError("The learner must sign first.");
     if (!witnessSig) return setError("The witness must sign as well.");
     setSaving(true);
     const q = lookup(quals.data).get(learner.qualification_id ?? ""), g = lookup(groups.data).get(learner.group_id ?? "");
     const { data, error } = await supabase.from("signed_forms").insert({
-      student_id: learner.id, template_id: template.id, kind: template.kind, title: template.title, body: template.body,
+      student_id: learner.id, template_id: template.id, kind: template.kind, title: templateName(template), body: filled,
       details: { learner: { name: fullName(learner), number: learner.student_number, course: q?.title ?? null, class: g?.name ?? null }, items: items() },
       signature: sig.dataUrl, signed_with: sig.via, witness_signature: witnessSig.dataUrl, witnessed_by: session?.user.id, witness_name: profile?.full_name || session?.user.email || null,
     }).select("id").single();
@@ -246,8 +271,14 @@ export function SignFormPage() {
   }
 
   return (
-    <form onSubmit={save}>
-      <PageHeader title="Sign a form" description="Choose the learner and the form, let the learner read it, then the learner signs on the signature pad or on screen."
+    <>
+    {printing && template && learner && (
+      <PaperDoc title={templateName(template)} letter={isLetter} body={filled}
+        learner={{ name: fullName(learner), number: learner.student_number, course: qual?.title ?? null, class: grp?.name ?? null }}
+        items={isLetter ? items().filter((i) => /^addressed to/i.test(i.label)) : items()} />
+    )}
+    <form onSubmit={save} className={printing ? "print:hidden" : ""}>
+      <PageHeader title="Forms & letters" description="Choose the learner and the form, let the learner read it, then the learner signs on the signature pad or on screen."
         actions={<Link to="/forms"><Button type="button" variant="outline"><ArrowLeft className="h-4 w-4" /> Back</Button></Link>} />
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
       <div className="space-y-6">
@@ -278,7 +309,7 @@ export function SignFormPage() {
             <Field label="Form" required>
               <Select value={templateId} onChange={(e) => setTemplateId(e.target.value)} required>
                 <option value="">Choose a form…</option>
-                {templates.data?.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
+                {templates.data?.map((t) => <option key={t.id} value={t.id}>{templateName(t)}{t.doc_type === "letter" ? " (letter)" : ""}</option>)}
               </Select>
               {templates.error && <div className="mt-2"><Alert>{formsMissing(templates.error) ? RUN_096 : friendlyError(templates.error)}</Alert></div>}
             </Field>
@@ -287,16 +318,27 @@ export function SignFormPage() {
 
         {template && (
           <Card>
-            <CardHeader title={`2. ${template.title}`} description={kind === "early_departure" || kind === "warning" ? "Fill in the details, then let the learner read the form." : "Let the learner read the form."} />
+            <CardHeader title={`2. ${templateName(template)}`} description={isLetter ? "Fill in the details, check the letter, then print it on the letterhead." : fields.length || kind === "early_departure" || kind === "warning" ? "Fill in the details, then let the learner read the form." : "Let the learner read the form."} />
             <div className="space-y-4 p-5">
-              {kind === "early_departure" && (
+              {fields.length > 0 && (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {fields.map((f) => (
+                    <Field key={f.label} label={f.label} required={f.required} className={f.type === "textarea" ? "sm:col-span-2" : ""}>
+                      {f.type === "textarea"
+                        ? <Textarea rows={3} value={fv[f.label] ?? ""} onChange={(e) => setFv({ ...fv, [f.label]: e.target.value })} />
+                        : <Input type={f.type} value={fv[f.label] ?? ""} onChange={(e) => setFv({ ...fv, [f.label]: e.target.value })} />}
+                    </Field>
+                  ))}
+                </div>
+              )}
+              {!fields.length && kind === "early_departure" && (
                 <div className="grid gap-4 sm:grid-cols-3">
                   <Field label="Date" required><Input type="date" value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} required /></Field>
                   <Field label="Time leaving" required><Input type="time" value={d.time} onChange={(e) => setD({ ...d, time: e.target.value })} required /></Field>
                   <Field label="Reason for leaving early" required className="sm:col-span-3"><Textarea rows={2} value={d.reason} onChange={(e) => setD({ ...d, reason: e.target.value })} /></Field>
                 </div>
               )}
-              {kind === "warning" && (
+              {!fields.length && kind === "warning" && (
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Warning" required><Select value={d.level} onChange={(e) => setD({ ...d, level: e.target.value })}>{WARNING_LEVELS.map((w) => <option key={w}>{w}</option>)}</Select></Field>
                   <Field label="Date of the incident" required><Input type="date" value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} required /></Field>
@@ -304,19 +346,23 @@ export function SignFormPage() {
                   <Field label="What is expected from the learner" className="sm:col-span-2"><Textarea rows={2} value={d.expected} onChange={(e) => setD({ ...d, expected: e.target.value })} /></Field>
                 </div>
               )}
-              {kind !== "early_departure" && kind !== "warning" && (
+              {!fields.length && kind !== "early_departure" && kind !== "warning" && (
                 <Field label="Note (optional)"><Input value={d.note} onChange={(e) => setD({ ...d, note: e.target.value })} /></Field>
               )}
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><FormText body={template.body} /></div>
-              <label className="flex items-start gap-2 text-sm text-slate-700">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><FormText body={filled} /></div>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant={isLetter ? "gold" : "outline"} onClick={printPaper} disabled={!learner}><Printer className="h-4 w-4" /> {isLetter ? "Print letter / save as PDF" : "Print to sign on paper"}</Button>
+                {!learner && <span className="self-center text-xs text-slate-500">Choose the learner first.</span>}
+              </div>
+              {!isLetter && <label className="flex items-start gap-2 text-sm text-slate-700">
                 <input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand-700" checked={read} onChange={(e) => setRead(e.target.checked)} />
                 {learner ? `${fullName(learner)} has read this form (or it was read to them) and understands it.` : "The learner has read this form (or it was read to them) and understands it."}
-              </label>
+              </label>}
             </div>
           </Card>
         )}
 
-        {template && learner && (
+        {template && learner && !isLetter && (
           <Card>
             <CardHeader title="3. Learner signs" description={`Witnessed by ${profile?.full_name || "you"} · ${formatDateTime(new Date().toISOString())}`} />
             <div className="space-y-4 p-5">
@@ -326,7 +372,7 @@ export function SignFormPage() {
           </Card>
         )}
 
-        {template && learner && (
+        {template && learner && !isLetter && (
           <Card>
             <CardHeader title={`4. Witness signs – ${profile?.full_name || "you"}`} description="After the learner has signed, the staff member who witnessed it signs here. Using the pad? Press “Connect signature pad” in this box so the pad switches to the witness." />
             <div className="space-y-4 p-5">
@@ -338,6 +384,57 @@ export function SignFormPage() {
         )}
       </div>
     </form>
+    </>
+  );
+}
+
+/** A form to sign on paper, or a letter on the letterhead – shown only when printing. */
+function PaperDoc({ title, letter, body, learner, items }: {
+  title: string; letter: boolean; body: string; items: { label: string; value: string }[];
+  learner: { name: string; number: string; course: string | null; class: string | null };
+}) {
+  const st = useInstitutionSettings().data;
+  const name = st?.institution_name || "Christ Nursing Solution Academy";
+  return (
+    <div className="relative isolate hidden bg-white text-sm text-slate-800 print:block">
+      <Watermark />
+      <div className="flex items-center gap-4 border-b-4 border-gold-400 pb-4">
+        <img src="/logo.png" alt="" className="h-16 w-16 rounded-full" />
+        <div>
+          <div className="text-lg font-bold text-brand-900">{name.toUpperCase()}</div>
+          {st?.physical_address && <div className="text-xs text-slate-600">{st.physical_address}</div>}
+          <div className="text-xs text-slate-600">{[st?.contact_phone, st?.contact_email].filter(Boolean).join(" · ")}</div>
+        </div>
+      </div>
+      {letter ? (
+        <>
+          <div className="mt-6 flex justify-between text-sm"><span>{items.map((i) => i.value).join(", ")}</span><span>{formatDate(localToday())}</span></div>
+          <div className="mt-1 text-xs text-slate-500">Ref: {title.split(" ")[0]} · {learner.number}</div>
+          <div className="mt-6 leading-relaxed"><FormText body={body} /></div>
+          <div className="mt-16 w-72 border-b border-slate-500" />
+          <div className="mt-1 text-sm font-semibold">Management</div>
+          <div className="text-xs text-slate-600">{name}</div>
+          <div className="mt-6 flex h-24 w-40 items-center justify-center rounded border border-dashed border-slate-300 text-[10px] text-slate-400">Academy stamp</div>
+        </>
+      ) : (
+        <>
+          <h1 className="mt-5 text-xl font-bold text-brand-900">{title}</h1>
+          <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1">
+            <dt className="text-slate-500">Learner</dt><dd className="font-medium">{learner.name}</dd>
+            <dt className="text-slate-500">Student number</dt><dd>{learner.number}</dd>
+            {learner.course && <><dt className="text-slate-500">Course</dt><dd>{learner.course}</dd></>}
+            {learner.class && <><dt className="text-slate-500">Class</dt><dd>{learner.class}</dd></>}
+            {items.map((i) => <Fragment key={i.label}><dt className="text-slate-500">{i.label}</dt><dd className="whitespace-pre-wrap">{i.value}</dd></Fragment>)}
+          </dl>
+          <div className="mt-5 rounded-lg border border-slate-200 p-4"><FormText body={body} /></div>
+          <div className="mt-10 grid grid-cols-2 gap-10">
+            <div><div className="h-16 border-b border-slate-500" /><div className="mt-1 text-xs text-slate-500">Signature of learner · {learner.name}</div><div className="mt-3 text-xs text-slate-500">Date: ____________________</div></div>
+            <div><div className="h-16 border-b border-slate-500" /><div className="mt-1 text-xs text-slate-500">Signature of witness / staff member</div><div className="mt-3 text-xs text-slate-500">Name: ____________________</div></div>
+          </div>
+        </>
+      )}
+      <p className="mt-10 text-center text-[10px] text-slate-400">{title} · printed {formatDate(localToday())}</p>
+    </div>
   );
 }
 
@@ -425,7 +522,7 @@ export function SignedFormsPanel({ studentId, canSign }: { studentId: string; ca
   return (
     <Card>
       <CardHeader title="Signed forms" description="Early departures, warnings, code of conduct, terms and conditions."
-        action={canSign && <Link to={`/forms/new?student=${studentId}`}><Button size="sm" variant="outline"><FileSignature className="h-4 w-4" /> Sign a form</Button></Link>} />
+        action={canSign && <Link to={`/forms/new?student=${studentId}`}><Button size="sm" variant="outline"><FileSignature className="h-4 w-4" /> Sign or print a form / letter</Button></Link>} />
       {forms.isLoading ? <Spinner /> : !forms.data?.length ? <p className="px-5 py-4 text-sm text-slate-500">No forms signed yet.</p> : (
         <ul className="divide-y divide-slate-100">
           {forms.data.map((f) => (

@@ -13,7 +13,20 @@ export const FORM_KIND_LABELS: Record<FormKind, string> = {
 
 export const WARNING_LEVELS = ["Verbal warning (recorded)", "First written warning", "Final written warning"];
 
-export interface FormTemplate { id: string; kind: FormKind; title: string; body: string; is_active: boolean; sort_order: number }
+export interface FormField { label: string; type: "text" | "textarea" | "date" | "time"; required?: boolean }
+export interface FormTemplate {
+  id: string; kind: FormKind; title: string; body: string; is_active: boolean; sort_order: number;
+  /** Update 123: CNS-F01…, the boxes to fill in, and form (learner signs) or letter (printed on the letterhead). */
+  code?: string | null; fields?: FormField[] | null; doc_type?: "form" | "letter" | null;
+}
+
+/** Template title with its code, e.g. "CNS-F07 Final Written Warning Form". */
+export const templateName = (t: Pick<FormTemplate, "code" | "title">) => (t.code ? `${t.code} ${t.title}` : t.title);
+
+/** Fill {learner}, {student_number}, {id_number}, {course}, {class}, {today} and {details} in a form's text. */
+export function fillFormText(body: string, v: Record<string, string | null | undefined>) {
+  return body.replace(/\{(learner|student_number|id_number|course|class|today|details)\}/g, (_, k: string) => (v[k] ?? "").trim() || (k === "details" ? "" : "________________"));
+}
 
 export interface SignedFormDetails {
   learner?: { name: string; number: string; course?: string | null; class?: string | null };
