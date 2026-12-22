@@ -479,7 +479,7 @@ function StoreDialog({ store, onClose }: { store: InvStore | null; onClose: () =
   return (
     <Modal title={store ? `Edit – ${store.name}` : "New store"} onClose={onClose} onSubmit={submit}
       footer={<><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" variant="gold" loading={busy}>Save</Button></>}>
-      <Field label="Name" required><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Main store, Second campus" /></Field>
+      <Field label="Name" required><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Main store, Second institution site" /></Field>
       <Field label="Address"><Input value={address} onChange={(e) => setAddress(e.target.value)} /></Field>
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={open} onChange={(e) => setOpen(e.target.checked)} />
         <span><strong>Open</strong> – items can be handed out from this store. Leave unticked until it opens (you can already move stock into it).</span></label>

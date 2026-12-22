@@ -117,7 +117,7 @@ export const CardFront = forwardRef<HTMLDivElement, { data: CardData }>(({ data 
       </div>
       <div className="absolute inset-x-0 bottom-0 flex h-[5.5mm] items-center justify-between bg-gold-400 px-[3mm] text-[5.5pt] font-semibold text-brand-950">
         <span>Valid until: {data.validUntil ? formatDate(data.validUntil) : "end of programme"}</span>
-        <span>Keep this with you – campus &amp; practicals</span>
+        <span>Keep this with you – institution &amp; practicals</span>
       </div>
     </div>
   );

@@ -73,7 +73,7 @@ grant select, insert, delete on public.signed_forms to authenticated;
 insert into public.form_templates (kind, title, body, sort_order)
 select * from (values
   ('early_departure', 'Early departure form',
-   'I confirm that I am leaving class / campus before the end of the day for the reason given above.
+   'I confirm that I am leaving class / the institution before the end of the day for the reason given above.
 I understand that:
 - the time I miss is recorded as part of my attendance and counts towards my required hours;
 - I am responsible for catching up on the work I miss;
@@ -89,7 +89,7 @@ I understand that:
 - attend all classes and practicals on time and in full uniform;
 - treat staff, fellow learners, patients and clients with respect and dignity;
 - keep patient and client information confidential;
-- not use alcohol or drugs, or bring weapons, on campus or at practical sites;
+- not use alcohol or drugs, or bring weapons, at the institution or at practical sites;
 - not cheat, copy or hand in someone else''s work;
 - carry my student card and show it on request;
 - look after the academy''s equipment and property.

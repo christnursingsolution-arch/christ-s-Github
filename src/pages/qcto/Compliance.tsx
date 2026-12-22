@@ -244,7 +244,7 @@ function CourseForm({ qualificationId, title, current, onDone }: { qualification
       <Field label="Accredited from"><Input type="date" value={form.start} onChange={set("start")} /></Field>
       <Field label="Accreditation expires"><Input type="date" value={form.expiry} onChange={set("expiry")} /></Field>
       <Field label="Learner capacity" hint="Maximum learners you are approved for."><Input type="number" min={0} value={form.capacity} onChange={set("capacity")} /></Field>
-      <Field label="Delivery site(s)"><Input value={form.sites} onChange={set("sites")} placeholder="e.g. Main campus" /></Field>
+      <Field label="Delivery site(s)"><Input value={form.sites} onChange={set("sites")} placeholder="e.g. Main institution site" /></Field>
       <FilePicker label="letter (only if different from the main letter)" file={file} setFile={setFile} current={current?.letter_path} />
       <Field label="Notes" className="sm:col-span-2 lg:col-span-3"><Input value={form.notes} onChange={set("notes")} /></Field>
       {error && <div className="sm:col-span-2 lg:col-span-3"><Alert>{error}</Alert></div>}

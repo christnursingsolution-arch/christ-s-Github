@@ -78,7 +78,7 @@ export default function OnlineCampus() {
           <UserRound className="h-7 w-7" />
           <div>
             <div className="text-lg font-bold">Student Dashboard</div>
-            <div className="text-xs text-brand-100">Christ Nursing Solution Academy · Online campus</div>
+            <div className="text-xs text-brand-100">Christ Nursing Solution Academy · Online institution</div>
           </div>
         </div>
         <div className="text-sm">Welcome, <strong>{s.first_names}</strong></div>

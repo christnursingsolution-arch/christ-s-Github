@@ -972,3 +972,7 @@ upload, read only – signed at the academy, or read only – for information.
 - Run `supabase/migrations/20261222000117_online_previous_work.sql` once.
 - Classes → edit an **online** class → "Work done before the new portal": assessments handed in, out of, and the class average %. Learners see it in My Progress, added to work handed in on the portal. Programme time comes from the class start and end dates.
 - Online learners no longer see Formative Assessments, Practical Learning, My Attendance, My Uniform or My Signed Forms.
+
+## Update 118 – "campus" becomes "institution"
+
+- Run `supabase/migrations/20261222000118_campus_to_institution.sql` once (form template wording). Forms already signed keep their wording.
