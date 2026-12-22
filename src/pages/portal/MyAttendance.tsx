@@ -97,6 +97,8 @@ export default function MyAttendance() {
                       </div>
                       <div className="min-w-0 flex-1 text-sm text-slate-700">
                         {s?.topic || (m ? `${m.code ? m.code + " · " : ""}${m.title}` : "Class")}
+                        {(() => { const m2 = s?.second_module_id ? moduleMap.get(s.second_module_id) : undefined; return m2 ? <span> + {m2.code ? m2.code + " · " : ""}{m2.title}</span> : null; })()}
+                        {s?.session_type && <span className="ml-2"><Badge tone="slate">{s.session_type === "both" ? "Knowledge & practical" : s.session_type === "practical" ? "Practical" : "Knowledge"}</Badge></span>}
                         {s?.delivery === "online" && <span className="ml-2"><Badge tone="blue">Online</Badge></span>}
                         {s?.content_covered && <div className="mt-0.5 whitespace-pre-line text-xs text-slate-500"><span className="font-semibold text-slate-600">What we did:</span> {s.content_covered}</div>}
                       </div>

@@ -976,3 +976,8 @@ upload, read only – signed at the academy, or read only – for information.
 ## Update 118 – "campus" becomes "institution"
 
 - Run `supabase/migrations/20261222000118_campus_to_institution.sql` once (form template wording). Forms already signed keep their wording.
+
+## Update 119 – Register: knowledge, practical or both
+
+- Run `supabase/migrations/20261222000119_register_class_type.sql` once.
+- Take register → "Type of class": Knowledge module, Practical module, or Both. With Both, choose the knowledge module and the practical module.

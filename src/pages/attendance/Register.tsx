@@ -48,6 +48,7 @@ export default function Register() {
   const [form, setForm] = useState({
     group_id: params.get("group") ?? "", module_id: params.get("module") ?? "", facilitator_id: "", session_date: today(),
     start_time: params.get("start") || "08:00", end_time: params.get("end") || "16:00", venue: params.get("venue") ?? "", content_covered: "",
+    session_type: "", second_module_id: "",
   });
   const [topicIds, setTopicIds] = useState<string[]>([]);
   const [marks, setMarks] = useState<Record<string, Mark>>({});
@@ -74,6 +75,7 @@ export default function Register() {
     setForm({
       group_id: s.group_id, module_id: s.module_id ?? "", facilitator_id: s.facilitator_id ?? "", session_date: s.session_date,
       start_time: shortTime(s.start_time), end_time: shortTime(s.end_time), venue: s.venue ?? "", content_covered: s.content_covered ?? "",
+      session_type: s.session_type ?? "", second_module_id: s.second_module_id ?? "",
     });
     setTopicIds(existing.data.topics);
     setMarks(Object.fromEntries(existing.data.attendance.map((a) => [a.student_id, {
@@ -90,6 +92,10 @@ export default function Register() {
     if (isAdmin || !group || group.facilitator_id === actingUserId) return list;
     return list.filter((m) => groups.allocations?.some((a) => a.group_id === group.id && a.module_id === m.id && a.facilitator_id === actingUserId));
   }, [modules.data, isAdmin, group, groups.allocations, auth]);
+  const practicalOptions = moduleOptions.filter((m) => m.module_type !== "knowledge");
+  const firstOptions = form.session_type === "knowledge" || form.session_type === "both"
+    ? moduleOptions.filter((m) => m.module_type === "knowledge")
+    : form.session_type === "practical" ? practicalOptions : moduleOptions;
 
   const learners = useQuery({
     queryKey: ["group-learners", form.group_id],
@@ -180,6 +186,7 @@ export default function Register() {
     e.preventDefault();
     setError("");
     if (form.end_time <= form.start_time) return setError("The end time must be after the start time.");
+    if (form.session_type === "both" && form.module_id && !form.second_module_id) return setError("You chose “Both”: choose the practical module too.");
     if (!form.module_id && !form.content_covered.trim()) return setError("Choose the module / curriculum code, or type what was covered in this class.");
     if (clash) return setError(`A register for this class was already taken for this period (${shortTime(clash.start_time)}–${shortTime(clash.end_time)}). Only one register per period: open that register to change it.`);
     setSaving(true);
@@ -188,6 +195,8 @@ export default function Register() {
         group_id: form.group_id, module_id: form.module_id || null, session_date: form.session_date,
         start_time: form.start_time, end_time: form.end_time, venue: form.venue.trim() || null, content_covered: form.content_covered.trim() || null,
         ...(isAdmin ? { facilitator_id: form.facilitator_id || null } : {}),
+        // Update 119: knowledge / practical / both (sent only when chosen, so registers still save before the update).
+        ...(form.session_type ? { session_type: form.session_type, second_module_id: form.session_type === "both" ? form.second_module_id || null : null } : {}),
       };
       let sessionId = id;
       if (isNew) {
@@ -267,12 +276,33 @@ export default function Register() {
                 {groups.data?.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
               </Select>
             </Field>
-            <Field label="Module / curriculum code" hint="Choose the module – or leave it and type what was covered below.">
+            <Field label="Type of class" className="sm:col-span-2">
+              <div className="flex flex-wrap gap-2">
+                {([["knowledge", "Knowledge module"], ["practical", "Practical module"], ["both", "Both – knowledge & practical"]] as const).map(([v, l]) => (
+                  <button type="button" key={v} disabled={!form.group_id}
+                    onClick={() => { setForm((f) => ({ ...f, session_type: f.session_type === v ? "" : v, module_id: "", second_module_id: "" })); setTopicIds([]); }}
+                    className={cn("rounded-xl border px-4 py-2 text-sm font-semibold transition disabled:opacity-50",
+                      form.session_type === v ? "border-brand-800 bg-brand-800 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50")}>
+                    {l}
+                  </button>
+                ))}
+              </div>
+            </Field>
+            <Field label={form.session_type === "both" ? "Knowledge module" : form.session_type === "practical" ? "Practical module" : form.session_type === "knowledge" ? "Knowledge module" : "Module / curriculum code"}
+              hint="Choose the module – or leave it and type what was covered below.">
               <Select value={form.module_id} onChange={(e) => { setForm((f) => ({ ...f, module_id: e.target.value })); setTopicIds([]); }} disabled={!form.group_id}>
                 <option value="">– No module: I will type what was covered –</option>
-                {moduleOptions.map((m) => <option key={m.id} value={m.id}>{moduleLabel(m).short} · {m.code ? `${m.code} ` : ""}{m.title}</option>)}
+                {firstOptions.map((m) => <option key={m.id} value={m.id}>{moduleLabel(m).short} · {m.code ? `${m.code} ` : ""}{m.title}</option>)}
               </Select>
             </Field>
+            {form.session_type === "both" && (
+              <Field label="Practical module" hint="The practical module done in the same class.">
+                <Select value={form.second_module_id} onChange={set("second_module_id")} disabled={!form.group_id}>
+                  <option value="">– Choose the practical module –</option>
+                  {practicalOptions.map((m) => <option key={m.id} value={m.id}>{moduleLabel(m).short} · {m.code ? `${m.code} ` : ""}{m.title}</option>)}
+                </Select>
+              </Field>
+            )}
             <Field label="What we did in class" required={!form.module_id} className="sm:col-span-2"
               hint="Learners see this in their portal under My Attendance, next to this class.">
               <Textarea rows={3} value={form.content_covered} onChange={set("content_covered")}

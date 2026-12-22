@@ -385,6 +385,9 @@ export interface ClassSession {
   id: string;
   group_id: string;
   module_id: string | null;
+  /** Update 119: knowledge / practical / both; the practical module when both. */
+  session_type?: "knowledge" | "practical" | "both" | null;
+  second_module_id?: string | null;
   facilitator_id: string | null;
   session_date: string;
   start_time: string;
