@@ -177,6 +177,7 @@ export default function Register() {
     e.preventDefault();
     setError("");
     if (form.end_time <= form.start_time) return setError("The end time must be after the start time.");
+    if (!form.module_id && !form.content_covered.trim()) return setError("Choose the module / curriculum code, or type what was covered in this class.");
     if (clash) return setError(`A register for this class was already taken for this period (${shortTime(clash.start_time)}–${shortTime(clash.end_time)}). Only one register per period: open that register to change it.`);
     setSaving(true);
     try {
@@ -263,9 +264,9 @@ export default function Register() {
                 {groups.data?.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
               </Select>
             </Field>
-            <Field label="Module">
+            <Field label="Module / curriculum code" hint="Choose the module – or leave it and type what was covered below.">
               <Select value={form.module_id} onChange={(e) => { setForm((f) => ({ ...f, module_id: e.target.value })); setTopicIds([]); }} disabled={!form.group_id}>
-                <option value="">{isAdmin ? "General / not module-specific" : "Select a module…"}</option>
+                <option value="">– No module: I will type what was covered –</option>
                 {moduleOptions.map((m) => <option key={m.id} value={m.id}>{moduleLabel(m).short} · {m.code ? `${m.code} ` : ""}{m.title}</option>)}
               </Select>
             </Field>
@@ -326,9 +327,9 @@ export default function Register() {
           )}
         </Card>
 
-        {form.module_id && (
+        {form.group_id && (
           <Card>
-            <CardHeader title="What was covered" description="Recorded as evidence of curriculum delivery." />
+            <CardHeader title="What was covered" description={form.module_id ? "Recorded as evidence of curriculum delivery." : "No module chosen – type the topic, module or curriculum code covered in this class."} />
             <div className="space-y-4 p-5">
               {!!topics.data?.length && (
                 <div className="grid gap-2 sm:grid-cols-2">
@@ -341,8 +342,9 @@ export default function Register() {
                   ))}
                 </div>
               )}
-              <Field label="Notes on content covered" hint="e.g. pages / study units completed, activities, evidence collected.">
-                <Textarea value={form.content_covered} onChange={set("content_covered")} />
+              <Field label={form.module_id ? "Notes on content covered" : "What was covered"} required={!form.module_id}
+                hint={form.module_id ? "e.g. pages / study units completed, activities, evidence collected." : "e.g. “KM-01 Anatomy – the cardiovascular system, pages 4–8” or “Infant CPR practical”."}>
+                <Textarea value={form.content_covered} onChange={set("content_covered")} placeholder={form.module_id ? "" : "Type the topic, module or curriculum code covered…"} />
               </Field>
             </div>
           </Card>

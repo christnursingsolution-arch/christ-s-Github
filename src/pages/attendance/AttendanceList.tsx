@@ -67,7 +67,7 @@ function Registers({ groupId }: { groupId: string }) {
                       {s.delivery === "online" && <div className="mt-0.5 flex gap-1"><Badge tone="blue">Online</Badge>{s.status !== "held" && <Badge tone={s.status === "cancelled" ? "red" : "slate"}>{s.status === "cancelled" ? "Cancelled" : "Scheduled"}</Badge>}</div>}
                     </td>
                     <td className="px-4 py-3 text-slate-700">{groupMap.get(s.group_id)?.name ?? "—"}</td>
-                    <td className="px-4 py-3 text-slate-700">{m ? <><Badge tone="green">{moduleLabel(m).short}</Badge> <span className="ml-1">{m.code ?? m.title}</span></> : <span className="text-slate-400">General</span>}</td>
+                    <td className="px-4 py-3 text-slate-700">{m ? <><Badge tone="green">{moduleLabel(m).short}</Badge> <span className="ml-1">{m.code ?? m.title}</span></> : s.content_covered ? <span className="text-slate-700" title={s.content_covered}>{s.content_covered.length > 60 ? s.content_covered.slice(0, 60) + "…" : s.content_covered}</span> : <span className="text-slate-400">General</span>}</td>
                     <td className="hidden px-4 py-3 text-slate-600 md:table-cell">{facMap.get(s.facilitator_id ?? "")?.full_name ?? "—"}</td>
                     <td className="px-4 py-3"><Badge tone={s.attendance.length && attended === s.attendance.length ? "green" : "gold"}>{attended}/{s.attendance.length} present</Badge></td>
                   </tr>
