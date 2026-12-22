@@ -311,7 +311,7 @@ function DeleteCourse({ course, all, onClose, onDone }: { course: Qualification;
           </Field>
           <label className="flex items-start gap-2">
             <input type="checkbox" className="mt-0.5 h-4 w-4" checked={asOnline} onChange={(e) => setAsOnline(e.target.checked)} />
-            <span>Keep them as <strong>Online</strong> learners (their class is marked Online, and they keep the Online Institution).</span>
+            <span>Keep them as <strong>Online</strong> learners (their class is marked Online, and they keep the Online Portal).</span>
           </label>
         </div>
       )}

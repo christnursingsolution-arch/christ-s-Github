@@ -17,7 +17,7 @@ export function AppLayout() {
   const { profile, primaryRole, hasRole, signOut, session } = useAuth();
   useQualifications(); // so CPD units are labelled Theory / Practical everywhere
   const online = useIsOnlineLearner();
-  // "My Online Institution" only for online learners.
+  // "My Online Portal" only for online learners.
   const tabsOf = (h: HubKey) => hubTabs(h, hasRole).filter((t) => (!t.onlineOnly || (hasRole("student") && online === true))
     && !(t.notOnline && online === true && !hasRole("super_admin", "admin", "facilitator", "staff")));
   const [collapsed, setCollapsed] = useState(false);

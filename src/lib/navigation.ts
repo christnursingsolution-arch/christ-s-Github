@@ -54,7 +54,7 @@ export const NAV_ITEMS: NavItem[] = [
     summary: "Your own day: classes, tasks, attendance, payments and links.", planned: [] },
   { key: "my-home", label: "My Home", path: "/my-home", icon: House, roles: ALL_STAFF, phase: "live", inHub: "home",
     summary: "Your own day in one place.", planned: [] },
-  { key: "my-learning", label: "My Online Institution", path: "/my-learning", icon: Laptop, roles: ["student"], phase: "live", inHub: "home", onlineOnly: true,
+  { key: "my-learning", label: "My Online Portal", path: "/my-learning", icon: Laptop, roles: ["student"], phase: "live", inHub: "home", onlineOnly: true,
     summary: "Online learners: your programme, learning materials, assessments, online classes and announcements in one place.", planned: [] },
   { key: "my-file", label: "My Home", path: "/my-file", icon: House, roles: ["student"], phase: "live", inHub: "home",
     summary: "Your learner portal: notices, next class, attendance, fees and your learner file.", planned: [] },

@@ -25,7 +25,7 @@ export default function MyProfile() {
   const { documents, photo } = useStudentFile(mine.data?.id);
   const online = useIsOnlineLearner();
   const [params] = useSearchParams();
-  // Online learners start on their Online Institution (once per visit; "My Profile" there comes back here).
+  // Online learners start on their Online Portal (once per visit; "My Profile" there comes back here).
   if (online && !params.get("stay") && !sessionStorage.getItem("cns-online-campus")) {
     sessionStorage.setItem("cns-online-campus", "1");
     return <Navigate to="/my-learning" replace />;
