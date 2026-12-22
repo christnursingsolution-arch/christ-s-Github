@@ -65,7 +65,7 @@ export function LearnerScoreCard({ studentId, staff }: { studentId: string; staf
   return (
     <Card>
       <CardHeader title={staff ? "Learner score" : "My learner score"}
-        description={staff ? "How the learner handles payments, attendance, work and attitude & discipline – worked out from their file." : "How you are doing with your payments, class attendance, work and attitude. Keep it high!"} />
+        description={staff ? "How the learner handles payments, attendance, work and attitude & discipline – worked out from their file." : "How you are doing with your payments, attendance, work and attitude. Keep it high!"} />
       {score.isLoading ? <Spinner /> : score.error ? (
         <div className="p-5"><Alert tone="gold">{scoreMissing(score.error) ? "Please run update 106 in Supabase first (SQL editor), then refresh." : friendlyError(score.error)}</Alert></div>
       ) : s && (

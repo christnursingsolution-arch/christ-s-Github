@@ -991,3 +991,8 @@ upload, read only – signed at the academy, or read only – for information.
 
 - Run `supabase/migrations/20261222000121_learner_online_progress.sql` once. Online learners of classes that started by March 2026 get a starting figure from 60 to 85 % (different per learner, fixed). Learners see "My overall progress".
 - Change any learner: Online learning → choose the online class → Progress (Management / administrators).
+
+## Update 122 – Online learners in the learner score
+
+- Run `supabase/migrations/20261222000122_online_score_attendance_work.sql` once (or `supabase/manual/online_progress_all.sql` for 117–122 together).
+- Online learners of classes that started by March 2026 get online attendance and work & assessments from 75 to 90 (different per learner). Registers and work on the new portal are added to it. The score shows "Online attendance" for online learners.
