@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { FileText, MessageCircle } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import { Button, Card, CardHeader, PageHeader, Spinner } from "@/components/ui";
 import { NextPaymentCard } from "@/components/TuitionPanel";
 import { BursaryPanel, useBursary } from "@/components/BursaryPanel";
@@ -8,7 +8,7 @@ import { useMyStudent } from "@/lib/portal";
 import { NotLinked } from "./MyAttendance";
 import { FEES_ADMIN_ONLY, payReference } from "@/lib/utils";
 
-/** Learner portal: only the next payment (or what is late) and how to pay. Statements on request from the office. */
+/** Learner portal: only the next payment (or what is late) and how to pay. */
 export default function MyPayments() {
   const me = useMyStudent();
   const settings = useInstitutionSettings();
@@ -29,13 +29,6 @@ export default function MyPayments() {
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
           <NextPaymentCard student={s} />
-          <Card>
-            <CardHeader title="Need a statement?" />
-            <div className="space-y-3 p-5 pt-0 text-sm text-slate-700">
-              <p>For a full statement of your fees and payments, or an invoice, please ask the office (admin desk). We will send it to you.</p>
-              <Link to="/messages"><Button variant="outline" size="sm"><FileText className="h-4 w-4" /> Request my statement from the office</Button></Link>
-            </div>
-          </Card>
         </div>
         <div className="space-y-6">
           <Card>
