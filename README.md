@@ -1002,3 +1002,8 @@ upload, read only – signed at the academy, or read only – for information.
 - Run `supabase/migrations/20261222000123_academy_forms_letters.sql` once.
 - Forms & signatures → "Sign or print a form / letter": choose the learner and the form. Each form has its own boxes to fill in. Sign on the pad / screen, or "Print to sign on paper". CNS-F21 Recommendation Letter and CNS-F22 Practical Placement Request print on the letterhead with the watermark.
 - Edit the wording under Form templates. Placeholders: {learner} {student_number} {id_number} {course} {class} {today} {details}.
+
+## Update 124 – Hours bars follow the register's class type
+
+- Run `supabase/migrations/20261222000124_hours_knowledge_practical.sql` once (after 119).
+- "Both" registers count half the hours to knowledge and half to practical; registers with only a class type count to that type.
