@@ -142,10 +142,12 @@ export default function ApplicationDetail() {
     queryFn: async () => {
       const idNo = app.data!.id_number;
       const [{ data: students }, { data: others }] = await Promise.all([
-        supabase.from("students").select("id, student_number, first_names, surname").eq("id_number", idNo),
-        supabase.from("applications").select("id, reference_number, status").eq("id_number", idNo).neq("id", id!),
+        supabase.from("students").select("id, student_number, first_names, surname, application_id").eq("id_number", idNo),
+        supabase.from("applications").select("id, reference_number, status, student_id").eq("id_number", idNo).neq("id", id!),
       ]);
-      return { students: students ?? [], others: others ?? [] };
+      // The learner this application became is not a duplicate – it is the same, linked person.
+      const own = (st: { id: string; application_id?: string | null }) => st.id === app.data!.student_id || st.application_id === id;
+      return { students: (students ?? []).filter((st) => !own(st as never)), others: (others ?? []).filter((o) => !(o as { student_id?: string | null }).student_id || (o as { student_id?: string | null }).student_id !== app.data!.student_id) };
     },
   });
 
