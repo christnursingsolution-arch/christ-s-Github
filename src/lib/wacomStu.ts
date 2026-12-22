@@ -124,8 +124,9 @@ export class StuPad {
       mode = 0x04; data = new Uint8Array(W * H * 3);                              // 24-bit, blue-green-red
       for (let i = 0, j = 0; i < px.length; i += 4, j += 3) { data[j] = px[i + 2]; data[j + 1] = px[i + 1]; data[j + 2] = px[i]; }
     } else {
-      mode = 0x00; const row = Math.ceil(W / 8); data = new Uint8Array(row * H);     // 1 bit per dot, 1 = black
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (px[(y * W + x) * 4] < 128) data[y * row + (x >> 3)] |= 0x80 >> (x & 7);
+      mode = 0x00; const row = Math.ceil(W / 8); data = new Uint8Array(row * H);     // 1 bit per dot, 1 = light (0 = dark)
+      // (Sending 1 for black showed everything inverted on the STU-430: a dark screen on which the ink could not be seen.)
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (px[(y * W + x) * 4] >= 128) data[y * row + (x >> 3)] |= 0x80 >> (x & 7);
     }
     try {
       await this.inking(false);
