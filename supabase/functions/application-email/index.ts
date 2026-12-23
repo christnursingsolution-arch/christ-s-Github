@@ -677,7 +677,7 @@ function paymentReminderHtml(o: {
       ]]]) : ""}
       ${bank}
       ${o.monthly && o.pct > 0 && row ? `<p>Please note: if this month is not paid in full by <strong>${esc(fmtDate(due))}</strong>, a late fee of <strong>${o.pct}%</strong> of the monthly fee will be added to your account.</p>` : ""}
-      <p><strong>Already paid?</strong> Please send your proof of payment – reply to this email with the proof attached, or hand it in at the admin desk – so that we can capture it. Thank you.</p>
+      ${/proof of payment/i.test(o.words) ? "" : `<p><strong>Already paid?</strong> Please send your proof of payment – reply to this email with the proof attached, or hand it in at the admin desk – so that we can capture it. Thank you.</p>`}
       ${FEES_NOTE}
       ${o.siteUrl ? button(`${o.siteUrl}/login`, "View my account") : ""}`, o.footer);
 }

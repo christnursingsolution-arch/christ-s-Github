@@ -168,7 +168,7 @@ function History() {
 }
 
 // ------------------------------------------------------------------ send our own
-const DEFAULT_MESSAGE = "This is a friendly reminder regarding your school fees. Please find the amount payable below.\n\nSchool fees are payable from the 25th of each month until the 7th of the following month. Payments received after the 7th will be regarded as late, and a late payment penalty of 33% of the monthly fee will be added to your account.\n\nWhen making payment, please use your name and surname as the payment reference.\n\nThank you for your prompt attention to this matter.";
+const DEFAULT_MESSAGE = "This is a friendly reminder regarding your school fees. Please find the amount payable below.\n\nSchool fees are payable from the 25th of each month until the 7th of the following month. Payments received after the 7th will be regarded as late, and a late payment penalty of 33% of the monthly fee will be added to your account.\n\nWhen making payment, please use your name and surname as the payment reference. If your school fees have already been paid, please send your proof of payment directly to our office.\n\nThank you for your prompt attention to this matter.";
 
 function SendReminder({ onSent }: { onSent: () => void }) {
   const learners = useLearners();
@@ -288,7 +288,7 @@ function SendReminder({ onSent }: { onSent: () => void }) {
               <li><strong>Outstanding fees:</strong> a <strong>school fees statement</strong> – every late month, its school fee, late fee, what was paid and what is still owing, plus this month, the outstanding total and the total to pay now.</li>
               <li><strong>Only normal fees:</strong> a reminder of the next payment and the dates to pay.</li>
               <li>The bank details and their payment reference (name and surname).</li>
-              <li>“Already paid? Send your proof of payment” – they can reply to the email with the proof (it arrives in Email) or hand it in at the admin desk.</li>
+              <li>“Already paid? Send your proof of payment” – added only if your message does not already ask for it. They can reply to the email with the proof (it arrives in Email) or hand it in at the office.</li>
             </ul>
           </div>
           <div className="space-y-1.5 rounded-lg border border-slate-200 p-3 text-sm">
