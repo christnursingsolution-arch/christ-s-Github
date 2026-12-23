@@ -57,6 +57,24 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
     },
   });
 
+  // School fees expected for the month (update 131): the months whose payment window opens in it.
+  const expected = useQuery({
+    queryKey: ["expected-fees-month", ym],
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("expected_fees_month", { _month: monthStart(ym) });
+      if (error) throw error;
+      return (data ?? []) as { student_id: string; expected: number; late_fees: number; paid: number; balance: number; earlier_outstanding: number }[];
+    },
+  });
+  const exp = useMemo(() => {
+    if (!expected.data || !data.data) return null;
+    const active = new Set(data.data.learners.map((l) => l.id));
+    const rows = expected.data.filter((x) => active.has(x.student_id));
+    const sum = (k: "expected" | "late_fees" | "paid" | "balance" | "earlier_outstanding") => rows.reduce((n, x) => n + Number(x[k]), 0);
+    return { learners: rows.filter((x) => Number(x.expected) > 0).length, expected: sum("expected"), late: sum("late_fees"), paid: sum("paid"), balance: sum("balance"), earlier: sum("earlier_outstanding"), paidUp: rows.filter((x) => Number(x.expected) > 0 && Number(x.balance) <= 0).length };
+  }, [expected.data, data.data]);
+
   const owe = useMemo(() => new Map(accounts.map((a) => [a.student_id, Number(a.outstanding)])), [accounts]);
 
   const report = useMemo(() => {
@@ -128,6 +146,33 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
             <Tile label="Learners who did not pay" value={String(report.unpaidCount)} warn={report.unpaidCount > 0} />
             <Tile label="Paid by learners" value={`${report.learners ? Math.round((report.paidCount / report.learners) * 100) : 0}%`} />
           </div>
+          <Card className="mt-3 p-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div>
+                <div className="text-xs text-slate-500">School fees expected for {monthLabel(ym)}</div>
+                <div className="text-xs text-slate-400">Payment window 25 {monthLabel(ym).split(" ")[0]} – 7 {monthLabel(shiftMonth(ym, 1)).split(" ")[0]}</div>
+              </div>
+              {exp && <div className="text-2xl font-bold text-brand-900">{formatRand(exp.expected + exp.late)}</div>}
+            </div>
+            {expected.isLoading ? <Spinner /> : expected.error ? (
+              <p className="mt-2 text-sm text-amber-700">{/expected_fees_month|function/i.test((expected.error as Error).message) ? "Run database update 131 in Supabase to see the expected amount." : friendlyError(expected.error)}</p>
+            ) : exp && (
+              <>
+                <div className="mt-3 h-4 overflow-hidden rounded-full bg-slate-200" title={`${exp.expected + exp.late > 0 ? Math.round((exp.paid / (exp.expected + exp.late)) * 100) : 0}% paid`}>
+                  <div className="h-4 rounded-full bg-green-600" style={{ width: `${exp.expected + exp.late > 0 ? Math.min(100, (exp.paid / (exp.expected + exp.late)) * 100) : 0}%` }} />
+                </div>
+                <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+                  <span className="text-green-700">Paid <strong>{formatRand(exp.paid)}</strong> ({exp.expected + exp.late > 0 ? Math.round((exp.paid / (exp.expected + exp.late)) * 100) : 0}%)</span>
+                  <span className="text-red-700">Still to come <strong>{formatRand(exp.balance)}</strong></span>
+                  <span className="text-slate-600">{exp.paidUp} of {exp.learners} learners paid this month</span>
+                </div>
+                <div className="mt-1 text-xs text-slate-500">
+                  School fees {formatRand(exp.expected)}{exp.late > 0 && <> + late fees {formatRand(exp.late)}</>}.
+                  {exp.earlier > 0 && <> Also still outstanding from earlier months: <strong className="text-red-700">{formatRand(exp.earlier)}</strong>.</>}
+                </div>
+              </>
+            )}
+          </Card>
           {report.byCat.size > 0 && (
             <div className="mt-3 flex flex-wrap gap-2 text-xs">
               {[...report.byCat.entries()].map(([c, v]) => (
