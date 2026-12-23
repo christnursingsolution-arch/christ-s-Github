@@ -4,26 +4,23 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellRing, ChevronDown, ChevronRight, Mail, MessageSquare, Save, Send } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { EmailDelivery, ViewSentEmail, type EmailDeliveryInfo } from "@/components/EmailDelivery";
-import { useInstitutionSettings } from "@/hooks/useReferenceData";
+import { useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
+import { useFeeSchedule } from "@/components/TuitionPanel";
+import type { FeeScheduleRow } from "@/lib/types";
 import { useStaffNames } from "@/hooks/useStaffNames";
 import { EMAIL_FUNCTION, supabase } from "@/lib/supabase";
-import { formatDateTime, formatRand, friendlyError } from "@/lib/utils";
+import { formatDate, formatDateTime, formatRand, friendlyError } from "@/lib/utils";
 
 const TYPES = ["payment-reminder", "payment-reminder-manual", "sms:payment-reminder"];
-const WORDS = ["{name}", "{amount}", "{month_fee}", "{overdue}", "{opens}", "{due}", "{reference}", "{late_fee}", "{student_number}"];
-const WORD_HELP: Record<string, string> = {
-  "{name}": "first name", "{amount}": "amount to pay now", "{month_fee}": "this month's fee", "{overdue}": "outstanding from earlier months",
-  "{opens}": "payment window opens", "{due}": "due date", "{reference}": "payment reference", "{late_fee}": "late fee %", "{student_number}": "student number",
-};
 
 type Log = EmailDeliveryInfo & { id: string; student_id: string | null; email_type: string; to_email: string; subject: string; error: string | null; created_at: string; sent_by?: string | null };
-interface Learner { id: string; first_names: string; surname: string; student_number: string; email: string | null; phone: string | null; status: string }
+interface Learner { id: string; first_names: string; surname: string; student_number: string; email: string | null; phone: string | null; status: string; qualification_id: string | null }
 
 function useLearners() {
   return useQuery({
     queryKey: ["reminder-learners"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("students").select("id, first_names, surname, student_number, email, phone, status").order("first_names");
+      const { data, error } = await supabase.from("students").select("id, first_names, surname, student_number, email, phone, status, qualification_id").order("first_names");
       if (error) throw error;
       return (data ?? []) as Learner[];
     },
@@ -169,24 +166,24 @@ function History() {
 }
 
 // ------------------------------------------------------------------ send our own
-const DEFAULT_SUBJECT = "Payment reminder: {amount} to pay";
-const DEFAULT_MESSAGE = "This is a friendly reminder that {amount} is due on your school fees account.\n\nPlease pay by {due} using your name and surname as reference. Thank you.";
+const DEFAULT_MESSAGE = "This is a friendly reminder about your school fees. Please see the amount to pay below and pay as soon as possible, using your name and surname as reference.\n\nThank you.";
 
 function SendReminder({ onSent }: { onSent: () => void }) {
   const learners = useLearners();
+  const quals = useQualifications();
   const queryClient = useQueryClient();
   const accounts = useQuery({
     queryKey: ["fee_accounts"],
     queryFn: async () => {
       const { data, error } = await supabase.rpc("fee_accounts");
       if (error) throw error;
-      return (data ?? []) as { student_id: string; outstanding: number; overdue_balance: number }[];
+      return (data ?? []) as { student_id: string; outstanding: number; overdue_balance: number; penalties: number; months_overdue: number }[];
     },
   });
+  const [course, setCourse] = useState("");
   const [find, setFind] = useState("");
-  const [only, setOnly] = useState<"overdue" | "owing" | "all">("overdue");
+  const [only, setOnly] = useState<"all" | "overdue" | "normal">("all");
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [subject, setSubject] = useState(DEFAULT_SUBJECT);
   const [message, setMessage] = useState(DEFAULT_MESSAGE);
   const [sms, setSms] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -194,34 +191,35 @@ function SendReminder({ onSent }: { onSent: () => void }) {
 
   const acc = useMemo(() => new Map((accounts.data ?? []).map((a) => [a.student_id, a])), [accounts.data]);
   const list = (learners.data ?? []).filter((l) => (l.status === "active" || l.status === "pending") && acc.has(l.id))
-    .filter((l) => only === "all" || (only === "overdue" ? Number(acc.get(l.id)!.overdue_balance) > 0 : Number(acc.get(l.id)!.outstanding) > 0))
+    .filter((l) => !course || l.qualification_id === course)
+    .filter((l) => { const a = acc.get(l.id)!; return only === "all" ? Number(a.outstanding) > 0 : only === "overdue" ? Number(a.overdue_balance) > 0 : Number(a.overdue_balance) === 0 && Number(a.outstanding) > 0; })
     .filter((l) => !find.trim() || `${l.first_names} ${l.surname} ${l.student_number}`.toLowerCase().includes(find.trim().toLowerCase()));
   const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const first = (learners.data ?? []).find((l) => picked.has(l.id));
-  const preview = (t: string) => first ? t.replace(/\{name\}/g, first.first_names.split(" ")[0]).replace(/\{student_number\}/g, first.student_number).replace(/\{reference\}/g, `${first.first_names} ${first.surname}`) : t;
+  const lateCount = [...picked].filter((id) => Number(acc.get(id)?.overdue_balance ?? 0) > 0).length;
 
   async function send() {
     setMsg(null);
     if (!picked.size) return setMsg({ ok: false, text: "Tick at least one learner." });
-    if (!subject.trim() || !message.trim()) return setMsg({ ok: false, text: "Type a subject and a message." });
-    if (!confirm(`Send this payment reminder to ${picked.size} learner${picked.size === 1 ? "" : "s"}${sms ? " (email and SMS)" : ""}?`)) return;
+    if (!message.trim()) return setMsg({ ok: false, text: "Type the message." });
+    if (!confirm(`Send to ${picked.size} learner${picked.size === 1 ? "" : "s"}${sms ? " (email and SMS)" : ""}?\n\n${lateCount} with outstanding fees get their school fees statement (every late month and late fee); the others get a reminder of their next payment.`)) return;
     setBusy(true);
     try {
-      const { data, error } = await supabase.functions.invoke(EMAIL_FUNCTION, { body: { run: "payment-reminder-send", student_ids: [...picked], subject, message, sms } });
+      const { data, error } = await supabase.functions.invoke(EMAIL_FUNCTION, { body: { run: "payment-reminder-send", student_ids: [...picked], message, sms } });
       if (error) {
         const ctx = (error as { context?: Response }).context;
         const text = ctx && typeof ctx.text === "function" ? await ctx.text().catch(() => "") : "";
         let m = text || error.message;
         try { const j = JSON.parse(text) as { error?: string }; m = j.error ?? m; } catch { /* plain text */ }
-        throw new Error(/unknown|not found|run/i.test(m) && !/learner/i.test(m) ? "The email function must be updated first (version 107 – see the steps I sent)." : m);
+        throw new Error(/unknown|not found|run/i.test(m) && !/learner|message/i.test(m) ? "The email function must be updated first (version 108 – see the steps I sent)." : m);
       }
-      const d = (data ?? {}) as { message?: string; sent?: number | string; failed?: number; details?: string[]; error?: string };
+      const d = (data ?? {}) as { message?: string; failed?: number; details?: string[]; error?: string };
       if (d.error) throw new Error(d.error);
-      if (!d.message) throw new Error("The email function must be updated first (version 107 – see the steps I sent).");
+      if (!d.message) throw new Error("The email function must be updated first (version 108 – see the steps I sent).");
       setMsg({ ok: !d.failed, text: `${d.message}${d.details?.length ? " " + d.details.join(" · ") : ""}` });
       setPicked(new Set());
       queryClient.invalidateQueries({ queryKey: ["payment-reminder-log"] });
-      if (!d.failed) setTimeout(onSent, 2000);
+      if (!d.failed) setTimeout(onSent, 2500);
     } catch (e) {
       setMsg({ ok: false, text: friendlyError(e) });
     } finally { setBusy(false); }
@@ -230,18 +228,22 @@ function SendReminder({ onSent }: { onSent: () => void }) {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card>
-        <CardHeader title="1. Choose the learners" description="Only learners with a payment plan are listed." />
+        <CardHeader title="1. Choose the learners" description="Each learner's amounts come from their own account (their portal)." />
         <div className="space-y-3 p-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Show"><Select value={only} onChange={(e) => setOnly(e.target.value as typeof only)}>
-              <option value="overdue">Late (outstanding)</option><option value="owing">Still owing (incl. later months)</option><option value="all">Everyone with a payment plan</option>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Course"><Select value={course} onChange={(e) => { setCourse(e.target.value); setPicked(new Set()); }}>
+              <option value="">All students (all courses)</option>
+              {(quals.data ?? []).map((q) => <option key={q.id} value={q.id}>{q.title}</option>)}
             </Select></Field>
-            <Field label="Search"><Input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Name or student number" /></Field>
+            <Field label="Show"><Select value={only} onChange={(e) => { setOnly(e.target.value as typeof only); setPicked(new Set()); }}>
+              <option value="all">Everyone who still has fees to pay</option><option value="overdue">Only with outstanding (late) fees</option><option value="normal">Only normal fees (nothing late)</option>
+            </Select></Field>
+            <Field label="Search"><Input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Name or number" /></Field>
           </div>
           <div className="flex flex-wrap gap-3 text-sm">
             <button className="font-semibold text-brand-700 underline" onClick={() => setPicked(new Set(list.map((l) => l.id)))}>Tick all {list.length}</button>
             {picked.size > 0 && <button className="text-slate-600 underline" onClick={() => setPicked(new Set())}>Untick all</button>}
-            <span className="text-slate-600"><strong>{picked.size}</strong> ticked</span>
+            <span className="text-slate-600"><strong>{picked.size}</strong> ticked{lateCount ? ` · ${lateCount} with outstanding fees` : ""}</span>
           </div>
           {learners.isLoading || accounts.isLoading ? <Spinner /> : accounts.error ? <Alert>{friendlyError(accounts.error)}</Alert> : !list.length ? (
             <p className="text-sm text-slate-500">No learners in this list.</p>
@@ -249,6 +251,7 @@ function SendReminder({ onSent }: { onSent: () => void }) {
             <ul className="max-h-[28rem] divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200">
               {list.map((l) => {
                 const a = acc.get(l.id)!;
+                const late = Number(a.overdue_balance) > 0;
                 return (
                   <li key={l.id}>
                     <label className="flex cursor-pointer items-start gap-3 px-3 py-2 text-sm hover:bg-slate-50">
@@ -258,8 +261,10 @@ function SendReminder({ onSent }: { onSent: () => void }) {
                         <span className="block text-xs text-slate-500">{l.email ?? <span className="text-red-600">no email address</span>}</span>
                       </span>
                       <span className="text-right text-xs">
-                        {Number(a.overdue_balance) > 0 && <span className="block font-semibold text-red-700">Late {formatRand(a.overdue_balance)}</span>}
-                        <span className="block text-slate-500">Owing {formatRand(a.outstanding)}</span>
+                        {late ? <>
+                          <span className="block font-semibold text-red-700">Outstanding {formatRand(a.overdue_balance)}</span>
+                          {(Number(a.months_overdue) > 0 || Number(a.penalties) > 0) && <span className="block text-red-600">{Number(a.months_overdue) > 0 ? `${a.months_overdue} month${a.months_overdue === 1 ? "" : "s"} late` : ""}{Number(a.months_overdue) > 0 && Number(a.penalties) > 0 ? " · " : ""}{Number(a.penalties) > 0 ? `late fees ${formatRand(a.penalties)}` : ""}</span>}
+                        </> : <span className="block font-semibold text-brand-700">Normal fees</span>}
                       </span>
                     </label>
                   </li>
@@ -270,20 +275,21 @@ function SendReminder({ onSent }: { onSent: () => void }) {
         </div>
       </Card>
       <Card>
-        <CardHeader title="2. Your wording" description="Each learner's own amounts and dates are filled in. The email also shows their fees table, the bank details and their reference." />
+        <CardHeader title="2. Your message" description="Type only your message. Everything else is added for each learner automatically." />
         <div className="space-y-3 p-4">
           {msg && <Alert tone={msg.ok ? "green" : "red"}>{msg.text}</Alert>}
-          <Field label="Subject" required><Input value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
-          <Field label="Message" required hint="The email starts with “Dear [first name],” – no need to type it."><Textarea rows={7} value={message} onChange={(e) => setMessage(e.target.value)} /></Field>
-          <WordChips onPick={(w) => setMessage((m) => `${m}${m.endsWith(" ") || !m ? "" : " "}${w}`)} />
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-brand-700" checked={sms} onChange={(e) => setSms(e.target.checked)} /> Also send the message as an SMS (if SMS is switched on)</label>
-          {first && (
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
-              <div className="text-xs font-semibold uppercase text-slate-500">Preview for {first.first_names} (amounts are filled in when sending)</div>
-              <div className="mt-1 font-semibold">{preview(subject)}</div>
-              <div className="mt-1 whitespace-pre-wrap">Dear {first.first_names},{"\n\n"}{preview(message)}</div>
-            </div>
-          )}
+          <Field label="Message" required hint="The email starts with “Dear [first name],”."><Textarea rows={6} value={message} onChange={(e) => setMessage(e.target.value)} /></Field>
+          <div className="rounded-lg bg-brand-50 p-3 text-xs text-slate-700">
+            <div className="mb-1 font-semibold text-brand-900">Added to every email automatically:</div>
+            <ul className="list-inside list-disc space-y-0.5">
+              <li><strong>Outstanding fees:</strong> a <strong>school fees statement</strong> – every late month, its school fee, late fee, what was paid and what is still owing, plus this month, the outstanding total and the total to pay now.</li>
+              <li><strong>Only normal fees:</strong> a reminder of the next payment and the dates to pay.</li>
+              <li>The bank details and their payment reference (name and surname).</li>
+              <li>“Already paid? Send your proof of payment” – they can reply to the email with the proof (it arrives in Email) or hand it in at the admin desk.</li>
+            </ul>
+          </div>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-brand-700" checked={sms} onChange={(e) => setSms(e.target.checked)} /> Also send an SMS with the amount (if SMS is switched on)</label>
+          {first && <StatementPreview learner={first} message={message} />}
           <Button variant="gold" loading={busy} onClick={send} disabled={!picked.size}><Send className="h-4 w-4" /> Send to {picked.size} learner{picked.size === 1 ? "" : "s"}</Button>
         </div>
       </Card>
@@ -291,15 +297,46 @@ function SendReminder({ onSent }: { onSent: () => void }) {
   );
 }
 
-function WordChips({ onPick }: { onPick: (w: string) => void }) {
+/** What the first ticked learner will receive: the message and their own statement (from their account). */
+function StatementPreview({ learner, message }: { learner: Learner; message: string }) {
+  const schedule = useFeeSchedule(learner.id, true);
+  const rows = schedule.data ?? [];
+  const late = rows.filter((r) => r.status === "overdue" && Number(r.balance) > 0);
+  const next = rows.find((r) => (r.status === "open" || r.status === "upcoming") && Number(r.balance) > 0);
+  const overdue = late.reduce((n, r) => n + Number(r.balance), 0);
+  const total = overdue + Number(next?.balance ?? 0);
+  const month = (iso: string) => new Date(iso.slice(0, 10) + "T12:00:00").toLocaleDateString("en-ZA", { month: "long", year: "numeric" });
+  const Row = ({ r, now }: { r: FeeScheduleRow; now: boolean }) => (
+    <tr className="border-t border-slate-200">
+      <td className="py-1 pr-2">Month {r.instalment} – {month(r.window_opens)}<div className={now ? "text-slate-500" : "text-red-700"}>{now ? "Pay by" : "Was due"} {formatDate(r.due_date)}</div></td>
+      <td className="py-1 pr-2 text-right">{formatRand(r.amount)}</td>
+      <td className="py-1 pr-2 text-right text-red-700">{Number(r.penalty) > 0 ? formatRand(r.penalty) : "–"}</td>
+      <td className="py-1 pr-2 text-right">{Number(r.paid) > 0 ? formatRand(r.paid) : "–"}</td>
+      <td className="py-1 text-right font-semibold">{formatRand(r.balance)}</td>
+    </tr>
+  );
   return (
-    <div className="flex flex-wrap gap-1.5 text-xs">
-      <span className="text-slate-500">Tap to add:</span>
-      {WORDS.map((w) => (
-        <button key={w} type="button" title={WORD_HELP[w]} onClick={() => onPick(w)} className="rounded-full border border-slate-300 bg-white px-2 py-0.5 font-mono text-slate-700 hover:bg-brand-50">
-          {w} <span className="font-sans text-slate-400">{WORD_HELP[w]}</span>
-        </button>
-      ))}
+    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+      <div className="text-xs font-semibold uppercase text-slate-500">Preview – what {learner.first_names} will receive</div>
+      <div className="mt-1 font-semibold">{overdue > 0 ? `School fees statement – ${formatRand(overdue)} outstanding, ${formatRand(total)} to pay now` : next ? `Payment reminder – ${formatRand(total)} school fees due by ${formatDate(next.due_date)}` : "School fees reminder"}</div>
+      <div className="mt-1 whitespace-pre-wrap">Dear {learner.first_names},{"\n\n"}{message}</div>
+      {schedule.isLoading ? <Spinner /> : late.length ? (
+        <div className="mt-2 overflow-x-auto">
+          <div className="font-semibold text-brand-900">School fees statement</div>
+          <table className="w-full text-[11px]">
+            <thead><tr className="text-left align-bottom text-slate-500"><th>Month</th><th className="text-right">Fee</th><th className="text-right">Late fee</th><th className="text-right">Paid</th><th className="text-right">Owing</th></tr></thead>
+            <tbody>
+              {late.map((r) => <Row key={r.instalment} r={r} now={false} />)}
+              {next && <Row r={next} now />}
+              <tr className="border-t border-slate-300 font-semibold"><td colSpan={4} className="py-1">Outstanding (late months, incl. late fees)</td><td className="py-1 text-right text-red-700">{formatRand(overdue)}</td></tr>
+              <tr className="font-semibold"><td colSpan={4} className="py-1">Total to pay now</td><td className="py-1 text-right">{formatRand(total)}</td></tr>
+            </tbody>
+          </table>
+        </div>
+      ) : next ? (
+        <p className="mt-2 text-xs">Next payment: <strong>{formatRand(next.balance)}</strong> · pay {formatDate(next.window_opens)} – {formatDate(next.due_date)}</p>
+      ) : null}
+      <p className="mt-2 text-xs text-slate-500">+ bank details, reference and “Already paid? Send your proof of payment”.</p>
     </div>
   );
 }
@@ -328,7 +365,7 @@ function Wording() {
     const { error } = await supabase.from("institution_settings").update({ payment_reminder_wording: clean } as never).eq("id", true);
     setBusy(false);
     if (error) return setMsg({ ok: false, text: /payment_reminder_wording/.test(error.message) ? "Run database update 129 in Supabase first." : friendlyError(error) });
-    setMsg({ ok: true, text: "Saved. The next automatic reminders use this wording (after the email function is updated to version 107)." });
+    setMsg({ ok: true, text: "Saved. The next automatic reminders use this wording (after the email function is updated to version 108)." });
     queryClient.invalidateQueries({ queryKey: ["institution_settings"] });
   }
 
@@ -336,15 +373,13 @@ function Wording() {
   return (
     <div className="space-y-4">
       {!has && <Alert tone="gold">Run database update 129 in Supabase first, then refresh this page.</Alert>}
-      <Alert tone="gold">Leave a box empty to keep the standard wording (shown in grey). The amounts table, bank details, reference and late-fee note are always added below your text.</Alert>
+      <Alert tone="gold">Type only your message. Leave a box empty to keep the standard wording (shown in grey). Each learner's amounts are added below your message automatically: learners with outstanding fees get their school fees statement (every late month and late fee), the others the next payment – plus the bank details and “Already paid? Send your proof of payment”.</Alert>
       {msg && <Alert tone={msg.ok ? "green" : "red"}>{msg.text}</Alert>}
       {(["open", "last"] as const).map((k) => (
         <Card key={k}>
           <CardHeader title={k === "open" ? "The day the payment window opens" : "The last day to pay (due date)"} />
           <div className="space-y-3 p-4">
-            <Field label="Subject"><Input value={w[k].subject} placeholder={STANDARD[k].subject} onChange={(e) => setW((x) => ({ ...x, [k]: { ...x[k], subject: e.target.value } }))} /></Field>
             <Field label="Message (after “Dear [first name],”)"><Textarea rows={5} value={w[k].text} placeholder={STANDARD[k].text} onChange={(e) => setW((x) => ({ ...x, [k]: { ...x[k], text: e.target.value } }))} /></Field>
-            <WordChips onPick={(word) => setW((x) => ({ ...x, [k]: { ...x[k], text: `${x[k].text}${x[k].text && !x[k].text.endsWith(" ") ? " " : ""}${word}` } }))} />
           </div>
         </Card>
       ))}

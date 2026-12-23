@@ -614,9 +614,31 @@ const textToHtml = (t: string) => t.trim().split(/\n{2,}/).map((para) => `<p>${e
 /** The payment reminder email (automatic or sent by the office): own wording, the amounts table, bank details. */
 function paymentReminderHtml(o: {
   institution: string; logoUrl: string | null; siteUrl: string; settings: any; st: any; monthly: boolean; pct: number;
-  row: any; overdue: number; total: number; words: string; footer: string;
+  row: any; overdue: number; total: number; words: string; footer: string; schedule?: any[];
 }) {
   const { settings, st, row } = o;
+  // Outstanding fees: a school fees statement with every unpaid month, its late fee and what is still owing.
+  const owingRows = (o.schedule ?? []).filter((x) => x.status === "overdue" && Number(x.balance) > 0);
+  const td = 'style="padding:7px 8px;border-bottom:1px solid #e2e8f0;font-size:13px"';
+  const tdr = 'style="padding:7px 8px;border-bottom:1px solid #e2e8f0;font-size:13px;text-align:right;white-space:nowrap"';
+  const monthName = (iso: string) => new Date(String(iso).slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-ZA", { month: "long", year: "numeric", timeZone: "Africa/Johannesburg" });
+  const line = (x: any, now: boolean) => `<tr>
+      <td ${td}>${o.monthly ? `Month ${x.instalment} – ${esc(monthName(x.window_opens))}` : "Tuition fee"}<br><span style="color:#64748b;font-size:12px">${now ? "Pay by" : "Was due"} ${esc(fmtDate(x.due_date))}${now ? "" : " – <strong style=\"color:#b91c1c\">late</strong>"}</span></td>
+      <td ${tdr}>${rand(Number(x.amount))}</td>
+      <td ${tdr}>${Number(x.penalty) > 0 ? `<span style="color:#b91c1c">${rand(Number(x.penalty))}</span>` : "–"}</td>
+      <td ${tdr}>${Number(x.paid) > 0 ? rand(Number(x.paid)) : "–"}</td>
+      <td ${tdr}><strong>${rand(Number(x.balance))}</strong></td></tr>`;
+  const statement = owingRows.length ? `
+      <h3 style="margin:22px 0 6px;color:#0A4502;font-size:16px">School fees statement – ${esc(fmtDate(new Date().toISOString()))}</h3>
+      <p style="margin:0 0 8px;font-size:13px;color:#475569">${esc(st.first_names)} ${esc(st.surname)} · student number ${esc(st.student_number ?? "")}</p>
+      <table style="width:100%;border-collapse:collapse;border:1px solid #e2e8f0">
+        <tr style="background:#0A4502;color:#fff"><th align="left" style="padding:7px 8px;font-size:12px">Month</th><th align="right" style="padding:7px 8px;font-size:12px">School fee</th><th align="right" style="padding:7px 8px;font-size:12px">Late fee</th><th align="right" style="padding:7px 8px;font-size:12px">Paid</th><th align="right" style="padding:7px 8px;font-size:12px">Still owing</th></tr>
+        ${owingRows.map((x) => line(x, false)).join("")}
+        ${row && !owingRows.includes(row) ? line(row, true) : ""}
+        <tr style="background:#fefce8"><td colspan="4" ${td}><strong>Outstanding (late months, incl. late fees)</strong></td><td ${tdr}><strong style="color:#b91c1c">${rand(o.overdue)}</strong></td></tr>
+        ${owingRows.reduce((n, x) => n + Number(x.penalty), 0) > 0 ? `<tr><td colspan="4" ${td}>Of which late fees</td><td ${tdr}>${rand(owingRows.reduce((n, x) => n + Number(x.penalty), 0))}</td></tr>` : ""}
+        <tr style="background:#ecfdf5"><td colspan="4" ${td}><strong>Total to pay now</strong></td><td ${tdr}><strong>${rand(o.total)}</strong></td></tr>
+      </table>` : "";
   const due = String(row?.due_date ?? "").slice(0, 10);
   const bank = settings?.account_number ? box(`<strong>Amount to pay: ${rand(o.total)}</strong><br>
       Bank: ${esc(settings.bank_name)}<br>Account name: ${esc(settings.account_name)}<br>
@@ -624,14 +646,15 @@ function paymentReminderHtml(o: {
       Reference: <strong>${esc(payRef(st))}</strong> (your name and surname)`) : box(`<strong>Amount to pay: ${rand(o.total)}</strong><br>Reference: <strong>${esc(payRef(st))}</strong> (your name and surname)`);
   return layout(o.institution, o.logoUrl, `<p>Dear ${esc(st.first_names)},</p>
       ${o.words}
-      ${row ? detailsTable([["Your tuition", [
+      ${statement}
+      ${!statement && row ? detailsTable([["Your tuition", [
         [o.monthly ? `Month ${row.instalment} fee` : "Tuition fee", rand(Number(row.balance))],
         ["Outstanding from earlier months", o.overdue > 0 ? rand(o.overdue) : null],
         ["Pay between", `${fmtDate(row.window_opens)} and ${fmtDate(due)}`],
       ]]]) : ""}
       ${bank}
       ${o.monthly && o.pct > 0 && row ? `<p>Please note: if this month is not paid in full by <strong>${esc(fmtDate(due))}</strong>, a late fee of <strong>${o.pct}%</strong> of the monthly fee will be added to your account.</p>` : ""}
-      <p>If you have already paid, please send your proof of payment to the admin desk or through your student portal so that we can capture it. Thank you.</p>
+      <p><strong>Already paid?</strong> Please send your proof of payment – reply to this email with the proof attached, or hand it in at the admin desk – so that we can capture it. Thank you.</p>
       ${FEES_NOTE}
       ${o.siteUrl ? button(`${o.siteUrl}/login`, "View my account") : ""}`, o.footer);
 }
@@ -687,7 +710,7 @@ async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, s
       : kind === "open" ? `Payment due: ${rand(total)} by ${fmtDate(due)}` : `Reminder: payment of ${rand(total)} from ${fmtDate(row.window_opens)}`;
     const words = custom.text?.trim() ? textToHtml(fillReminder(custom.text, vars))
       : `<p><strong>${esc(headline)}.</strong> ${kind === "upcoming" ? "This is a friendly reminder so that you can plan ahead." : ""}</p>`;
-    const html = paymentReminderHtml({ institution, logoUrl, siteUrl, settings, st, monthly, pct, row, overdue, total, words,
+    const html = paymentReminderHtml({ institution, logoUrl, siteUrl, settings, st, monthly, pct, row, overdue, total, words, schedule,
       footer: `${esc(institution)} · automatic payment reminder for student ${esc(st.student_number)}` });
 
     let ok = false;
@@ -1530,7 +1553,7 @@ Deno.serve(async (req) => {
       const subjectT = typeof inp.subject === "string" ? inp.subject.trim().slice(0, 200) : "";
       const messageT = typeof inp.message === "string" ? inp.message.trim().slice(0, 5000) : "";
       if (!ids.length) return json({ error: "Choose at least one learner." }, 400);
-      if (!subjectT || !messageT) return json({ error: "Type a subject and a message." }, 400);
+      if (!messageT) return json({ error: "Type the message." }, 400);
       const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
       const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
       const pct = Number(settings?.late_penalty_percent ?? 33);
@@ -1548,9 +1571,11 @@ Deno.serve(async (req) => {
         const total = Math.round((overdue + Number(next?.balance ?? 0)) * 100) / 100;
         const vars = { name: String(st.first_names ?? ""), amount: rand(total), month_fee: rand(Number(next?.balance ?? 0)), overdue: rand(overdue),
           opens: next ? fmtDate(next.window_opens) : "", due: next ? fmtDate(next.due_date) : "", reference: payRef(st), late_fee: `${pct}%`, student_number: String(st.student_number ?? "") };
-        const subject = fillReminder(subjectT, vars);
+        const subject = subjectT ? fillReminder(subjectT, vars)
+          : overdue > 0 ? `School fees statement – ${rand(overdue)} outstanding, ${rand(total)} to pay now`
+          : next ? `Payment reminder – ${rand(total)} school fees due by ${fmtDate(next.due_date)}` : "School fees reminder";
         const html = paymentReminderHtml({ institution, logoUrl, siteUrl: portalSite("students"), settings, st, monthly: plan?.plan === "monthly", pct,
-          row: next, overdue, total, words: textToHtml(fillReminder(messageT, vars)),
+          row: next, overdue, total, words: textToHtml(fillReminder(messageT, vars)), schedule,
           footer: `${esc(institution)} · payment reminder for student ${esc(st.student_number)}` });
         const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
           { email: st.email, name: `${st.first_names} ${st.surname}` }, settings?.contact_email ?? null, subject, html);
@@ -1561,8 +1586,9 @@ Deno.serve(async (req) => {
         if (r.ok) out.sent++; else { out.failed++; out.details.push(`${st.first_names} ${st.surname}: ${r.error}`); }
         if (inp.sms === true) {
           const plain = fillReminder(messageT, vars).replace(/\s+/g, " ").trim();
+          const money = overdue > 0 ? ` Outstanding ${rand(overdue)}; to pay now ${rand(total)}.` : next ? ` Next payment ${rand(total)} by ${fmtDate(next.due_date)}.` : "";
           await sendSms(db, apiKey, { id: null, student_id: st.id, phone: st.phone, alternative_phone: st.alternative_phone }, "payment-reminder",
-            `${institution}: ${plain}`.slice(0, 300));
+            `${institution}: Hi ${st.first_names}, ${plain}${money} Ref: ${payRef(st)}. Already paid? Send proof to the office.`.slice(0, 320));
         }
       }
       return json({ sent: out.sent ? "ok" : "", message: `Sent to ${out.sent} learner${out.sent === 1 ? "" : "s"}${out.failed ? `, ${out.failed} failed` : ""}${out.skipped ? `, ${out.skipped} skipped` : ""}.`, ...out });
