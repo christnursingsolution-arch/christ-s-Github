@@ -30,17 +30,18 @@ function useLearners() {
 
 /** Payment reminders: the history per learner (delivered / opened, with the wording), send our own, change the automatic wording. */
 export default function PaymentReminders() {
-  const [tab, setTab] = useState<"history" | "send" | "wording">("history");
+  const [tab, setTab] = useState<"history" | "send" | "paid" | "wording">("history");
   return (
     <div>
       <PageHeader title="Payment reminders" description="Every payment reminder sent to each learner – automatic or by the office – whether it was delivered and opened, and the exact wording. Send your own reminder, or change the wording of the automatic ones." />
       <div className="mb-4 flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 sm:w-fit">
-        {([["history", "History per learner"], ["send", "Send a reminder"], ["wording", "Wording of automatic reminders"]] as const).map(([v, label]) => (
+        {([["history", "History per learner"], ["send", "Send a reminder"], ["paid", "Paid this month"], ["wording", "Wording of automatic reminders"]] as const).map(([v, label]) => (
           <button key={v} onClick={() => setTab(v)} className={`rounded-lg px-4 py-1.5 text-sm font-medium ${tab === v ? "bg-brand-800 text-white" : "text-slate-600 hover:bg-brand-50"}`}>{label}</button>
         ))}
       </div>
       {tab === "history" && <History />}
       {tab === "send" && <SendReminder onSent={() => setTab("history")} />}
+      {tab === "paid" && <PaidThisMonth />}
       {tab === "wording" && <Wording />}
     </div>
   );
@@ -170,18 +171,27 @@ function History() {
 // ------------------------------------------------------------------ send our own
 const DEFAULT_MESSAGE = "This is a friendly reminder regarding your school fees. Please find the amount payable below.\n\nSchool fees are payable from the 25th of each month until the 7th of the following month. The 7th is the last day to pay to keep your school fees up to date.\n\nWhen making payment, please use your name and surname as the payment reference. If your school fees have already been paid, please send your proof of payment directly to our office.\n\nThank you for your prompt attention to this matter.";
 
-function SendReminder({ onSent }: { onSent: () => void }) {
-  const learners = useLearners();
-  const quals = useQualifications();
-  const queryClient = useQueryClient();
-  const accounts = useQuery({
+type Account = { student_id: string; plan: string; outstanding: number; overdue_balance: number; penalties: number; months_overdue: number; total_paid: number; next_due_date: string | null; next_due_amount: number | null };
+function useAccounts() {
+  return useQuery({
     queryKey: ["fee_accounts"],
     queryFn: async () => {
       const { data, error } = await supabase.rpc("fee_accounts");
       if (error) throw error;
-      return (data ?? []) as { student_id: string; outstanding: number; overdue_balance: number; penalties: number; months_overdue: number; next_due_date: string | null; next_due_amount: number | null }[];
+      return (data ?? []) as Account[];
     },
   });
+}
+/** This month's fee is still unpaid: the next unpaid payment is due within a month. */
+const thisMonthDue = (a: Pick<Account, "next_due_date" | "next_due_amount">) =>
+  !!a.next_due_date && Number(a.next_due_amount ?? 0) > 0 && (new Date(a.next_due_date).getTime() - Date.now()) / 86400_000 <= 31;
+const owesNow = (a: Account) => Number(a.overdue_balance) > 0 || thisMonthDue(a);
+
+function SendReminder({ onSent }: { onSent: () => void }) {
+  const learners = useLearners();
+  const quals = useQualifications();
+  const queryClient = useQueryClient();
+  const accounts = useAccounts();
   const [course, setCourse] = useState("");
   const [find, setFind] = useState("");
   const [only, setOnly] = useState<"all" | "overdue" | "normal">("all");
@@ -194,9 +204,6 @@ function SendReminder({ onSent }: { onSent: () => void }) {
 
   const acc = useMemo(() => new Map((accounts.data ?? []).map((a) => [a.student_id, a])), [accounts.data]);
   // Only learners who have not paid this month (or have late fees): someone who already paid gets no reminder.
-  const thisMonthDue = (a: { next_due_date: string | null; next_due_amount: number | null }) =>
-    !!a.next_due_date && Number(a.next_due_amount ?? 0) > 0 && (new Date(a.next_due_date).getTime() - Date.now()) / 86400_000 <= 31;
-  const owesNow = (a: Parameters<typeof thisMonthDue>[0] & { overdue_balance: number }) => Number(a.overdue_balance) > 0 || thisMonthDue(a);
   const inCourse = (learners.data ?? []).filter((l) => (l.status === "active" || l.status === "pending") && acc.has(l.id))
     .filter((l) => !course || l.qualification_id === course);
   const paidUp = inCourse.filter((l) => !owesNow(acc.get(l.id)!)).length;
@@ -354,6 +361,71 @@ function StatementPreview({ learner, message }: { learner: Learner; message: str
         <p className="mt-2 text-xs">Next payment: <strong>{formatRand(next.balance)}</strong> · pay {formatDate(next.window_opens)} – {formatDate(next.due_date)}</p>
       ) : null}
       <p className="mt-2 text-xs text-slate-500">+ bank details, reference and “Already paid? Send your proof of payment”.</p>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ who already paid
+function PaidThisMonth() {
+  const learners = useLearners();
+  const quals = useQualifications();
+  const accounts = useAccounts();
+  const [course, setCourse] = useState("");
+  const [find, setFind] = useState("");
+  const acc = useMemo(() => new Map((accounts.data ?? []).map((a) => [a.student_id, a])), [accounts.data]);
+  const qName = useMemo(() => new Map((quals.data ?? []).map((q) => [q.id, q.title])), [quals.data]);
+  const inCourse = (learners.data ?? []).filter((l) => (l.status === "active" || l.status === "pending") && acc.has(l.id))
+    .filter((l) => !course || l.qualification_id === course);
+  const paid = inCourse.filter((l) => !owesNow(acc.get(l.id)!))
+    .filter((l) => !find.trim() || `${l.first_names} ${l.surname} ${l.student_number}`.toLowerCase().includes(find.trim().toLowerCase()));
+  const notPaid = inCourse.filter((l) => owesNow(acc.get(l.id)!)).length;
+
+  function csv() {
+    const rows = [["Name", "Surname", "Student number", "Course", "Total paid", "Still to pay (later months)", "Next payment", "Next due date"],
+      ...paid.map((l) => { const a = acc.get(l.id)!; return [l.first_names, l.surname, l.student_number, qName.get(l.qualification_id ?? "") ?? "", Number(a.total_paid).toFixed(2), Number(a.outstanding).toFixed(2), Number(a.next_due_amount ?? 0).toFixed(2), a.next_due_date ?? ""]; })];
+    const blob = new Blob([rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\r\n")], { type: "text/csv" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `paid-this-month-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+  }
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <div className="grid gap-3 p-4 sm:grid-cols-2">
+          <Field label="Course"><Select value={course} onChange={(e) => setCourse(e.target.value)}>
+            <option value="">All students (all courses)</option>
+            {(quals.data ?? []).map((q) => <option key={q.id} value={q.id}>{q.title}</option>)}
+          </Select></Field>
+          <Field label="Search"><Input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Name or student number" /></Field>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-slate-100 px-4 py-2 text-sm">
+          <span className="text-brand-700"><strong>{inCourse.length - notPaid}</strong> paid for this month</span>
+          <span className="text-red-700"><strong>{notPaid}</strong> not paid yet / late</span>
+          {paid.length > 0 && <button className="ml-auto text-xs font-semibold text-brand-700 underline" onClick={csv}>Download list (Excel)</button>}
+        </div>
+      </Card>
+      {learners.isLoading || accounts.isLoading ? <Spinner /> : accounts.error ? <Alert>{friendlyError(accounts.error)}</Alert> : !paid.length ? (
+        <EmptyState icon={<BellRing className="h-6 w-6" />} title="Nobody in this list has paid for this month yet" description="Payments show here once they are captured on the learner's file." />
+      ) : (
+        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+          {paid.map((l) => {
+            const a = acc.get(l.id)!;
+            return (
+              <li key={l.id} className="flex flex-wrap items-start gap-3 px-4 py-2.5 text-sm">
+                <div className="min-w-0 flex-1">
+                  <Link to={`/students/${l.id}`} className="font-medium text-brand-800 hover:underline">{l.first_names} {l.surname}</Link> <span className="text-xs text-slate-500">{l.student_number}</span>
+                  <div className="text-xs text-slate-500">{qName.get(l.qualification_id ?? "") ?? ""}</div>
+                </div>
+                <div className="text-right text-xs">
+                  <Badge tone="green">{Number(a.outstanding) <= 0 ? "Fully paid" : "Paid for this month"}</Badge>
+                  <div className="mt-0.5 text-slate-500">Paid so far {formatRand(a.total_paid)}</div>
+                  {Number(a.outstanding) > 0 && a.next_due_date && <div className="text-slate-500">Next: {formatRand(a.next_due_amount ?? 0)} by {formatDate(a.next_due_date)}</div>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p className="text-xs text-slate-500">Learners listed here get no payment reminder this month. Only payments captured on the learner's file count.</p>
     </div>
   );
 }
