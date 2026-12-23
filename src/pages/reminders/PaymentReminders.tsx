@@ -168,7 +168,7 @@ function History() {
 }
 
 // ------------------------------------------------------------------ send our own
-const DEFAULT_MESSAGE = "This is a friendly reminder regarding your school fees. Please find the amount payable below.\n\nSchool fees are payable from the 25th of each month until the 7th of the following month. Payments received after the 7th will be regarded as late, and a late payment penalty of 33% of the monthly fee will be added to your account.\n\nWhen making payment, please use your name and surname as the payment reference. If your school fees have already been paid, please send your proof of payment directly to our office.\n\nThank you for your prompt attention to this matter.";
+const DEFAULT_MESSAGE = "This is a friendly reminder regarding your school fees. Please find the amount payable below.\n\nSchool fees are payable from the 25th of each month until the 7th of the following month. The 7th is the last day to pay to keep your school fees up to date.\n\nWhen making payment, please use your name and surname as the payment reference. If your school fees have already been paid, please send your proof of payment directly to our office.\n\nThank you for your prompt attention to this matter.";
 
 function SendReminder({ onSent }: { onSent: () => void }) {
   const learners = useLearners();

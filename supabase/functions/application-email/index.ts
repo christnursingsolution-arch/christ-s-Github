@@ -614,6 +614,9 @@ function fillReminder(t: string, v: Record<string, string>) {
 const textToHtml = (t: string) => t.trim().split(/\n{2,}/).map((para) => `<p>${esc(para).replace(/\n/g, "<br>")}</p>`).join("");
 
 /** The payment reminder email (automatic or sent by the office): own wording, the amounts table, bank details. */
+/** The "View my account" button in payment reminders – off until the student portal is launched; set to true then. */
+const SHOW_ACCOUNT_BUTTON = false;
+
 /** The late months in one line, for SMS and WhatsApp: "Oct 2026 R 830,00 (late fee R 330,00); Nov 2026 R 1 330,00 (late fee R 330,00)". */
 function owingLine(schedule: any[] | undefined, exceptInstalment?: number) {
   const late = (schedule ?? []).filter((x) => x.status === "overdue" && Number(x.balance) > 0 && x.instalment !== exceptInstalment);
@@ -676,10 +679,10 @@ function paymentReminderHtml(o: {
         ["Pay between", `${fmtDate(row.window_opens)} and ${fmtDate(due)}`],
       ]]]) : ""}
       ${bank}
-      ${o.monthly && o.pct > 0 && row ? `<p>Please note: if this month is not paid in full by <strong>${esc(fmtDate(due))}</strong>, a late fee of <strong>${o.pct}%</strong> of the monthly fee will be added to your account.</p>` : ""}
+      ${row ? `<p>Please note: <strong>${esc(fmtDate(due))}</strong> is the last day to pay to keep your school fees up to date.</p>` : ""}
       ${/proof of payment/i.test(o.words) ? "" : `<p><strong>Already paid?</strong> Please send your proof of payment – reply to this email with the proof attached, or hand it in at the admin desk – so that we can capture it. Thank you.</p>`}
-      ${FEES_NOTE}
-      ${o.siteUrl ? button(`${o.siteUrl}/login`, "View my account") : ""}`, o.footer);
+      <p style="font-size:13px;color:#475569">Fees and payments are handled only at the admin desk – please do not ask your facilitator about fees or payments.</p>
+      ${SHOW_ACCOUNT_BUTTON && o.siteUrl ? button(`${o.siteUrl}/login`, "View my account") : ""}`, o.footer);
 }
 
 async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, siteUrl: string, logoUrl: string | null, today: string) {
@@ -749,7 +752,7 @@ async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, s
     }
     const lateLine = owingLine(schedule, row.instalment);
     await sendSms(db, apiKey, { id: null, student_id: st.id, phone: st.phone, alternative_phone: st.alternative_phone }, "payment-reminder",
-      `${institution}: Hi ${st.first_names}, ${kind === "last-day" ? `today is the last day to pay ${rand(total)}` : `please pay ${rand(total)} between ${fmtDate(row.window_opens)} and ${fmtDate(due)}`}.${overdue > 0 ? ` Outstanding ${rand(overdue)}: ${lateLine}.` : ""} Ref: ${payRef(st)}.${overdue > 0 ? " Statement sent by email." : ""} Already paid? Send proof to the office.${monthly && pct > 0 && !overdue ? ` A ${pct}% late fee applies after the due date.` : ""}`.slice(0, 480));
+      `${institution}: Hi ${st.first_names}, ${kind === "last-day" ? `today is the last day to pay ${rand(total)}` : `please pay ${rand(total)} between ${fmtDate(row.window_opens)} and ${fmtDate(due)}`}.${overdue > 0 ? ` Outstanding ${rand(overdue)}: ${lateLine}.` : ""} Ref: ${payRef(st)}.${overdue > 0 ? " Statement sent by email." : ""} Already paid? Send proof to the office.${kind !== "last-day" ? ` ${fmtDate(due)} is the last day to pay.` : ""}`.slice(0, 480));
     await paymentWhatsApp(db, st, schedule, overdue, total, row);
     if (ok) out.sent++; else out.failed++;
     out.details.push(`${st.student_number} (${kind}): ${ok ? "sent" : err}`);
