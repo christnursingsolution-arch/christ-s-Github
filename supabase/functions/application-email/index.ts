@@ -603,6 +603,39 @@ async function sendMonthlyReport(db: Db, apiKey: string, fromEmail: string, site
   return out;
 }
 
+// Payment reminder wording (update 129): Management can write their own text.
+// {name} {amount} {month_fee} {overdue} {opens} {due} {reference} {late_fee} {student_number} are filled in.
+type ReminderWords = { subject?: string; text?: string };
+function fillReminder(t: string, v: Record<string, string>) {
+  return t.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
+}
+const textToHtml = (t: string) => t.trim().split(/\n{2,}/).map((para) => `<p>${esc(para).replace(/\n/g, "<br>")}</p>`).join("");
+
+/** The payment reminder email (automatic or sent by the office): own wording, the amounts table, bank details. */
+function paymentReminderHtml(o: {
+  institution: string; logoUrl: string | null; siteUrl: string; settings: any; st: any; monthly: boolean; pct: number;
+  row: any; overdue: number; total: number; words: string; footer: string;
+}) {
+  const { settings, st, row } = o;
+  const due = String(row?.due_date ?? "").slice(0, 10);
+  const bank = settings?.account_number ? box(`<strong>Amount to pay: ${rand(o.total)}</strong><br>
+      Bank: ${esc(settings.bank_name)}<br>Account name: ${esc(settings.account_name)}<br>
+      Account number: ${esc(settings.account_number)}<br>Branch code: ${esc(settings.branch_code)}<br>
+      Reference: <strong>${esc(payRef(st))}</strong> (your name and surname)`) : box(`<strong>Amount to pay: ${rand(o.total)}</strong><br>Reference: <strong>${esc(payRef(st))}</strong> (your name and surname)`);
+  return layout(o.institution, o.logoUrl, `<p>Dear ${esc(st.first_names)},</p>
+      ${o.words}
+      ${row ? detailsTable([["Your tuition", [
+        [o.monthly ? `Month ${row.instalment} fee` : "Tuition fee", rand(Number(row.balance))],
+        ["Outstanding from earlier months", o.overdue > 0 ? rand(o.overdue) : null],
+        ["Pay between", `${fmtDate(row.window_opens)} and ${fmtDate(due)}`],
+      ]]]) : ""}
+      ${bank}
+      ${o.monthly && o.pct > 0 && row ? `<p>Please note: if this month is not paid in full by <strong>${esc(fmtDate(due))}</strong>, a late fee of <strong>${o.pct}%</strong> of the monthly fee will be added to your account.</p>` : ""}
+      <p>If you have already paid, please send your proof of payment to the admin desk or through your student portal so that we can capture it. Thank you.</p>
+      ${FEES_NOTE}
+      ${o.siteUrl ? button(`${o.siteUrl}/login`, "View my account") : ""}`, o.footer);
+}
+
 async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, siteUrl: string, logoUrl: string | null, today: string) {
   const out = { checked: 0, sent: 0, failed: 0, details: [] as string[] };
   const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
@@ -646,26 +679,16 @@ async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, s
     const headline = kind === "upcoming"
       ? `Your payment window opens on ${fmtDate(row.window_opens)}`
       : kind === "open" ? "Your monthly payment is now due" : "Today is the last day to pay";
-    const subject = kind === "last-day"
+    const custom = ((settings?.payment_reminder_wording ?? {}) as Record<string, ReminderWords>)[kind === "last-day" ? "last" : "open"] ?? {};
+    const vars = { name: String(st.first_names ?? ""), amount: rand(total), month_fee: rand(thisMonth), overdue: rand(overdue), opens: fmtDate(row.window_opens),
+      due: fmtDate(due), reference: payRef(st), late_fee: `${pct}%`, student_number: String(st.student_number ?? "") };
+    const subject = custom.subject?.trim() ? fillReminder(custom.subject.trim(), vars) : kind === "last-day"
       ? `Last day to pay – ${rand(total)} due today`
       : kind === "open" ? `Payment due: ${rand(total)} by ${fmtDate(due)}` : `Reminder: payment of ${rand(total)} from ${fmtDate(row.window_opens)}`;
-    const bank = settings?.account_number ? box(`<strong>Amount to pay: ${rand(total)}</strong><br>
-      Bank: ${esc(settings.bank_name)}<br>Account name: ${esc(settings.account_name)}<br>
-      Account number: ${esc(settings.account_number)}<br>Branch code: ${esc(settings.branch_code)}<br>
-      Reference: <strong>${esc(payRef(st))}</strong> (your name and surname)`) : box(`<strong>Amount to pay: ${rand(total)}</strong><br>Reference: <strong>${esc(payRef(st))}</strong> (your name and surname)`);
-    const html = layout(institution, logoUrl, `<p>Dear ${esc(st.first_names)},</p>
-      <p><strong>${esc(headline)}.</strong> ${kind === "upcoming" ? "This is a friendly reminder so that you can plan ahead." : ""}</p>
-      ${detailsTable([["Your tuition", [
-        [monthly ? `Month ${row.instalment} fee` : "Tuition fee", rand(thisMonth)],
-        ["Overdue from earlier months", overdue > 0 ? rand(overdue) : null],
-        ["Pay between", `${fmtDate(row.window_opens)} and ${fmtDate(due)}`],
-      ]]])}
-      ${bank}
-      ${monthly && pct > 0 ? `<p>Please note: if this month is not paid in full by <strong>${esc(fmtDate(due))}</strong>, a late fee of <strong>${pct}%</strong> of the monthly fee will be added to your account.</p>` : ""}
-      <p>If you have already paid, please send your proof of payment to the admin desk or through your student portal so that we can capture it. Thank you.</p>
-      ${FEES_NOTE}
-      ${siteUrl ? button(`${siteUrl}/login`, "View my account") : ""}`,
-      `${esc(institution)} · automatic payment reminder for student ${esc(st.student_number)}`);
+    const words = custom.text?.trim() ? textToHtml(fillReminder(custom.text, vars))
+      : `<p><strong>${esc(headline)}.</strong> ${kind === "upcoming" ? "This is a friendly reminder so that you can plan ahead." : ""}</p>`;
+    const html = paymentReminderHtml({ institution, logoUrl, siteUrl, settings, st, monthly, pct, row, overdue, total, words,
+      footer: `${esc(institution)} · automatic payment reminder for student ${esc(st.student_number)}` });
 
     let ok = false;
     let err: string | null = "No email address";
@@ -674,7 +697,9 @@ async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, s
         { email: st.email, name: `${st.first_names} ${st.surname}` }, settings?.contact_email ?? null, subject, html);
       ok = r.ok;
       err = r.error;
-      await db.from("email_log").insert({ application_id: null, student_id: st.id, email_type: "payment-reminder", to_email: st.email, subject, success: ok, error: err });
+      const row1 = { application_id: null, student_id: st.id, email_type: "payment-reminder", to_email: st.email, subject, success: ok, error: err, message_id: (r as { messageId?: string | null }).messageId ?? null };
+      const { error: le } = await db.from("email_log").insert(row1);
+      if (le) { const { message_id: _m, ...older } = row1; await db.from("email_log").insert(older); }
     }
     await sendSms(db, apiKey, { id: null, student_id: st.id, phone: st.phone }, "payment-reminder",
       `${institution}: Hi ${st.first_names}, ${kind === "last-day" ? `today is the last day to pay ${rand(total)}` : `please pay ${rand(total)} between ${fmtDate(row.window_opens)} and ${fmtDate(due)}`}. Ref: your name & surname (${payRef(st)}). Fee questions: admin desk only.${monthly && pct > 0 ? ` A ${pct}% late fee applies after the due date.` : ""}`);
@@ -1495,6 +1520,54 @@ Deno.serve(async (req) => {
     // Uniform / stationery reminder to one learner (administrators). The email
     // always goes; SMS and WhatsApp only when they are switched on.
     // ------------------------------------------------------------------
+    // ------------------------------------------------------------------
+    // Payment reminder with the office's own wording (update 129), to one or many learners.
+    // ------------------------------------------------------------------
+    if (run === "payment-reminder-send") {
+      if (!(await callerIsAdmin())) return json({ error: "Only administrators can send payment reminders." }, 403);
+      const inp = input as { student_ids?: unknown; subject?: unknown; message?: unknown; sms?: unknown };
+      const ids = (Array.isArray(inp.student_ids) ? inp.student_ids : []).filter((x) => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x)).slice(0, 300) as string[];
+      const subjectT = typeof inp.subject === "string" ? inp.subject.trim().slice(0, 200) : "";
+      const messageT = typeof inp.message === "string" ? inp.message.trim().slice(0, 5000) : "";
+      if (!ids.length) return json({ error: "Choose at least one learner." }, 400);
+      if (!subjectT || !messageT) return json({ error: "Type a subject and a message." }, 400);
+      const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
+      const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
+      const pct = Number(settings?.late_penalty_percent ?? 33);
+      const me = await callerName();
+      const out = { sent: 0, failed: 0, skipped: 0, details: [] as string[] };
+      for (const id of ids) {
+        const { data: st } = await db.from("students").select("*").eq("id", id).maybeSingle();
+        if (!st) { out.skipped++; continue; }
+        if (!st.email) { out.skipped++; out.details.push(`${st.first_names} ${st.surname}: no email address`); continue; }
+        const { data: plan } = await db.from("student_fee_plans").select("plan").eq("student_id", id).maybeSingle();
+        const { data: rows } = plan ? await db.rpc("student_fee_schedule", { _student_id: id }) : { data: [] };
+        const schedule = (rows ?? []) as any[];
+        const overdue = schedule.filter((x) => x.status === "overdue").reduce((n, x) => n + Number(x.balance), 0);
+        const next = schedule.find((x) => (x.status === "open" || x.status === "upcoming") && Number(x.balance) > 0) ?? null;
+        const total = Math.round((overdue + Number(next?.balance ?? 0)) * 100) / 100;
+        const vars = { name: String(st.first_names ?? ""), amount: rand(total), month_fee: rand(Number(next?.balance ?? 0)), overdue: rand(overdue),
+          opens: next ? fmtDate(next.window_opens) : "", due: next ? fmtDate(next.due_date) : "", reference: payRef(st), late_fee: `${pct}%`, student_number: String(st.student_number ?? "") };
+        const subject = fillReminder(subjectT, vars);
+        const html = paymentReminderHtml({ institution, logoUrl, siteUrl: portalSite("students"), settings, st, monthly: plan?.plan === "monthly", pct,
+          row: next, overdue, total, words: textToHtml(fillReminder(messageT, vars)),
+          footer: `${esc(institution)} · payment reminder for student ${esc(st.student_number)}` });
+        const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
+          { email: st.email, name: `${st.first_names} ${st.surname}` }, settings?.contact_email ?? null, subject, html);
+        const logRow = { application_id: null, student_id: st.id, email_type: "payment-reminder-manual", to_email: st.email, subject, success: r.ok, error: r.error,
+          message_id: (r as { messageId?: string | null }).messageId ?? null, sent_by: me.id };
+        let { error: logErr } = await db.from("email_log").insert(logRow);
+        if (logErr) { const { message_id: _m, sent_by: _s, ...older } = logRow; ({ error: logErr } = await db.from("email_log").insert(older)); }
+        if (r.ok) out.sent++; else { out.failed++; out.details.push(`${st.first_names} ${st.surname}: ${r.error}`); }
+        if (inp.sms === true) {
+          const plain = fillReminder(messageT, vars).replace(/\s+/g, " ").trim();
+          await sendSms(db, apiKey, { id: null, student_id: st.id, phone: st.phone, alternative_phone: st.alternative_phone }, "payment-reminder",
+            `${institution}: ${plain}`.slice(0, 300));
+        }
+      }
+      return json({ sent: out.sent ? "ok" : "", message: `Sent to ${out.sent} learner${out.sent === 1 ? "" : "s"}${out.failed ? `, ${out.failed} failed` : ""}${out.skipped ? `, ${out.skipped} skipped` : ""}.`, ...out });
+    }
+
     if (run === "learner-reminder") {
       if (!(await callerIsAdmin())) return json({ error: "Only administrators can send reminders." }, 403);
       const inp = input as { student_id?: unknown; kind?: unknown };

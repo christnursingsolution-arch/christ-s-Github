@@ -120,7 +120,7 @@ function usePaymentReminders(studentId: string, enabled: boolean) {
     enabled,
     queryFn: async () => {
       const { data, error } = await supabase.from("email_log").select("id, email_type, to_email, subject, success, created_at")
-        .eq("student_id", studentId).in("email_type", ["payment-reminder", "sms:payment-reminder"])
+        .eq("student_id", studentId).in("email_type", ["payment-reminder", "payment-reminder-manual", "sms:payment-reminder"])
         .order("created_at", { ascending: false }).limit(10);
       if (error) throw error;
       return (data ?? []) as { id: string; email_type: string; to_email: string; subject: string; success: boolean; created_at: string }[];

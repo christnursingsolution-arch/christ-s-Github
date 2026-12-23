@@ -10,6 +10,7 @@ import {
   Target,
   Activity,
   Copy,
+  BellRing,
 } from "lucide-react";
 import type { AppRole } from "./types";
 
@@ -115,6 +116,8 @@ export const NAV_ITEMS: NavItem[] = [
     summary: "Qualifications, modules and learning outcomes.",
     planned: ["Knowledge (KM), Practical (PM) and Work Experience (WM) modules", "Study units and learning outcomes", "Record topics covered with date and evidence", "Learner progress per module", "Academic progress reports"] },
   // MONEY & STOCK
+  { key: "payment-reminders", label: "Payment reminders", path: "/payment-reminders", icon: BellRing, roles: ADMIN, phase: "live", section: "MONEY & STOCK",
+    summary: "Every payment reminder per learner: delivered, opened and the wording. Send your own reminder.", planned: [] },
   { key: "finance", label: "Finance", path: "/finance", icon: Wallet, roles: MGMT, phase: "live", section: "MONEY & STOCK",
     summary: "Student accounts, payments and balances.",
     planned: ["Student accounts opened automatically", "Registration and monthly tuition fees", "Invoices and automatic receipts", "Payment allocation and history", "Outstanding balances and overdue reminders", "Discounts, sponsorships and financial reports"] },
