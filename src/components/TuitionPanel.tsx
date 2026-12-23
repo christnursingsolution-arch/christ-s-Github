@@ -163,12 +163,11 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
   const reminders = usePaymentReminders(student.id, editable && Boolean(plan.data));
   const rows = schedule.data ?? [];
   const outstanding = rows.reduce((s, r) => s + Number(r.balance), 0);
-  // What must be paid now (late or payment window open) and what is still to come later in the course.
-  const owingNow = rows.filter((r) => r.status === "overdue" || r.status === "open").reduce((s, r) => s + Number(r.balance), 0);
-  const later = outstanding - owingNow;
   const overdue = rows.filter((r) => r.status === "overdue").reduce((s, r) => s + Number(r.balance), 0);
   const penalties = rows.reduce((s, r) => s + Number(r.penalty), 0);
-  const next = rows.find((r) => r.status === "open" || r.status === "upcoming");
+  const next = rows.find((r) => (r.status === "open" || r.status === "upcoming") && Number(r.balance) > 0);
+  // To pay now = everything outstanding (late, with late fees) + this month's fees (or the next school fees).
+  const toPay = Math.round((overdue + Number(next?.balance ?? 0)) * 100) / 100;
   const st = settings.data;
   const rule = st?.payment_window_start_day && st?.payment_due_day ? `Payments open on the ${st.payment_window_start_day}th and must be paid by the ${st.payment_due_day}th of the next month. Late payments get a ${Number(st.late_penalty_percent)}% penalty.` : "";
 
@@ -194,15 +193,14 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
         <>
           <div className="grid gap-3 border-b border-slate-100 p-5 sm:grid-cols-3">
             <div className="rounded-xl bg-brand-50 p-3">
-              {owingNow > 0 || !next ? <>
-                <div className="text-xs text-slate-500">{overdue > 0 ? "To pay now (incl. late fees)" : "To pay now"}</div>
-                <div className="text-lg font-bold text-brand-900">{owingNow > 0 ? formatRand(owingNow) : "Fully paid"}</div>
-                <div className="text-xs text-slate-600">{later > 0 ? `${formatRand(later)} still to come in later months (not late)` : outstanding === 0 ? "All school fees are paid" : ""}</div>
-              </> : <>
-                <div className="text-xs text-slate-500">Next school fees</div>
-                <div className="text-lg font-bold text-brand-900">{formatRand(next.balance)}</div>
-                <div className="text-xs text-slate-600">Pay {formatDate(next.window_opens)} – {formatDate(next.due_date)}. Nothing is late.</div>
-              </>}
+              <div className="text-xs text-slate-500">To pay now</div>
+              <div className="text-lg font-bold text-brand-900">{toPay > 0 ? formatRand(toPay) : "Fully paid"}</div>
+              <div className="text-xs text-slate-600">
+                {toPay === 0 ? "All school fees are paid"
+                  : overdue > 0 ? `Outstanding ${formatRand(overdue)} (late, incl. late fees)${next ? ` + ${next.status === "open" ? "this month" : "next school fees"} ${formatRand(next.balance)}` : ""}`
+                  : next?.status === "open" ? `This month's school fees · pay by ${formatDate(next.due_date)}`
+                  : next ? `Next school fees · pay ${formatDate(next.window_opens)} – ${formatDate(next.due_date)}` : ""}
+              </div>
             </div>
             <div className={overdue > 0 ? "rounded-xl bg-red-50 p-3" : "rounded-xl bg-brand-50 p-3"}>
               <div className="text-xs text-slate-500">Overdue (incl. penalties)</div>
@@ -314,7 +312,8 @@ export function NextPaymentCard({ student }: { student: Student }) {
   const upcoming = rows.find((r) => r.status === "upcoming" && Number(r.balance) > 0);
   const next = open ?? upcoming;
   // Late fees plus this month; when nothing is due yet, the next school fees can be paid in advance.
-  const payNow = Math.round((lateAmount + Number((open ?? (lateAmount > 0 ? undefined : upcoming))?.balance ?? 0)) * 100) / 100;
+  // Pay now = everything outstanding (late, with late fees) + this month's fees, or the next school fees.
+  const payNow = Math.round((lateAmount + Number(next?.balance ?? 0)) * 100) / 100;
   const pct = Number(st?.late_penalty_percent ?? 0);
   // PayFast: online learners always; other learners only when a payment is late (else EFT / bank deposit).
   const online = useIsOnlineLearner();
@@ -344,6 +343,13 @@ export function NextPaymentCard({ student }: { student: Student }) {
             </div>
           ) : lateAmount === 0 && (
             <div className="rounded-xl bg-brand-50 p-4 text-sm font-semibold text-brand-800">✔ You are up to date. Thank you!</div>
+          )}
+          {payNow > 0 && (lateAmount > 0 && next) && (
+            <div className="rounded-xl border-2 border-brand-700 bg-white p-4">
+              <div className="text-xs font-bold uppercase tracking-wide text-brand-800">Total to pay now</div>
+              <div className="text-2xl font-bold text-brand-900">{formatRand(payNow)}</div>
+              <div className="text-sm text-slate-700">Outstanding {formatRand(lateAmount)} + {open ? "this month" : "next school fees"} {formatRand(next.balance)}</div>
+            </div>
           )}
           {canPayfast && payNow >= 10 && (
             <>
