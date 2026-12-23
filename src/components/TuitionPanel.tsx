@@ -210,7 +210,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
               {penalties > 0 && <div className="text-xs text-red-600">Penalties charged: {formatRand(penalties)}</div>}
             </div>
             <div className="rounded-xl bg-gold-100 p-3">
-              <div className="text-xs text-slate-500">Next payment (full amount)</div>
+              <div className="text-xs text-slate-500">Next payment</div>
               <div className="text-lg font-bold text-brand-900">{toPay > 0 ? formatRand(toPay) : "—"}</div>
               {next && <div className="text-xs text-slate-600">{overdue > 0 ? `Incl. outstanding ${formatRand(overdue)} · ` : ""}{formatDate(next.window_opens)} – {formatDate(next.due_date)}</div>}
             </div>
@@ -340,7 +340,7 @@ export function NextPaymentCard({ student }: { student: Student }) {
             <div className={cn("rounded-xl p-4", open ? "bg-gold-100" : "bg-brand-50")}>
               <div className="text-xs font-bold uppercase tracking-wide text-slate-600">{open ? "Payment due now" : "Next payment"}</div>
               <div className="text-2xl font-bold text-brand-900">{formatRand(payNow)}</div>
-              {lateAmount > 0 && <div className="text-sm font-medium text-slate-700">Full amount: outstanding {formatRand(lateAmount)} + {open ? "this month" : "next school fees"} {formatRand(next.balance)}</div>}
+              {lateAmount > 0 && <div className="text-sm font-medium text-slate-700">Outstanding {formatRand(lateAmount)} + {open ? "this month" : "next school fees"} {formatRand(next.balance)}</div>}
               <div className="text-sm text-slate-700">{open ? <>Pay by <strong>{formatDate(next.due_date)}</strong>.</> : <>Pay between <strong>{formatDate(next.window_opens)}</strong> and <strong>{formatDate(next.due_date)}</strong>.</>}
                 {pct > 0 && plan.data.plan === "monthly" ? ` A ${pct}% late fee is added if it is not paid in full by then.` : ""}</div>
             </div>
