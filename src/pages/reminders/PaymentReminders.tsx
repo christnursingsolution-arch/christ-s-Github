@@ -11,7 +11,8 @@ import { useStaffNames } from "@/hooks/useStaffNames";
 import { EMAIL_FUNCTION, supabase } from "@/lib/supabase";
 import { formatDate, formatDateTime, formatRand, friendlyError } from "@/lib/utils";
 
-const TYPES = ["payment-reminder", "payment-reminder-manual", "sms:payment-reminder"];
+const TYPES = ["payment-reminder", "payment-reminder-manual", "sms:payment-reminder", "whatsapp:payment-reminder"];
+const isEmail = (t: string) => !t.startsWith("sms:") && !t.startsWith("whatsapp:");
 
 type Log = EmailDeliveryInfo & { id: string; student_id: string | null; email_type: string; to_email: string; subject: string; error: string | null; created_at: string; sent_by?: string | null };
 interface Learner { id: string; first_names: string; surname: string; student_number: string; email: string | null; phone: string | null; status: string; qualification_id: string | null }
@@ -78,7 +79,7 @@ function History() {
     return [...m.entries()].map(([k, list]) => ({ k, list, st: byId.get(k) }))
       .filter((g) => !term || `${g.st?.first_names ?? ""} ${g.st?.surname ?? ""} ${g.st?.student_number ?? ""} ${g.list[0].to_email}`.toLowerCase().includes(term))
       .filter((g) => {
-        const emails = g.list.filter((l) => !l.email_type.startsWith("sms:"));
+        const emails = g.list.filter((l) => isEmail(l.email_type));
         if (show === "opened") return emails.some((l) => l.delivery_status === "opened" || l.delivery_status === "clicked");
         if (show === "received") return emails.some(received);
         if (show === "not") return g.list.some(failed) || (emails.length > 0 && !emails.some(received));
@@ -86,7 +87,7 @@ function History() {
       });
   }, [logs.data, byId, find, show]);
   const all = logs.data ?? [];
-  const emails = all.filter((l) => !l.email_type.startsWith("sms:"));
+  const emails = all.filter((l) => isEmail(l.email_type));
 
   return (
     <div className="space-y-4">
@@ -103,7 +104,8 @@ function History() {
         {all.length > 0 && (
           <div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-slate-100 px-4 py-2 text-xs text-slate-600">
             <span><strong>{emails.length}</strong> emails</span>
-            <span><strong>{all.length - emails.length}</strong> SMS</span>
+            <span><strong>{all.filter((l) => l.email_type.startsWith("sms:")).length}</strong> SMS</span>
+            <span><strong>{all.filter((l) => l.email_type.startsWith("whatsapp:")).length}</strong> WhatsApp</span>
             <span className="text-brand-700"><strong>{emails.filter(received).length}</strong> received</span>
             <span className="text-brand-800"><strong>{emails.filter((l) => l.delivery_status === "opened" || l.delivery_status === "clicked").length}</strong> opened</span>
             <span className="text-red-700"><strong>{all.filter(failed).length}</strong> not received / failed</span>
@@ -117,7 +119,7 @@ function History() {
           {groups.map(({ k, list, st }) => {
             const isOpen = open.has(k);
             const last = list[0];
-            const em = list.filter((l) => !l.email_type.startsWith("sms:"));
+            const em = list.filter((l) => isEmail(l.email_type));
             return (
               <li key={k} className="rounded-xl border border-slate-200 bg-white">
                 <button className="flex w-full items-start gap-2 p-3 text-left" onClick={() => setOpen((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; })}>
@@ -140,14 +142,14 @@ function History() {
                       <li key={l.id} className="space-y-1 px-4 py-2 text-sm">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="whitespace-nowrap text-xs text-slate-500">{formatDateTime(l.created_at)}</span>
-                          {l.email_type.startsWith("sms:") ? <Badge><MessageSquare className="mr-1 inline h-3 w-3" />SMS</Badge> : <Badge><Mail className="mr-1 inline h-3 w-3" />Email</Badge>}
+                          {l.email_type.startsWith("sms:") ? <Badge><MessageSquare className="mr-1 inline h-3 w-3" />SMS</Badge> : l.email_type.startsWith("whatsapp:") ? <Badge tone="green"><MessageSquare className="mr-1 inline h-3 w-3" />WhatsApp</Badge> : <Badge><Mail className="mr-1 inline h-3 w-3" />Email</Badge>}
                           <Badge tone={l.email_type === "payment-reminder-manual" ? "gold" : "slate"}>
                             {l.email_type === "payment-reminder-manual" ? `Sent by the office${l.sent_by ? ` – ${staff(l.sent_by)}` : ""}` : "Automatic"}
                           </Badge>
-                          {!l.success ? <Badge tone="red">Not sent</Badge> : l.email_type.startsWith("sms:") ? <Badge tone="blue">Sent</Badge> : l.delivery_status ? <EmailDelivery e={l} /> : <Badge tone="blue">Sent</Badge>}
+                          {!l.success ? <Badge tone="red">Not sent</Badge> : !isEmail(l.email_type) ? <Badge tone="blue">Sent</Badge> : l.delivery_status ? <EmailDelivery e={l} /> : <Badge tone="blue">Sent</Badge>}
                           <ViewSentEmail e={l} />
                         </div>
-                        <div className="text-slate-700">{l.email_type.startsWith("sms:") ? <><span className="text-xs text-slate-500">To {l.to_email}: </span>{l.subject}…</> : <><span className="text-xs text-slate-500">To {l.to_email} · </span>{l.subject}</>}</div>
+                        <div className="text-slate-700">{!isEmail(l.email_type) ? <><span className="text-xs text-slate-500">To {l.to_email}: </span>{l.subject}…</> : <><span className="text-xs text-slate-500">To {l.to_email} · </span>{l.subject}</>}</div>
                         {!l.success && l.error && <div className="text-xs text-red-700">{l.error}</div>}
                         {l.delivery_note && <div className="text-xs text-red-700">{l.delivery_note}</div>}
                       </li>
@@ -186,6 +188,7 @@ function SendReminder({ onSent }: { onSent: () => void }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [message, setMessage] = useState(DEFAULT_MESSAGE);
   const [sms, setSms] = useState(false);
+  const [whatsapp, setWhatsapp] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -202,10 +205,10 @@ function SendReminder({ onSent }: { onSent: () => void }) {
     setMsg(null);
     if (!picked.size) return setMsg({ ok: false, text: "Tick at least one learner." });
     if (!message.trim()) return setMsg({ ok: false, text: "Type the message." });
-    if (!confirm(`Send to ${picked.size} learner${picked.size === 1 ? "" : "s"}${sms ? " (email and SMS)" : ""}?\n\n${lateCount} with outstanding fees get their school fees statement (every late month and late fee); the others get a reminder of their next payment.`)) return;
+    if (!confirm(`Send to ${picked.size} learner${picked.size === 1 ? "" : "s"}${sms || whatsapp ? ` (email${sms ? ", SMS" : ""}${whatsapp ? ", WhatsApp" : ""})` : ""}?\n\n${lateCount} with outstanding fees get their school fees statement (every late month and late fee); the others get a reminder of their next payment.`)) return;
     setBusy(true);
     try {
-      const { data, error } = await supabase.functions.invoke(EMAIL_FUNCTION, { body: { run: "payment-reminder-send", student_ids: [...picked], message, sms } });
+      const { data, error } = await supabase.functions.invoke(EMAIL_FUNCTION, { body: { run: "payment-reminder-send", student_ids: [...picked], message, sms, whatsapp } });
       if (error) {
         const ctx = (error as { context?: Response }).context;
         const text = ctx && typeof ctx.text === "function" ? await ctx.text().catch(() => "") : "";
@@ -288,7 +291,11 @@ function SendReminder({ onSent }: { onSent: () => void }) {
               <li>“Already paid? Send your proof of payment” – they can reply to the email with the proof (it arrives in Email) or hand it in at the admin desk.</li>
             </ul>
           </div>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-brand-700" checked={sms} onChange={(e) => setSms(e.target.checked)} /> Also send an SMS with the amount (if SMS is switched on)</label>
+          <div className="space-y-1.5 rounded-lg border border-slate-200 p-3 text-sm">
+            <label className="flex items-start gap-2"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand-700" checked={sms} onChange={(e) => setSms(e.target.checked)} /> <span>Also send by <strong>SMS</strong> – your message, the outstanding months with their late fees, the total to pay now and the reference.</span></label>
+            <label className="flex items-start gap-2"><input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand-700" checked={whatsapp} onChange={(e) => setWhatsapp(e.target.checked)} /> <span>Also send by <strong>WhatsApp</strong> – the approved payment-reminder message with the outstanding months, late fees, total to pay now and reference (WhatsApp does not allow your own typed text).</span></label>
+            <p className="text-xs text-slate-500">SMS and WhatsApp only go out once they are switched on in Communication (Payment reminders). Learners without an email address still get the SMS / WhatsApp.</p>
+          </div>
           {first && <StatementPreview learner={first} message={message} />}
           <Button variant="gold" loading={busy} onClick={send} disabled={!picked.size}><Send className="h-4 w-4" /> Send to {picked.size} learner{picked.size === 1 ? "" : "s"}</Button>
         </div>

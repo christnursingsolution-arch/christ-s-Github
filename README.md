@@ -1034,3 +1034,11 @@ upload, read only – signed at the academy, or read only – for information.
   3. **Ceremonies** – date, venue, graduation fee, notes.
   4. **Replacement certificates** – requests, fee, printed (new number), collected.
 - Learners see “You are approved to graduate” with the ceremony, fee and certificate status in their portal.
+
+### Updates 129 and 130 – Payment reminders page (email function v109)
+- *Money & Stock → Payment reminders*:
+  - **History per learner** shows every payment reminder (email, SMS, WhatsApp; automatic or sent by the office), whether it was delivered or opened, and the exact wording.
+  - **Send a reminder** lets you choose a course or all students and type only the message. Learners with late fees get a school fees statement: each late month, its late fee, what was paid and still owing, and the total to pay now. Learners with only normal fees get the next payment. Everyone is asked to send proof of payment if they've already paid.
+  - **Wording of automatic reminders** holds your own text for the two automatic emails (update 129).
+- **SMS:** your message, the late months with their late fees, the total to pay now and the reference. Switch: *Communication → SMS → Payment reminders*.
+- **WhatsApp:** template `cns_payment_reminder` (approve it in Meta). Switch: *Communication → WhatsApp → Payment reminders* (update 130).

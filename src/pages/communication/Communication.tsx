@@ -15,7 +15,7 @@ const TABS: [Tab, string][] = [["send", "Send an SMS"], ["sent", "Sent SMS"], ["
 
 type SmsStatus = { configured: boolean; sender: string | null; credits: number | null; missing: string | null };
 type SmsSettings = InstitutionSettings & {
-  sms_application_updates?: boolean; sms_document_reminders?: boolean; sms_payment_reminders?: boolean; sms_signature?: string | null; sms_learner_reminders?: boolean; whatsapp_learner_reminders?: boolean;
+  sms_application_updates?: boolean; sms_document_reminders?: boolean; sms_payment_reminders?: boolean; sms_signature?: string | null; sms_learner_reminders?: boolean; whatsapp_learner_reminders?: boolean; whatsapp_payment_reminders?: boolean;
   whatsapp_application_updates?: boolean; whatsapp_document_reminders?: boolean;
 };
 type Kind = "student_ids" | "application_ids" | "staff_ids";
@@ -531,6 +531,7 @@ export const WHATSAPP_TEMPLATE_TEXTS: { name: string; when: string; text: string
   { name: "cns_application_enrolled", when: "Enrolled", text: "Congratulations {{1}}! You have been accepted and enrolled at Christ Nursing Solution Academy for {{2}}. Your student number is {{3}}. Your confirmation of enrolment letter has been sent to your email." },
   { name: "cns_uniform_reminder", when: "Uniform reminder", text: "Hi {{1}}, this is a reminder from Christ Nursing Solution Academy to order and pay for your uniform before classes start. The items, sizes and prices were sent to your email. Thank you." },
   { name: "cns_stationery_reminder", when: "Stationery reminder", text: "Hi {{1}}, this is a reminder from Christ Nursing Solution Academy to bring your stationery and documents, including your updated CV and a copy of your ID, from the first day of class. The full list was sent to your email. Thank you." },
+  { name: "cns_payment_reminder", when: "Payment reminder", text: "Hi {{1}}, this is a school fees reminder from Christ Nursing Solution Academy. Outstanding (late months incl. late fees): {{2}}. Total to pay now: {{3}}, please pay by {{4}}. Reference: {{5}}. Your full school fees statement was sent to your email. If you have already paid, please send your proof of payment to the office. Thank you." },
   { name: "cns_documents_reminder", when: "Signed documents reminder", text: "Hi {{1}}, this is a reminder from Christ Nursing Solution Academy: we still need your signed {{2}}. They are due {{3}}. Upload them here: {{4}} Thank you." },
 ];
 
@@ -552,11 +553,11 @@ function WhatsAppSettings() {
       return data as AutoSms[];
     },
   });
-  const [v, setV] = useState({ whatsapp_application_updates: false, whatsapp_document_reminders: false, whatsapp_learner_reminders: false });
+  const [v, setV] = useState({ whatsapp_application_updates: false, whatsapp_document_reminders: false, whatsapp_learner_reminders: false, whatsapp_payment_reminders: false });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "green" | "red"; text: string } | null>(null);
   useEffect(() => {
-    if (s) setV({ whatsapp_application_updates: s.whatsapp_application_updates === true, whatsapp_document_reminders: s.whatsapp_document_reminders === true, whatsapp_learner_reminders: s.whatsapp_learner_reminders === true });
+    if (s) setV({ whatsapp_application_updates: s.whatsapp_application_updates === true, whatsapp_document_reminders: s.whatsapp_document_reminders === true, whatsapp_learner_reminders: s.whatsapp_learner_reminders === true, whatsapp_payment_reminders: s.whatsapp_payment_reminders === true });
   }, [s]);
   const missing = !!s && s.whatsapp_application_updates === undefined;
 
@@ -564,8 +565,8 @@ function WhatsAppSettings() {
     e.preventDefault();
     setBusy(true);
     setMsg(null);
-    const { whatsapp_learner_reminders, ...rest } = v;
-    const { error } = await supabase.from("institution_settings").update({ ...rest, ...(s && "whatsapp_learner_reminders" in s ? { whatsapp_learner_reminders } : {}) } as never).eq("id", true);
+    const { whatsapp_learner_reminders, whatsapp_payment_reminders, ...rest } = v;
+    const { error } = await supabase.from("institution_settings").update({ ...rest, ...(s && "whatsapp_learner_reminders" in s ? { whatsapp_learner_reminders } : {}), ...(s && "whatsapp_payment_reminders" in s ? { whatsapp_payment_reminders } : {}) } as never).eq("id", true);
     setBusy(false);
     if (error) return setMsg({ tone: "red", text: /whatsapp_/.test(error.message) ? "Run update 066 in Supabase first (see the README)." : error.message });
     queryClient.invalidateQueries({ queryKey: ["institution_settings"] });
@@ -594,6 +595,8 @@ function WhatsAppSettings() {
               <Switch k="whatsapp_application_updates" title="Application updates">Application received, being reviewed, provisionally accepted, approved, not successful and enrolled.</Switch>
               <Switch k="whatsapp_document_reminders" title="Document reminders">Approved applicants who have not returned their signed documents.</Switch>
               {s && "whatsapp_learner_reminders" in s && <Switch k="whatsapp_learner_reminders" title="Uniform & stationery reminders">When you press “Send uniform reminder” or “Send stationery reminder” on a learner file.</Switch>}
+              {s && "whatsapp_payment_reminders" in s ? <Switch k="whatsapp_payment_reminders" title="Payment reminders">Automatic payment reminders, and when you tick WhatsApp in Payment reminders – with the outstanding months, late fees, total to pay now and reference.</Switch>
+                : s && <p className="text-xs text-slate-500">Payment reminders on WhatsApp: run update 130 in Supabase first.</p>}
               <p className="text-xs text-slate-500">Learners whose automatic messages are paused get no WhatsApp either. If WhatsApp fails, the email still goes.</p>
               {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
               <Button type="submit" disabled={busy || missing}>{busy ? "Saving…" : "Save"}</Button>

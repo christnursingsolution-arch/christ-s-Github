@@ -313,6 +313,7 @@ const WHATSAPP_TEMPLATES: Record<string, string> = {
   reminder: "cns_documents_reminder",
   uniform_reminder: "cns_uniform_reminder",
   stationery_reminder: "cns_stationery_reminder",
+  "payment-reminder": "cns_payment_reminder",
 };
 
 /** WhatsApp does not allow new lines, tabs or empty values in template fields. */
@@ -336,7 +337,8 @@ async function sendWhatsApp(db: Db, app: Record<string, any>, type: string, fiel
   try {
     const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
     const flag = type === "reminder" ? "whatsapp_document_reminders"
-      : type === "uniform_reminder" || type === "stationery_reminder" ? "whatsapp_learner_reminders" : "whatsapp_application_updates";
+      : type === "uniform_reminder" || type === "stationery_reminder" ? "whatsapp_learner_reminders"
+      : type === "payment-reminder" ? "whatsapp_payment_reminders" : "whatsapp_application_updates";
     // Off until update 066 is run and the switch is on.
     if ((settings as Record<string, unknown> | null)?.[flag] !== true) return;
     if (app.student_id) {
@@ -612,6 +614,27 @@ function fillReminder(t: string, v: Record<string, string>) {
 const textToHtml = (t: string) => t.trim().split(/\n{2,}/).map((para) => `<p>${esc(para).replace(/\n/g, "<br>")}</p>`).join("");
 
 /** The payment reminder email (automatic or sent by the office): own wording, the amounts table, bank details. */
+/** The late months in one line, for SMS and WhatsApp: "Oct 2026 R 830,00 (late fee R 330,00); Nov 2026 R 1 330,00 (late fee R 330,00)". */
+function owingLine(schedule: any[] | undefined, exceptInstalment?: number) {
+  const late = (schedule ?? []).filter((x) => x.status === "overdue" && Number(x.balance) > 0 && x.instalment !== exceptInstalment);
+  return late.map((x) => {
+    const m = new Date(String(x.window_opens).slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-ZA", { month: "short", year: "numeric", timeZone: "Africa/Johannesburg" });
+    return `${m} ${rand(Number(x.balance))}${Number(x.penalty) > 0 ? ` (late fee ${rand(Number(x.penalty))})` : ""}`;
+  }).join("; ");
+}
+
+/** Payment reminder on WhatsApp (template cns_payment_reminder, approved in Meta) – only when switched on. */
+async function paymentWhatsApp(db: Db, st: any, schedule: any[], overdue: number, total: number, next: any) {
+  const lines = owingLine(schedule, next?.instalment);
+  await sendWhatsApp(db, { id: null, student_id: st.id, phone: st.phone, alternative_phone: st.alternative_phone }, "payment-reminder", [
+    String(st.first_names ?? "").trim().split(/\s+/)[0] || "learner",
+    overdue > 0 ? `${rand(overdue)} (${lines})` : "none – thank you",
+    rand(total),
+    next ? fmtDate(next.due_date) : "as soon as possible",
+    payRef(st),
+  ]).catch(() => {});
+}
+
 function paymentReminderHtml(o: {
   institution: string; logoUrl: string | null; siteUrl: string; settings: any; st: any; monthly: boolean; pct: number;
   row: any; overdue: number; total: number; words: string; footer: string; schedule?: any[];
@@ -724,8 +747,10 @@ async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, s
       const { error: le } = await db.from("email_log").insert(row1);
       if (le) { const { message_id: _m, ...older } = row1; await db.from("email_log").insert(older); }
     }
-    await sendSms(db, apiKey, { id: null, student_id: st.id, phone: st.phone }, "payment-reminder",
-      `${institution}: Hi ${st.first_names}, ${kind === "last-day" ? `today is the last day to pay ${rand(total)}` : `please pay ${rand(total)} between ${fmtDate(row.window_opens)} and ${fmtDate(due)}`}. Ref: your name & surname (${payRef(st)}). Fee questions: admin desk only.${monthly && pct > 0 ? ` A ${pct}% late fee applies after the due date.` : ""}`);
+    const lateLine = owingLine(schedule, row.instalment);
+    await sendSms(db, apiKey, { id: null, student_id: st.id, phone: st.phone, alternative_phone: st.alternative_phone }, "payment-reminder",
+      `${institution}: Hi ${st.first_names}, ${kind === "last-day" ? `today is the last day to pay ${rand(total)}` : `please pay ${rand(total)} between ${fmtDate(row.window_opens)} and ${fmtDate(due)}`}.${overdue > 0 ? ` Outstanding ${rand(overdue)}: ${lateLine}.` : ""} Ref: ${payRef(st)}.${overdue > 0 ? " Statement sent by email." : ""} Already paid? Send proof to the office.${monthly && pct > 0 && !overdue ? ` A ${pct}% late fee applies after the due date.` : ""}`.slice(0, 480));
+    await paymentWhatsApp(db, st, schedule, overdue, total, row);
     if (ok) out.sent++; else out.failed++;
     out.details.push(`${st.student_number} (${kind}): ${ok ? "sent" : err}`);
   }
@@ -1548,7 +1573,7 @@ Deno.serve(async (req) => {
     // ------------------------------------------------------------------
     if (run === "payment-reminder-send") {
       if (!(await callerIsAdmin())) return json({ error: "Only administrators can send payment reminders." }, 403);
-      const inp = input as { student_ids?: unknown; subject?: unknown; message?: unknown; sms?: unknown };
+      const inp = input as { student_ids?: unknown; subject?: unknown; message?: unknown; sms?: unknown; whatsapp?: unknown };
       const ids = (Array.isArray(inp.student_ids) ? inp.student_ids : []).filter((x) => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x)).slice(0, 300) as string[];
       const subjectT = typeof inp.subject === "string" ? inp.subject.trim().slice(0, 200) : "";
       const messageT = typeof inp.message === "string" ? inp.message.trim().slice(0, 5000) : "";
@@ -1562,7 +1587,6 @@ Deno.serve(async (req) => {
       for (const id of ids) {
         const { data: st } = await db.from("students").select("*").eq("id", id).maybeSingle();
         if (!st) { out.skipped++; continue; }
-        if (!st.email) { out.skipped++; out.details.push(`${st.first_names} ${st.surname}: no email address`); continue; }
         const { data: plan } = await db.from("student_fee_plans").select("plan").eq("student_id", id).maybeSingle();
         const { data: rows } = plan ? await db.rpc("student_fee_schedule", { _student_id: id }) : { data: [] };
         const schedule = (rows ?? []) as any[];
@@ -1577,19 +1601,24 @@ Deno.serve(async (req) => {
         const html = paymentReminderHtml({ institution, logoUrl, siteUrl: portalSite("students"), settings, st, monthly: plan?.plan === "monthly", pct,
           row: next, overdue, total, words: textToHtml(fillReminder(messageT, vars)), schedule,
           footer: `${esc(institution)} · payment reminder for student ${esc(st.student_number)}` });
-        const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
-          { email: st.email, name: `${st.first_names} ${st.surname}` }, settings?.contact_email ?? null, subject, html);
+        if (!st.email) { out.skipped++; out.details.push(`${st.first_names} ${st.surname}: no email address${inp.sms === true || inp.whatsapp === true ? " (SMS / WhatsApp only)" : ""}`); }
+        const r = st.email ? await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
+          { email: st.email, name: `${st.first_names} ${st.surname}` }, settings?.contact_email ?? null, subject, html) : null;
+        if (r) {
         const logRow = { application_id: null, student_id: st.id, email_type: "payment-reminder-manual", to_email: st.email, subject, success: r.ok, error: r.error,
           message_id: (r as { messageId?: string | null }).messageId ?? null, sent_by: me.id };
         let { error: logErr } = await db.from("email_log").insert(logRow);
         if (logErr) { const { message_id: _m, sent_by: _s, ...older } = logRow; ({ error: logErr } = await db.from("email_log").insert(older)); }
         if (r.ok) out.sent++; else { out.failed++; out.details.push(`${st.first_names} ${st.surname}: ${r.error}`); }
+        }
         if (inp.sms === true) {
           const plain = fillReminder(messageT, vars).replace(/\s+/g, " ").trim();
-          const money = overdue > 0 ? ` Outstanding ${rand(overdue)}; to pay now ${rand(total)}.` : next ? ` Next payment ${rand(total)} by ${fmtDate(next.due_date)}.` : "";
+          const money = overdue > 0 ? ` Outstanding ${rand(overdue)}: ${owingLine(schedule, next?.instalment)}. To pay now ${rand(total)}${next ? ` by ${fmtDate(next.due_date)}` : ""}.`
+            : next ? ` Next payment ${rand(total)} by ${fmtDate(next.due_date)}.` : "";
           await sendSms(db, apiKey, { id: null, student_id: st.id, phone: st.phone, alternative_phone: st.alternative_phone }, "payment-reminder",
-            `${institution}: Hi ${st.first_names}, ${plain}${money} Ref: ${payRef(st)}. Already paid? Send proof to the office.`.slice(0, 320));
+            `${institution}: Hi ${st.first_names}, ${plain}${money} Ref: ${payRef(st)}.${st.email && overdue > 0 ? " Statement sent by email." : ""} Already paid? Send proof to the office.`.slice(0, 480));
         }
+        if (inp.whatsapp === true) await paymentWhatsApp(db, st, schedule, overdue, total, next);
       }
       return json({ sent: out.sent ? "ok" : "", message: `Sent to ${out.sent} learner${out.sent === 1 ? "" : "s"}${out.failed ? `, ${out.failed} failed` : ""}${out.skipped ? `, ${out.skipped} skipped` : ""}.`, ...out });
     }
