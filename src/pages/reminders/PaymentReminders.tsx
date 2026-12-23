@@ -168,7 +168,7 @@ function History() {
 }
 
 // ------------------------------------------------------------------ send our own
-const DEFAULT_MESSAGE = "This is a friendly reminder about your school fees. Please see the amount to pay below and pay as soon as possible, using your name and surname as reference.\n\nThank you.";
+const DEFAULT_MESSAGE = "This is a friendly reminder about your school fees. Please see the amount to pay below. School fees are payable from the 25th of this month until the 7th of next month. If you pay later, it will be considered a late payment and a 33% penalty fee will apply. Please use your name and surname as reference.\n\nThank you.";
 
 function SendReminder({ onSent }: { onSent: () => void }) {
   const learners = useLearners();
