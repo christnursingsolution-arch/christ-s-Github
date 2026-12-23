@@ -15,15 +15,28 @@ const TYPES = ["payment-reminder", "payment-reminder-manual", "sms:payment-remin
 const isEmail = (t: string) => !t.startsWith("sms:") && !t.startsWith("whatsapp:");
 
 type Log = EmailDeliveryInfo & { id: string; student_id: string | null; email_type: string; to_email: string; subject: string; error: string | null; created_at: string; sent_by?: string | null };
-interface Learner { id: string; first_names: string; surname: string; student_number: string; email: string | null; phone: string | null; status: string; qualification_id: string | null }
+interface Learner { id: string; first_names: string; surname: string; student_number: string; email: string | null; phone: string | null; status: string; qualification_id: string | null; starts_on?: string | null }
 
 function useLearners() {
   return useQuery({
     queryKey: ["reminder-learners"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("students").select("id, first_names, surname, student_number, email, phone, status, qualification_id").order("first_names");
-      if (error) throw error;
-      return (data ?? []) as Learner[];
+      const [st, gr, pl] = await Promise.all([
+        supabase.from("students").select("id, first_names, surname, student_number, email, phone, status, qualification_id, group_id").order("first_names"),
+        supabase.from("learner_groups").select("id, start_date"),
+        supabase.from("student_fee_plans").select("student_id, first_month"),
+      ]);
+      if (st.error) throw st.error;
+      // Not started yet: the class starts later, or the first school fees month is still to come – no school fees due.
+      const today = new Date().toISOString().slice(0, 10);
+      const start = new Map(((gr.data ?? []) as { id: string; start_date: string | null }[]).map((g) => [g.id, g.start_date]));
+      const first = new Map(((pl.data ?? []) as { student_id: string; first_month: string }[]).map((p) => [p.student_id, p.first_month]));
+      return ((st.data ?? []) as (Learner & { group_id: string | null })[]).map((l) => {
+        const g = l.group_id ? start.get(l.group_id) : null;
+        const f = first.get(l.id);
+        const startsOn = g && g > today ? g : f && f.slice(0, 7) > today.slice(0, 7) ? f : null;
+        return { ...l, starts_on: startsOn };
+      });
     },
   });
 }
@@ -204,8 +217,10 @@ function SendReminder({ onSent }: { onSent: () => void }) {
 
   const acc = useMemo(() => new Map((accounts.data ?? []).map((a) => [a.student_id, a])), [accounts.data]);
   // Only learners who have not paid this month (or have late fees): someone who already paid gets no reminder.
-  const inCourse = (learners.data ?? []).filter((l) => (l.status === "active" || l.status === "pending") && acc.has(l.id))
+  const inCourseAll = (learners.data ?? []).filter((l) => (l.status === "active" || l.status === "pending") && acc.has(l.id))
     .filter((l) => !course || l.qualification_id === course);
+  const notStarted = inCourseAll.filter((l) => l.starts_on);
+  const inCourse = inCourseAll.filter((l) => !l.starts_on);
   const paidUp = inCourse.filter((l) => !owesNow(acc.get(l.id)!)).length;
   const list = inCourse
     .filter((l) => { const a = acc.get(l.id)!; return only === "all" ? owesNow(a) : only === "overdue" ? Number(a.overdue_balance) > 0 : Number(a.overdue_balance) <= 0 && thisMonthDue(a); })
@@ -262,6 +277,7 @@ function SendReminder({ onSent }: { onSent: () => void }) {
             <span className="text-slate-600"><strong>{picked.size}</strong> ticked{lateCount ? ` · ${lateCount} with outstanding fees` : ""}</span>
           </div>
           {paidUp > 0 && <p className="text-xs text-brand-700">{paidUp} learner{paidUp === 1 ? " has" : "s have"} already paid for this month – they are not listed and get no reminder.</p>}
+          {notStarted.length > 0 && <p className="text-xs text-slate-500">{notStarted.length} learner{notStarted.length === 1 ? " has" : "s have"} not started yet (e.g. starting in {new Date(notStarted[0].starts_on! + "T12:00:00").getFullYear()}) – no school fees are due yet, so they are not listed and get no reminder.</p>}
           {learners.isLoading || accounts.isLoading ? <Spinner /> : accounts.error ? <Alert>{friendlyError(accounts.error)}</Alert> : !list.length ? (
             <p className="text-sm text-slate-500">No learners in this list.</p>
           ) : (
@@ -374,8 +390,10 @@ function PaidThisMonth() {
   const [find, setFind] = useState("");
   const acc = useMemo(() => new Map((accounts.data ?? []).map((a) => [a.student_id, a])), [accounts.data]);
   const qName = useMemo(() => new Map((quals.data ?? []).map((q) => [q.id, q.title])), [quals.data]);
-  const inCourse = (learners.data ?? []).filter((l) => (l.status === "active" || l.status === "pending") && acc.has(l.id))
+  const inCourseAll = (learners.data ?? []).filter((l) => (l.status === "active" || l.status === "pending") && acc.has(l.id))
     .filter((l) => !course || l.qualification_id === course);
+  const notStarted = inCourseAll.filter((l) => l.starts_on);
+  const inCourse = inCourseAll.filter((l) => !l.starts_on);
   const paid = inCourse.filter((l) => !owesNow(acc.get(l.id)!))
     .filter((l) => !find.trim() || `${l.first_names} ${l.surname} ${l.student_number}`.toLowerCase().includes(find.trim().toLowerCase()));
   const notPaid = inCourse.filter((l) => owesNow(acc.get(l.id)!)).length;
@@ -400,6 +418,7 @@ function PaidThisMonth() {
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-slate-100 px-4 py-2 text-sm">
           <span className="text-brand-700"><strong>{inCourse.length - notPaid}</strong> paid for this month</span>
           <span className="text-red-700"><strong>{notPaid}</strong> not paid yet / late</span>
+          {notStarted.length > 0 && <span className="text-slate-500"><strong>{notStarted.length}</strong> not started yet – no school fees due</span>}
           {paid.length > 0 && <button className="ml-auto text-xs font-semibold text-brand-700 underline" onClick={csv}>Download list (Excel)</button>}
         </div>
       </Card>

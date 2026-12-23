@@ -23,7 +23,13 @@ begin
   if not public.has_role(auth.uid(), 'super_admin') then
     raise exception 'Only Management can see the academy totals';
   end if;
-  for r in select fp.student_id as sid from public.student_fee_plans fp loop
+  -- Learners whose class only starts after this month are not counted (no school fees yet).
+  for r in select fp.student_id as sid
+             from public.student_fee_plans fp
+             join public.students st on st.id = fp.student_id
+             left join public.learner_groups g on g.id = st.group_id
+            where fp.first_month <= m_end
+              and (g.start_date is null or g.start_date <= m_end) loop
     select r.sid,
            coalesce(sum(s.amount)  filter (where s.window_opens between m_start and m_end), 0),
            coalesce(sum(s.penalty) filter (where s.window_opens between m_start and m_end), 0),

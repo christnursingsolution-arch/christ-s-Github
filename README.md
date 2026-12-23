@@ -1043,7 +1043,7 @@ upload, read only – signed at the academy, or read only – for information.
 - **SMS:** your message, the late months with their late fees, the total to pay now and the reference. Switch: *Communication → SMS → Payment reminders*.
 - **WhatsApp:** template `cns_payment_reminder` (approve it in Meta). Switch: *Communication → WhatsApp → Payment reminders* (update 130).
 
-### Update 131 – Expected school fees for the month
+### Update 131 – Expected school fees for the month (learners who have not started are not counted)
 - *Finance → Monthly report* has a bar showing the **school fees expected** for the month.
   - "The month" is the month whose payment window opens on the 25th, with the 7th of the next month as the last day.
   - The bar shows how much is **paid**, how much is **still to come**, and how many learners have paid.

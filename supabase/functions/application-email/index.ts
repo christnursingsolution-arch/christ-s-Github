@@ -614,6 +614,14 @@ function fillReminder(t: string, v: Record<string, string>) {
 const textToHtml = (t: string) => t.trim().split(/\n{2,}/).map((para) => `<p>${esc(para).replace(/\n/g, "<br>")}</p>`).join("");
 
 /** The payment reminder email (automatic or sent by the office): own wording, the amounts table, bank details. */
+/** The learner's class has not started yet (start date in the future): no school fees are due, so no payment reminder. */
+async function notStartedYet(db: Db, st: { group_id?: string | null }) {
+  if (!st.group_id) return false;
+  const { data: g } = await db.from("learner_groups").select("start_date").eq("id", st.group_id).maybeSingle();
+  const start = (g as { start_date?: string | null } | null)?.start_date;
+  return !!start && String(start).slice(0, 10) > new Date().toISOString().slice(0, 10);
+}
+
 /** The "View my account" button in payment reminders – off until the student portal is launched; set to true then. */
 const SHOW_ACCOUNT_BUTTON = false;
 
@@ -693,12 +701,13 @@ async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, s
   const pct = Number(settings?.late_penalty_percent ?? 33);
 
   const { data: plans } = await db.from("student_fee_plans")
-    .select("*, students(id, first_names, surname, email, phone, student_number, status)");
+    .select("*, students(id, first_names, surname, email, phone, alternative_phone, student_number, status, group_id)");
   const paused = await pausedLearners(db);
   for (const plan of plans ?? []) {
     const st = plan.students;
     if (!st || !["pending", "active"].includes(st.status)) continue;
     if (paused.has(st.id)) continue;
+    if (String(plan.first_month).slice(0, 7) > today.slice(0, 7) || await notStartedYet(db, st)) continue;
     const { data: rows, error } = await db.rpc("student_fee_schedule", { _student_id: st.id });
     if (error) { out.failed++; out.details.push(`${st.student_number}: ${error.message}`); continue; }
     const schedule = (rows ?? []) as any[];
@@ -1590,7 +1599,10 @@ Deno.serve(async (req) => {
       for (const id of ids) {
         const { data: st } = await db.from("students").select("*").eq("id", id).maybeSingle();
         if (!st) { out.skipped++; continue; }
-        const { data: plan } = await db.from("student_fee_plans").select("plan").eq("student_id", id).maybeSingle();
+        const { data: plan } = await db.from("student_fee_plans").select("plan, first_month").eq("student_id", id).maybeSingle();
+        if ((plan && String(plan.first_month).slice(0, 7) > new Date().toISOString().slice(0, 7)) || await notStartedYet(db, st)) {
+          out.skipped++; out.details.push(`${st.first_names} ${st.surname}: has not started yet – no school fees due`); continue;
+        }
         const { data: rows } = plan ? await db.rpc("student_fee_schedule", { _student_id: id }) : { data: [] };
         const schedule = (rows ?? []) as any[];
         const overdue = schedule.filter((x) => x.status === "overdue").reduce((n, x) => n + Number(x.balance), 0);
