@@ -130,9 +130,11 @@ function usePaymentReminders(studentId: string, enabled: boolean) {
 
 /** Learner: pay tuition online with PayFast. */
 function PayOnlineBox({ rows, outstanding }: { rows: FeeScheduleRow[]; outstanding: number }) {
-  const dueNow = rows.filter((r) => r.status === "overdue" || r.status === "open").reduce((s, r) => s + Number(r.balance), 0);
-  const nextUp = rows.find((r) => r.status === "upcoming" && Number(r.balance) > 0);
-  const suggested = Math.round((dueNow > 0 ? dueNow : Number(nextUp?.balance ?? outstanding)) * 100) / 100;
+  // Full amount: everything late (with late fees) + this month's fees, or the next school fees.
+  const late = rows.filter((r) => r.status === "overdue").reduce((s, r) => s + Number(r.balance), 0);
+  const nextUp = rows.find((r) => (r.status === "open" || r.status === "upcoming") && Number(r.balance) > 0);
+  const dueNow = late + Number(nextUp?.status === "open" ? nextUp.balance : 0);
+  const suggested = Math.round(Math.min(outstanding, late + Number(nextUp?.balance ?? 0)) * 100) / 100;
   const [choice, setChoice] = useState<"due" | "all" | "other">("due");
   const [other, setOther] = useState("");
   const amount = choice === "due" ? suggested : choice === "all" ? outstanding : Number(other);
@@ -208,9 +210,9 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
               {penalties > 0 && <div className="text-xs text-red-600">Penalties charged: {formatRand(penalties)}</div>}
             </div>
             <div className="rounded-xl bg-gold-100 p-3">
-              <div className="text-xs text-slate-500">Next payment</div>
-              <div className="text-lg font-bold text-brand-900">{next ? formatRand(next.balance) : "—"}</div>
-              {next && <div className="text-xs text-slate-600">{formatDate(next.window_opens)} – {formatDate(next.due_date)}</div>}
+              <div className="text-xs text-slate-500">Next payment (full amount)</div>
+              <div className="text-lg font-bold text-brand-900">{toPay > 0 ? formatRand(toPay) : "—"}</div>
+              {next && <div className="text-xs text-slate-600">{overdue > 0 ? `Incl. outstanding ${formatRand(overdue)} · ` : ""}{formatDate(next.window_opens)} – {formatDate(next.due_date)}</div>}
             </div>
           </div>
           {!editable && st?.payfast_enabled && outstanding > 0 && <PayOnlineBox rows={rows} outstanding={outstanding} />}
@@ -337,19 +339,13 @@ export function NextPaymentCard({ student }: { student: Student }) {
           {next ? (
             <div className={cn("rounded-xl p-4", open ? "bg-gold-100" : "bg-brand-50")}>
               <div className="text-xs font-bold uppercase tracking-wide text-slate-600">{open ? "Payment due now" : "Next payment"}</div>
-              <div className="text-2xl font-bold text-brand-900">{formatRand(next.balance)}</div>
+              <div className="text-2xl font-bold text-brand-900">{formatRand(payNow)}</div>
+              {lateAmount > 0 && <div className="text-sm font-medium text-slate-700">Full amount: outstanding {formatRand(lateAmount)} + {open ? "this month" : "next school fees"} {formatRand(next.balance)}</div>}
               <div className="text-sm text-slate-700">{open ? <>Pay by <strong>{formatDate(next.due_date)}</strong>.</> : <>Pay between <strong>{formatDate(next.window_opens)}</strong> and <strong>{formatDate(next.due_date)}</strong>.</>}
                 {pct > 0 && plan.data.plan === "monthly" ? ` A ${pct}% late fee is added if it is not paid in full by then.` : ""}</div>
             </div>
           ) : lateAmount === 0 && (
             <div className="rounded-xl bg-brand-50 p-4 text-sm font-semibold text-brand-800">✔ You are up to date. Thank you!</div>
-          )}
-          {payNow > 0 && (lateAmount > 0 && next) && (
-            <div className="rounded-xl border-2 border-brand-700 bg-white p-4">
-              <div className="text-xs font-bold uppercase tracking-wide text-brand-800">Total to pay now</div>
-              <div className="text-2xl font-bold text-brand-900">{formatRand(payNow)}</div>
-              <div className="text-sm text-slate-700">Outstanding {formatRand(lateAmount)} + {open ? "this month" : "next school fees"} {formatRand(next.balance)}</div>
-            </div>
           )}
           {canPayfast && payNow >= 10 && (
             <>
