@@ -15,6 +15,7 @@ import { HoursProgress } from "@/components/HoursProgress";
 import { AssessmentsPanel } from "@/components/AssessmentsPanel";
 import { PracticalPanel } from "@/components/PracticalPanel";
 import { PortalSummary, NoticesBoard } from "@/pages/portal/PortalSummary";
+import { MyGraduationCard } from "@/components/MyGraduationCard";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { CardFront, cardDataFor, loadPhotos } from "@/components/StudentCard";
 import { useGroups, useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
@@ -52,6 +53,7 @@ export default function MyProfile() {
       )}
       <PhotoConsent student={s} />
       <PortalSummary student={s} />
+      <div className="mt-4 empty:hidden"><MyGraduationCard studentId={s.id} /></div>
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
         <NoticesBoard />

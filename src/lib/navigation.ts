@@ -155,9 +155,8 @@ export const NAV_ITEMS: NavItem[] = [
     planned: ["KM, PM and WEM progress per learner", "Portfolio of Evidence tracking", "Internal moderation records", "Learner feedback and evaluations", "Workplace exposure records", "Reports by qualification, cohort and learner"] },
   { key: "website", label: "Website", path: "/website", icon: Globe, roles: MGMT, phase: "live", section: "ACADEMY",
     summary: "Your public website: courses, adverts, news and enquiries.", planned: [] },
-  { key: "graduation", label: "Graduation", path: "/graduation", icon: GraduationCap, roles: MGMT, phase: 6, section: "ACADEMY",
-    summary: "Eligibility, fees and certificates.",
-    planned: ["Graduation eligibility check", "Outstanding academic and financial requirements", "Graduation fees and attendance", "Certificate numbers, preparation and collection", "Replacement certificate requests"] },
+  { key: "graduation", label: "Graduation", path: "/graduation", icon: GraduationCap, roles: MGMT, phase: "live", section: "ACADEMY",
+    summary: "Who is ready to graduate, ceremonies, graduation fees, certificate numbers and collection, replacement certificates.", planned: [] },
   // OVERSIGHT
   { key: "reports", label: "Reports", path: "/reports", icon: BarChart3, roles: ADMIN, phase: "live", section: "OVERSIGHT",
     summary: "Learners, admissions, attendance, results and money – with charts, Excel and PDF.", planned: [] },

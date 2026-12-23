@@ -1024,3 +1024,13 @@ upload, read only – signed at the academy, or read only – for information.
 - Run `supabase/migrations/20261222000127_one_person_one_file.sql` once.
 - Learners → Duplicates (Management / administrators): learners and applications with the same ID / passport number, or the same name with the same cellphone or email. Choose the record to keep and merge: registers, payments, fees, documents, forms, marks, messages and the login move to it; the duplicate is removed. An application is linked to the existing learner.
 - A learner can no longer be added with an ID / passport number another learner already has (spaces and dashes ignored), and enrolling an application finds the existing learner the same way.
+
+## Update 128 – Graduation
+
+- Run `supabase/migrations/20261223000128_graduation.sql` once.
+- Academy → Graduation (Management):
+  1. **Who is ready?** – per learner: attendance, KM / PM / WM hours, results still not yet competent, required documents and fees owing. Tick and approve; each graduate gets a certificate number (CNS-2026-0001 …). Learners who are not ready can only be approved with a reason, which is kept.
+  2. **Graduates & certificates** – ceremony, attending, graduation fee paid, certificate being prepared → ready → collected (with who collected it). After the ceremony: Mark as graduated (learner file becomes Completed).
+  3. **Ceremonies** – date, venue, graduation fee, notes.
+  4. **Replacement certificates** – requests, fee, printed (new number), collected.
+- Learners see “You are approved to graduate” with the ceremony, fee and certificate status in their portal.

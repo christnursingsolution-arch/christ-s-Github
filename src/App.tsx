@@ -52,6 +52,7 @@ import Courses from "@/pages/settings/Courses";
 import LearnerScores from "@/pages/students/LearnerScores";
 import Duplicates from "@/pages/students/Duplicates";
 import LearnerReport from "@/pages/students/LearnerReport";
+import Graduation from "@/pages/graduation/Graduation";
 import History from "@/pages/history/History";
 import SystemUse from "@/pages/usage/SystemUse";
 import { PresenceBeat } from "@/hooks/usePresence";
@@ -176,6 +177,7 @@ export default function App() {
               <Route path="leads/:id" element={<RequireRole roles={ADMIN}><LeadDetail /></RequireRole>} />
               <Route path="licences" element={<RequireRole roles={ADMIN}><CouncilLicences /></RequireRole>} />
               <Route path="scores" element={<RequireRole roles={STAFF}><LearnerScores /></RequireRole>} />
+              <Route path="graduation" element={<RequireRole roles={["super_admin"]}><Graduation /></RequireRole>} />
               <Route path="duplicates" element={<RequireRole roles={ADMIN}><Duplicates /></RequireRole>} />
               <Route path="students/:id" element={<RequireRole roles={STAFF}><StudentProfile /></RequireRole>} />
               <Route path="students/:id/report" element={<RequireRole roles={STAFF}><LearnerReport /></RequireRole>} />

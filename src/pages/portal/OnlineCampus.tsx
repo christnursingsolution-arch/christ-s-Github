@@ -16,6 +16,7 @@ import { cn, formatDate, shortTime } from "@/lib/utils";
 import MyOnlineLearning from "./MyOnlineLearning";
 import MyClasses from "./MyClasses";
 import { NoticesBoard } from "./PortalSummary";
+import { MyGraduationCard } from "@/components/MyGraduationCard";
 import { NotLinked } from "./MyAttendance";
 
 const STANDING: Record<string, string> = { excellent: "Excellent", good: "Good", satisfactory: "Satisfactory" };
@@ -103,6 +104,7 @@ export default function OnlineCampus() {
           </Link>
         </nav>
         <div className="min-w-0 flex-1 bg-slate-50/60 p-4 sm:p-6">
+          {view === "home" && <div className="mb-4 empty:hidden"><MyGraduationCard studentId={s.id} /></div>}
           {view === "home" && <Home student={s} go={go} />}
           {view === "programme" && <Programme student={s} />}
           {view === "materials" && <Section title="Learning Materials" sub="Your textbook, notes, videos and links. Open them any time."><MyOnlineLearning only="materials" embedded /></Section>}
