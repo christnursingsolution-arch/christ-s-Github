@@ -194,9 +194,15 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
         <>
           <div className="grid gap-3 border-b border-slate-100 p-5 sm:grid-cols-3">
             <div className="rounded-xl bg-brand-50 p-3">
-              <div className="text-xs text-slate-500">To pay now</div>
-              <div className="text-lg font-bold text-brand-900">{formatRand(owingNow)}</div>
-              <div className="text-xs text-slate-600">{later > 0 ? `${formatRand(later)} still to come in later months (not late)` : outstanding === 0 ? "Everything is paid" : ""}</div>
+              {owingNow > 0 || !next ? <>
+                <div className="text-xs text-slate-500">{overdue > 0 ? "To pay now (incl. late fees)" : "To pay now"}</div>
+                <div className="text-lg font-bold text-brand-900">{owingNow > 0 ? formatRand(owingNow) : "Fully paid"}</div>
+                <div className="text-xs text-slate-600">{later > 0 ? `${formatRand(later)} still to come in later months (not late)` : outstanding === 0 ? "All school fees are paid" : ""}</div>
+              </> : <>
+                <div className="text-xs text-slate-500">Next school fees</div>
+                <div className="text-lg font-bold text-brand-900">{formatRand(next.balance)}</div>
+                <div className="text-xs text-slate-600">Pay {formatDate(next.window_opens)} – {formatDate(next.due_date)}. Nothing is late.</div>
+              </>}
             </div>
             <div className={overdue > 0 ? "rounded-xl bg-red-50 p-3" : "rounded-xl bg-brand-50 p-3"}>
               <div className="text-xs text-slate-500">Overdue (incl. penalties)</div>
@@ -307,7 +313,8 @@ export function NextPaymentCard({ student }: { student: Student }) {
   const open = rows.find((r) => r.status === "open" && Number(r.balance) > 0);
   const upcoming = rows.find((r) => r.status === "upcoming" && Number(r.balance) > 0);
   const next = open ?? upcoming;
-  const payNow = Math.round((lateAmount + Number(open?.balance ?? 0)) * 100) / 100;
+  // Late fees plus this month; when nothing is due yet, the next school fees can be paid in advance.
+  const payNow = Math.round((lateAmount + Number((open ?? (lateAmount > 0 ? undefined : upcoming))?.balance ?? 0)) * 100) / 100;
   const pct = Number(st?.late_penalty_percent ?? 0);
   // PayFast: online learners always; other learners only when a payment is late (else EFT / bank deposit).
   const online = useIsOnlineLearner();

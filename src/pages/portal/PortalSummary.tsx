@@ -42,6 +42,8 @@ export function PortalSummary({ student }: { student: Student }) {
   const lastPaid = fees.filter((r) => r.paid_on).map((r) => r.paid_on!).sort().at(-1);
   const overdue = fees.some((r) => r.status === "overdue");
   const nextPay = fees.find((r) => r.status === "open" || r.status === "overdue");
+  // Nothing to pay now: show the next school fees (never R 0,00 while months are still to come).
+  const coming = fees.find((r) => r.status === "upcoming" && Number(r.balance) > 0);
   const live = nextOnline && now >= sessionStart(nextOnline).getTime() - 15 * 60e3;
 
   return (
@@ -52,9 +54,9 @@ export function PortalSummary({ student }: { student: Student }) {
       {online !== true && <Tile to="/my-attendance" icon={<CalendarCheck className="h-4 w-4" />} label="Attendance" alert={needsProof > 0}
         value={rows.length ? `${Math.round((attended / rows.length) * 100)}%` : "—"}
         sub={needsProof > 0 ? <span className="font-semibold text-red-700">{needsProof} absence{needsProof === 1 ? "" : "s"} need proof</span> : `${attended} of ${rows.length} classes attended`} />}
-      <Tile to="/my-payments" icon={<Wallet className="h-4 w-4" />} label="Fees to pay now" alert={overdue}
-        value={plan.data ? formatRand(outstanding) : "—"}
-        sub={!plan.data ? "Payment plan not set up yet" : overdue ? <span className="font-semibold text-red-700">A payment is late</span> : nextPay ? `Next: ${formatRand(nextPay.balance)} by ${formatDate(nextPay.due_date)}` : lastPaid ? `Up to date · last paid ${formatDate(lastPaid)}` : "Up to date"} />
+      <Tile to="/my-payments" icon={<Wallet className="h-4 w-4" />} label={overdue ? "Late fees to pay now" : outstanding > 0 || !coming ? "Fees to pay now" : "Next school fees"} alert={overdue}
+        value={!plan.data ? "—" : outstanding > 0 ? formatRand(outstanding) : coming ? formatRand(coming.balance) : "Fully paid"}
+        sub={!plan.data ? "Payment plan not set up yet" : overdue ? <span className="font-semibold text-red-700">A payment is late – late fees included</span> : nextPay ? `Pay by ${formatDate(nextPay.due_date)}` : coming ? `Pay ${formatDate(coming.window_opens)} – ${formatDate(coming.due_date)}${lastPaid ? ` · last paid ${formatDate(lastPaid)}` : ""}` : lastPaid ? `All school fees paid · last paid ${formatDate(lastPaid)}` : "All school fees paid"} />
       <Tile to="/messages" icon={<MessageCircle className="h-4 w-4" />} label="Messages" alert={unread > 0}
         value={unread ? `${unread} new` : "No new messages"} sub="Fee questions: admin desk only" />
     </div>
