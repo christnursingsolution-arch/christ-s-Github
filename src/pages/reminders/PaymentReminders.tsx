@@ -179,7 +179,7 @@ function SendReminder({ onSent }: { onSent: () => void }) {
     queryFn: async () => {
       const { data, error } = await supabase.rpc("fee_accounts");
       if (error) throw error;
-      return (data ?? []) as { student_id: string; outstanding: number; overdue_balance: number; penalties: number; months_overdue: number }[];
+      return (data ?? []) as { student_id: string; outstanding: number; overdue_balance: number; penalties: number; months_overdue: number; next_due_date: string | null; next_due_amount: number | null }[];
     },
   });
   const [course, setCourse] = useState("");
@@ -193,9 +193,15 @@ function SendReminder({ onSent }: { onSent: () => void }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const acc = useMemo(() => new Map((accounts.data ?? []).map((a) => [a.student_id, a])), [accounts.data]);
-  const list = (learners.data ?? []).filter((l) => (l.status === "active" || l.status === "pending") && acc.has(l.id))
-    .filter((l) => !course || l.qualification_id === course)
-    .filter((l) => { const a = acc.get(l.id)!; return only === "all" ? Number(a.outstanding) > 0 : only === "overdue" ? Number(a.overdue_balance) > 0 : Number(a.overdue_balance) === 0 && Number(a.outstanding) > 0; })
+  // Only learners who have not paid this month (or have late fees): someone who already paid gets no reminder.
+  const thisMonthDue = (a: { next_due_date: string | null; next_due_amount: number | null }) =>
+    !!a.next_due_date && Number(a.next_due_amount ?? 0) > 0 && (new Date(a.next_due_date).getTime() - Date.now()) / 86400_000 <= 31;
+  const owesNow = (a: Parameters<typeof thisMonthDue>[0] & { overdue_balance: number }) => Number(a.overdue_balance) > 0 || thisMonthDue(a);
+  const inCourse = (learners.data ?? []).filter((l) => (l.status === "active" || l.status === "pending") && acc.has(l.id))
+    .filter((l) => !course || l.qualification_id === course);
+  const paidUp = inCourse.filter((l) => !owesNow(acc.get(l.id)!)).length;
+  const list = inCourse
+    .filter((l) => { const a = acc.get(l.id)!; return only === "all" ? owesNow(a) : only === "overdue" ? Number(a.overdue_balance) > 0 : Number(a.overdue_balance) <= 0 && thisMonthDue(a); })
     .filter((l) => !find.trim() || `${l.first_names} ${l.surname} ${l.student_number}`.toLowerCase().includes(find.trim().toLowerCase()));
   const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const first = (learners.data ?? []).find((l) => picked.has(l.id));
@@ -231,7 +237,7 @@ function SendReminder({ onSent }: { onSent: () => void }) {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card>
-        <CardHeader title="1. Choose the learners" description="Each learner's amounts come from their own account (their portal)." />
+        <CardHeader title="1. Choose the learners" description="Only learners who have not paid this month, or have late fees, are listed. Amounts come from each learner's own account." />
         <div className="space-y-3 p-4">
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Course"><Select value={course} onChange={(e) => { setCourse(e.target.value); setPicked(new Set()); }}>
@@ -239,7 +245,7 @@ function SendReminder({ onSent }: { onSent: () => void }) {
               {(quals.data ?? []).map((q) => <option key={q.id} value={q.id}>{q.title}</option>)}
             </Select></Field>
             <Field label="Show"><Select value={only} onChange={(e) => { setOnly(e.target.value as typeof only); setPicked(new Set()); }}>
-              <option value="all">Everyone who still has fees to pay</option><option value="overdue">Only with outstanding (late) fees</option><option value="normal">Only normal fees (nothing late)</option>
+              <option value="all">Everyone who has not paid this month</option><option value="overdue">Only with outstanding (late) fees</option><option value="normal">Only this month's fee (nothing late)</option>
             </Select></Field>
             <Field label="Search"><Input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Name or number" /></Field>
           </div>
@@ -248,6 +254,7 @@ function SendReminder({ onSent }: { onSent: () => void }) {
             {picked.size > 0 && <button className="text-slate-600 underline" onClick={() => setPicked(new Set())}>Untick all</button>}
             <span className="text-slate-600"><strong>{picked.size}</strong> ticked{lateCount ? ` · ${lateCount} with outstanding fees` : ""}</span>
           </div>
+          {paidUp > 0 && <p className="text-xs text-brand-700">{paidUp} learner{paidUp === 1 ? " has" : "s have"} already paid for this month – they are not listed and get no reminder.</p>}
           {learners.isLoading || accounts.isLoading ? <Spinner /> : accounts.error ? <Alert>{friendlyError(accounts.error)}</Alert> : !list.length ? (
             <p className="text-sm text-slate-500">No learners in this list.</p>
           ) : (
@@ -267,7 +274,10 @@ function SendReminder({ onSent }: { onSent: () => void }) {
                         {late ? <>
                           <span className="block font-semibold text-red-700">Outstanding {formatRand(a.overdue_balance)}</span>
                           {(Number(a.months_overdue) > 0 || Number(a.penalties) > 0) && <span className="block text-red-600">{Number(a.months_overdue) > 0 ? `${a.months_overdue} month${a.months_overdue === 1 ? "" : "s"} late` : ""}{Number(a.months_overdue) > 0 && Number(a.penalties) > 0 ? " · " : ""}{Number(a.penalties) > 0 ? `late fees ${formatRand(a.penalties)}` : ""}</span>}
-                        </> : <span className="block font-semibold text-brand-700">Normal fees</span>}
+                        </> : <>
+                          <span className="block font-semibold text-slate-800">This month {formatRand(a.next_due_amount ?? 0)}</span>
+                          {a.next_due_date && <span className="block text-slate-500">pay by {formatDate(a.next_due_date)}</span>}
+                        </>}
                       </span>
                     </label>
                   </li>
@@ -286,7 +296,7 @@ function SendReminder({ onSent }: { onSent: () => void }) {
             <div className="mb-1 font-semibold text-brand-900">Added to every email automatically:</div>
             <ul className="list-inside list-disc space-y-0.5">
               <li><strong>Outstanding fees:</strong> a <strong>school fees statement</strong> – every late month, its school fee, late fee, what was paid and what is still owing, plus this month, the outstanding total and the total to pay now.</li>
-              <li><strong>Only normal fees:</strong> a reminder of the next payment and the dates to pay.</li>
+              <li><strong>Only this month's fee:</strong> a reminder of this month's payment and the dates to pay.</li>
               <li>The bank details and their payment reference (name and surname).</li>
               <li>“Already paid? Send your proof of payment” – added only if your message does not already ask for it. They can reply to the email with the proof (it arrives in Email) or hand it in at the office.</li>
             </ul>

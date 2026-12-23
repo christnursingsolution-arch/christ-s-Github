@@ -1596,6 +1596,9 @@ Deno.serve(async (req) => {
         const overdue = schedule.filter((x) => x.status === "overdue").reduce((n, x) => n + Number(x.balance), 0);
         const next = schedule.find((x) => (x.status === "open" || x.status === "upcoming") && Number(x.balance) > 0) ?? null;
         const total = Math.round((overdue + Number(next?.balance ?? 0)) * 100) / 100;
+        // Already paid for this month (nothing late, the next payment is more than a month away): no reminder.
+        const dueInDays = next ? (new Date(String(next.due_date).slice(0, 10)).getTime() - Date.now()) / 86400_000 : Infinity;
+        if (overdue <= 0 && dueInDays > 31) { out.skipped++; out.details.push(`${st.first_names} ${st.surname}: already paid for this month – no reminder`); continue; }
         const vars = { name: String(st.first_names ?? ""), amount: rand(total), month_fee: rand(Number(next?.balance ?? 0)), overdue: rand(overdue),
           opens: next ? fmtDate(next.window_opens) : "", due: next ? fmtDate(next.due_date) : "", reference: payRef(st), late_fee: `${pct}%`, student_number: String(st.student_number ?? "") };
         const subject = subjectT ? fillReminder(subjectT, vars)
