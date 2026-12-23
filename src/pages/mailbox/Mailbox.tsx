@@ -6,6 +6,7 @@ import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, Spinn
 import { sendLoginEmail, supabase } from "@/lib/supabase";
 import { useInstitutionSettings } from "@/hooks/useReferenceData";
 import { useAuth } from "@/hooks/useAuth";
+import { EmailCounter } from "@/components/EmailCounter";
 import { cn, formatDateTime } from "@/lib/utils";
 
 interface Mail {
@@ -311,6 +312,7 @@ export default function Mailbox() {
     <div>
       <PageHeader title="Email" description="Write to anyone and read the emails that come in – all inside the system."
         actions={<Button variant="gold" onClick={() => { setComposing(true); setCurrent(null); }}><PenSquare className="h-4 w-4" /> New email</Button>} />
+      <EmailCounter />
 
       <div className="grid gap-4 lg:grid-cols-[360px_1fr]">
         {/* Conversations */}
