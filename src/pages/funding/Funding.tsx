@@ -77,7 +77,7 @@ export default function FundingPage() {
     <div>
       <PageHeader title="Funding & sponsors" description="Where to apply for funding for learners who cannot afford their fees, and companies that could sponsor them. The bell tells you when something opens, closes soon, usually opens this month, or needs a follow-up."
         actions={<>
-          <Link to="/funding/proposal" className="inline-flex h-10 items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-brand-800 hover:bg-brand-50"><FileText className="h-4 w-4" /> Proposal letter</Link>
+          <Link to="/funding/proposal" className="inline-flex h-10 items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-brand-800 hover:bg-brand-50"><FileText className="h-4 w-4" /> Letters to companies</Link>
           <Button onClick={() => setEdit("new")}><Plus className="h-4 w-4" /> Add</Button>
         </>} />
       {list.error ? <Alert>{/funding_opportunities/.test((list.error as Error).message) ? "Run database update 133 in Supabase first." : friendlyError(list.error)}</Alert> : null}
@@ -150,7 +150,7 @@ export default function FundingPage() {
                 </dl>
                 <div className="mt-2 flex flex-wrap gap-3">
                   {f.website && <a href={f.website} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 underline"><ExternalLink className="h-3 w-3" /> Website</a>}
-                  {f.kind === "sponsor" && <Link to={`/funding/proposal?f=${f.id}`} className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 underline"><FileText className="h-3 w-3" /> Proposal letter</Link>}
+                  {f.kind === "sponsor" && <Link to={`/funding/proposal?f=${f.id}${["to_contact", "contacted"].includes(f.status) ? "" : "&m=proposal"}`} className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 underline"><FileText className="h-3 w-3" /> {["to_contact", "contacted"].includes(f.status) ? "First letter" : "Proposal letter"}</Link>}
                 </div>
               </Card>
             );
