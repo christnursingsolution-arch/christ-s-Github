@@ -1054,3 +1054,16 @@ upload, read only – signed at the academy, or read only – for information.
 - A learner who pays **at least half** of a month's school fees by the due day (the 7th) gets **no late fee** for that month. The rest of that month is still owed as a normal payment.
 - Paying less than half by the 7th still adds the late fee (33%). So does a payment marked "late" by hand.
 - The share can be changed in *Settings → Institution → "No late fee if at least (%) is paid"* (default 50).
+
+### Update 133 – Funding & sponsors
+- *Money & Stock → Funding & sponsors* (administrators), also linked from Leads.
+- **Funding to apply for:** SETA, government and foundations, each with what it funds, who can apply, documents needed, the month it usually opens, its opening and closing dates, and a status (watching → open → preparing → applied → approved / not successful).
+- **Companies to approach:** for example hospitals, care homes and mines, with the contact person, a follow-up date and a status (to contact → contacted → meeting → proposal sent → agreed).
+- **Alerts in the bell for administrators:**
+  - open now;
+  - closing within 7 days;
+  - opening within 14 days;
+  - usually opens this month (check the website);
+  - follow up today.
+- Websites are not checked automatically. Type in the dates when a funder announces them.
+- The page starts with a list: HWSETA, provincial Social Development and Health, mayoral bursaries, EPWP, foundations/CSI, employers and mines.

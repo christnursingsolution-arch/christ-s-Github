@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, CheckCheck, CheckCircle2, ClipboardCheck, FileCheck, FileText, Inbox, Megaphone, MessageCircle, UserPlus, Video } from "lucide-react";
+import { Bell, CheckCheck, HandCoins, CheckCircle2, ClipboardCheck, FileCheck, FileText, Inbox, Megaphone, MessageCircle, UserPlus, Video } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import type { AppNotification } from "@/lib/types";
@@ -26,6 +26,7 @@ const ICONS: Record<string, typeof Bell> = {
   class: Video,
   absence: FileCheck,
   notice: Megaphone,
+  funding: HandCoins,
 };
 
 export function useNotifications() {
@@ -77,9 +78,18 @@ export function useNotifications() {
 export function NotificationBell() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { session } = useAuth();
+  const { session, isAdmin } = useAuth();
   const list = useNotifications();
   const [open, setOpen] = useState(false);
+  // Funding & sponsors (update 133): put today's funding alerts in the bell, once a day per browser.
+  useEffect(() => {
+    if (!isAdmin || !session) return;
+    const key = `funding-notify-${new Date().toISOString().slice(0, 10)}`;
+    if (localStorage.getItem(key)) return;
+    void supabase.rpc("funding_notify").then(({ error }) => {
+      if (!error) { localStorage.setItem(key, "1"); void queryClient.invalidateQueries({ queryKey: ["notifications"] }); }
+    });
+  }, [isAdmin, session, queryClient]);
   const box = useRef<HTMLDivElement>(null);
   const items = list.data ?? [];
   const unread = items.filter((n) => !n.read_at).length;

@@ -72,6 +72,7 @@ export default function Leads() {
     <div>
       <PageHeader title="Leads" description="Everyone who asked about a course: walk-ins, calls, WhatsApp, Facebook and the website. Follow up until they apply and enrol."
         actions={<>
+          <Link to="/funding" className="inline-flex h-10 items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-brand-800 hover:bg-brand-50">Funding & sponsors</Link>
           <Button variant="gold" onClick={() => setLinks(true)}><Globe className="h-4 w-4" /> Get leads online</Button>
           <Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add lead</Button>
         </>} />
