@@ -1080,3 +1080,6 @@ upload, read only – signed at the academy, or read only – for information.
 - **Update 135 adds more funders:**
   - Northern Cape mines: SIOC Community Development Trust, Assmang Black Rock, South32 Hotazel, Tshipi é Ntle, Gamsberg, Ekapa, copper mines;
   - other SETAs and funds: MQA, Services SETA, LGSETA, ETDP SETA, National Skills Fund.
+
+### Update 136 – More manganese mines
+- Adds Mokala Manganese, Kudumane Manganese Resources (KMR), United Manganese of Kalahari (UMK) and Kalagadi Manganese (Hotazel / Kuruman) to *Companies to approach*.
