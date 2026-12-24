@@ -1083,3 +1083,6 @@ upload, read only – signed at the academy, or read only – for information.
 
 ### Update 136 – More manganese mines
 - Adds Mokala Manganese, Kudumane Manganese Resources (KMR), United Manganese of Kalahari (UMK) and Kalagadi Manganese (Hotazel / Kuruman) to *Companies to approach*.
+
+### Update 137 – MySol Foundation
+- Adds MySol Foundation (MySol Holdings & Logistics) to *Companies to approach*.
