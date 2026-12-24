@@ -18,9 +18,11 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
 const FREE_MAIL = /@(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|aol)\./i;
 const PREFERRED_FROM = "admin@christnursingsolution.co.za";
 
-type Theme = "" | "christmas" | "santa" | "newyear";
+type Theme = "" | "festive" | "christmas" | "santa" | "newyear";
 /** Ready-made season's greetings – the email gets a festive top (like the birthday email); edit the words freely. */
 const GREETINGS: { label: string; theme: Exclude<Theme, "">; title: string; body: string }[] = [
+  { label: "🎄🎆 Christmas & New Year", theme: "festive", title: "Merry Christmas & Happy New Year! 🎄🎆",
+    body: "Wishing you and your family a blessed Christmas 🎄🎁 and a happy, healthy New Year! 🥂✨ Thank you for your hard work this year. Rest well and see you in the new year! 💚" },
   { label: "🎄 Christmas", theme: "christmas", title: "Merry Christmas! 🎄",
     body: "Wishing you and your family a joyful and blessed Christmas! 🎁✨ Thank you for your hard work this year. Rest well and enjoy the holidays! ❤️" },
   { label: "🎅 Santa", theme: "santa", title: "Ho Ho Ho! 🎅",
@@ -179,7 +181,7 @@ export default function Talk() {
             </div>
             {theme && (
               <div className="flex flex-wrap items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
-                The email starts with a {theme === "newyear" ? "🎆 Happy New Year" : theme === "santa" ? "🎅 Ho Ho Ho! Merry Christmas" : "🎄 Merry Christmas"}, (first name)! top – just type your message below.
+                The email starts with a {theme === "festive" ? "🎄🎅🎆 Merry Christmas & Happy New Year" : theme === "newyear" ? "🎆 Happy New Year" : theme === "santa" ? "🎅 Ho Ho Ho! Merry Christmas" : "🎄 Merry Christmas"}, (first name)! top – just type your message below.
                 <button type="button" className="underline" onClick={() => setTheme("")}>Normal email instead</button>
               </div>
             )}

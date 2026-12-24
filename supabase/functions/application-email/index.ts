@@ -2524,6 +2524,7 @@ Deno.serve(async (req) => {
       const me = await callerName();
       // Festive top for season's greetings (like the birthday email): Christmas, Santa or New Year.
       const THEMES: Record<string, { emoji: string; title: string; colour: string; bg: string }> = {
+        festive: { emoji: "🎄🎅🎆", title: "Merry Christmas & Happy New Year", colour: "#b91c1c", bg: "#fef2f2" },
         christmas: { emoji: "🎄🎁⭐", title: "Merry Christmas", colour: "#b91c1c", bg: "#fef2f2" },
         santa: { emoji: "🎅🦌🛷", title: "Ho Ho Ho! Merry Christmas", colour: "#b91c1c", bg: "#fef2f2" },
         newyear: { emoji: "🎆🥂✨", title: "Happy New Year", colour: GREEN, bg: "#fefce8" },
