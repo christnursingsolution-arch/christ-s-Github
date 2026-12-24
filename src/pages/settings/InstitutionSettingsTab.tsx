@@ -9,7 +9,7 @@ import { signatureUrl } from "@/pages/EnrolmentLetter";
 import { SignaturePad, type SignatureValue } from "@/components/SignaturePad";
 
 const TEXT_FIELDS = ["institution_name", "contact_phone", "contact_email", "bank_name", "account_name", "account_number", "branch_code", "account_type", "payment_instructions", "physical_address", "accreditation_number", "company_registration_number", "uif_reference_number", "paye_reference_number", "letter_contact_name", "letter_signatory", "letter_website", "email_copy_to", "reply_inbox", "mailboxes", "stationery_list"] as const;
-type Values = Record<(typeof TEXT_FIELDS)[number], string> & { require_fee_before_enrolment: boolean; minimum_attendance_percent: string; payment_window_start_day: string; payment_due_day: string; late_penalty_percent: string; payment_reminders_enabled: boolean; default_pass_mark_percent: string; payfast_enabled: boolean; gate_block_overdue: boolean; birthday_wishes_enabled: boolean; birthday_wishes_staff: boolean; birthday_sms_enabled: boolean; birthday_message: string };
+type Values = Record<(typeof TEXT_FIELDS)[number], string> & { require_fee_before_enrolment: boolean; minimum_attendance_percent: string; payment_window_start_day: string; payment_due_day: string; late_penalty_percent: string; late_fee_free_percent: string; payment_reminders_enabled: boolean; default_pass_mark_percent: string; payfast_enabled: boolean; gate_block_overdue: boolean; birthday_wishes_enabled: boolean; birthday_wishes_staff: boolean; birthday_sms_enabled: boolean; birthday_message: string };
 
 export default function InstitutionSettingsTab() {
   const settings = useInstitutionSettings();
@@ -28,6 +28,7 @@ export default function InstitutionSettingsTab() {
         payment_window_start_day: String(s.payment_window_start_day ?? 25),
         payment_due_day: String(s.payment_due_day ?? 7),
         late_penalty_percent: String(s.late_penalty_percent ?? 33),
+        late_fee_free_percent: String((s as { late_fee_free_percent?: number }).late_fee_free_percent ?? 50),
         payment_reminders_enabled: s.payment_reminders_enabled ?? true,
         default_pass_mark_percent: String(s.default_pass_mark_percent ?? 50),
         payfast_enabled: s.payfast_enabled ?? false,
@@ -57,6 +58,8 @@ export default function InstitutionSettingsTab() {
       late_penalty_percent: Math.min(100, Math.max(0, Number(values!.late_penalty_percent || 0))),
       payment_reminders_enabled: values!.payment_reminders_enabled,
     };
+    // Only once update 132 has been run.
+    if (settings.data && "late_fee_free_percent" in settings.data) payload.late_fee_free_percent = Math.min(100, Math.max(0, Number(values!.late_fee_free_percent || 0)));
     // Only once migration 014 (assessments) has been run.
     // Only once migration 021 (PayFast) has been run.
     if (settings.data && "payfast_enabled" in settings.data) payload.payfast_enabled = values!.payfast_enabled;
@@ -170,10 +173,16 @@ export default function InstitutionSettingsTab() {
             <Input type="number" min={1} max={28} value={values.payment_due_day}
               onChange={(e) => setValues((v) => v && { ...v, payment_due_day: e.target.value })} />
           </Field>
-          <Field label="Late penalty (%)" hint="Added to a month's fee if it is not paid in full by the due day.">
+          <Field label="Late penalty (%)" hint="Added to a month's fee if not enough of it is paid by the due day.">
             <Input type="number" min={0} max={100} step="0.01" value={values.late_penalty_percent}
               onChange={(e) => setValues((v) => v && { ...v, late_penalty_percent: e.target.value })} />
           </Field>
+          {settings.data && "late_fee_free_percent" in settings.data ? (
+            <Field label="No late fee if at least (%) is paid" hint="e.g. 50 = a learner who paid half of the month by the due day gets no late fee; the rest is still owed as a normal payment.">
+              <Input type="number" min={0} max={100} step="1" value={values.late_fee_free_percent}
+                onChange={(e) => setValues((v) => v && { ...v, late_fee_free_percent: e.target.value })} />
+            </Field>
+          ) : <p className="text-xs text-slate-500">Run database update 132 to set “no late fee if half is paid”.</p>}
         </div>
         <label className="flex items-start gap-3 border-t border-slate-100 px-5 py-4 text-sm">
           <input type="checkbox" className="mt-0.5 h-5 w-5 accent-brand-700" checked={values.payment_reminders_enabled}

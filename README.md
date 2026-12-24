@@ -1049,3 +1049,8 @@ upload, read only – signed at the academy, or read only – for information.
   - The bar shows how much is **paid**, how much is **still to come**, and how many learners have paid.
   - Late fees on that month and the outstanding amount from earlier months are shown underneath.
 - Management only.
+
+### Update 132 – No late fee if half is paid
+- A learner who pays **at least half** of a month's school fees by the due day (the 7th) gets **no late fee** for that month. The rest of that month is still owed as a normal payment.
+- Paying less than half by the 7th still adds the late fee (33%). So does a payment marked "late" by hand.
+- The share can be changed in *Settings → Institution → "No late fee if at least (%) is paid"* (default 50).

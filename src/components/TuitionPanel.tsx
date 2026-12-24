@@ -171,7 +171,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
   // To pay now = everything outstanding (late, with late fees) + this month's fees (or the next school fees).
   const toPay = Math.round((overdue + Number(next?.balance ?? 0)) * 100) / 100;
   const st = settings.data;
-  const rule = st?.payment_window_start_day && st?.payment_due_day ? `Payments open on the ${st.payment_window_start_day}th and must be paid by the ${st.payment_due_day}th of the next month. Late payments get a ${Number(st.late_penalty_percent)}% penalty.` : "";
+  const rule = st?.payment_window_start_day && st?.payment_due_day ? `Payments open on the ${st.payment_window_start_day}th and must be paid by the ${st.payment_due_day}th of the next month. If less than ${Number(st.late_fee_free_percent ?? 50)}% of a month is paid by then, a ${Number(st.late_penalty_percent)}% late fee is added.` : "";
 
   return (
     <Card>

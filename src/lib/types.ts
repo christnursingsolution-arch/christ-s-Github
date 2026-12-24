@@ -329,6 +329,7 @@ export interface InstitutionSettings {
   payment_window_start_day: number;
   payment_due_day: number;
   late_penalty_percent: number;
+  late_fee_free_percent?: number;
   payment_reminders_enabled: boolean;
   accreditation_body: string;
   company_registration_number?: string | null;

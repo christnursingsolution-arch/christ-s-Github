@@ -248,7 +248,7 @@ export default function InvoicePrint() {
           </div>
           <div className="text-xs text-slate-600">
             {kind === "student" && !isQuote && sn.plan === "monthly" && st && (
-              <p>Monthly fees are payable between the {st.payment_window_start_day}th and the {st.payment_due_day}th of the following month. A late fee of {Number(st.late_penalty_percent)}% of the monthly fee is added if a month is not paid in full by the {st.payment_due_day}th.</p>
+              <p>Monthly fees are payable between the {st.payment_window_start_day}th and the {st.payment_due_day}th of the following month. A late fee of {Number(st.late_penalty_percent)}% of the monthly fee is added if less than {Number(st.late_fee_free_percent ?? 50)}% of a month is paid by the {st.payment_due_day}th.</p>
             )}
             {inv.notes && <p className="mt-2">{inv.notes}</p>}
             {kind === "student" ? <>

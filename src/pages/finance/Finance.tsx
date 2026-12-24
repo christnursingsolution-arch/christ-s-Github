@@ -76,7 +76,7 @@ export default function Finance() {
     <div>
       <PageHeader title="Financial Management"
         actions={<Button variant="gold" onClick={() => navigate("/finance/new")}><FilePlus2 className="h-4 w-4" /> New invoice / quotation</Button>}
-        description={st ? `Tuition accounts. Monthly payments open on the ${st.payment_window_start_day}th and are due by the ${st.payment_due_day}th of the next month; late payments get a ${Number(st.late_penalty_percent)}% penalty.` : "Tuition accounts."} />
+        description={st ? `Tuition accounts. Monthly payments open on the ${st.payment_window_start_day}th and are due by the ${st.payment_due_day}th of the next month; a ${Number(st.late_penalty_percent)}% late fee applies only if less than ${Number(st.late_fee_free_percent ?? 50)}% of the month is paid by then.` : "Tuition accounts."} />
       {isManagement ? (
       <div className="mb-6 grid gap-4 sm:grid-cols-4">
         {[
