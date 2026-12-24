@@ -4,16 +4,33 @@ import { Alert, Badge, Button, Card, CardHeader, Field, Input, Select, Spinner, 
 import { WhatYouCanDo } from "@/components/WhatYouCanDo";
 import { InboxOverview } from "@/components/InboxThread";
 import { useAuth } from "@/hooks/useAuth";
-import { useGroups } from "@/hooks/useReferenceData";
+import { useGroups, useInstitutionSettings } from "@/hooks/useReferenceData";
 import { sendLoginEmail, supabase } from "@/lib/supabase";
 import { fetchClassLearners } from "@/lib/classLearners";
 import { cn, formatDate, friendlyError } from "@/lib/utils";
 import { StudentPicker, type PickStudent } from "@/pages/timetables/Timetable";
 
-type Who = "all" | "group" | "learners";
+type Who = "all" | "portal" | "group" | "learners";
 type Learner = { id: string; first_names: string; surname: string; email: string | null; user_id: string | null };
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
+/** Gmail, Yahoo, Outlook… addresses cannot send through the system. */
+const FREE_MAIL = /@(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|aol)\./i;
+const PREFERRED_FROM = "admin@christnursingsolution.co.za";
+
+/** Ready-made season's greetings – edit freely before sending. */
+const GREETINGS: { label: string; title: string; body: string }[] = [
+  {
+    label: "Christmas & New Year",
+    title: "Merry Christmas and a blessed New Year",
+    body: "On behalf of everyone at Christ Nursing Solution Academy, we wish you and your family a very Merry Christmas and a blessed, healthy and happy New Year.\n\nThank you for your hard work, dedication and passion for caring for others this year. We are proud of each one of you.\n\nPlease rest, stay safe and enjoy this special time with your loved ones. We look forward to seeing you again in the new year.\n\nMay God bless you abundantly.",
+  },
+  {
+    label: "Happy New Year",
+    title: "Happy New Year",
+    body: "Happy New Year from all of us at Christ Nursing Solution Academy!\n\nMay this year bring you good health, growth and success in your studies and your career in caring for others.\n\nWe look forward to an exciting year together.",
+  },
+];
 
 /** Communication centre → New: choose who first, then how (portal notice, email, message). */
 export default function Talk() {
@@ -30,6 +47,14 @@ export default function Talk() {
   const [until, setUntil] = useState("");
   const [important, setImportant] = useState(false);
   const [busy, setBusy] = useState("");
+  // Send emails from one of the academy's mailboxes (Settings → Institution → Mailboxes).
+  const settings = useInstitutionSettings();
+  const mailboxes = useMemo(() => {
+    const raw = (settings.data as { mailboxes?: string | null } | null | undefined)?.mailboxes ?? "";
+    return [...new Set(raw.split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x) && !FREE_MAIL.test(x)))];
+  }, [settings.data]);
+  const [fromBox, setFromBox] = useState<string | null>(null);
+  const from = fromBox ?? (mailboxes.includes(PREFERRED_FROM) ? PREFERRED_FROM : "");
   const [result, setResult] = useState<{ tone: "green" | "red" | "gold"; lines: string[] } | null>(null);
 
   // A portal notice goes to everyone or to one class; for single learners use email or a message.
@@ -51,7 +76,9 @@ export default function Talk() {
     }
     const { data, error } = await supabase.from("students").select(cols).in("status", ["active", "pending"]);
     if (error) throw error;
-    return (data ?? []) as unknown as Learner[];
+    const all = (data ?? []) as unknown as Learner[];
+    // Only learners who are registered on the learner portal (have a login).
+    return who === "portal" ? all.filter((l) => l.user_id) : all;
   }
 
   async function send(e: FormEvent) {
@@ -94,7 +121,7 @@ export default function Talk() {
         const errors: string[] = [];
         for (const [i, p] of withEmail.entries()) {
           setBusy(`Emailing ${i + 1} of ${withEmail.length}…`);
-          const r = await sendLoginEmail({ run: "mail-send", to: p.email!, subject: title.trim(), body: `Dear ${p.first_names}\n\n${body.trim()}` });
+          const r = await sendLoginEmail({ run: "mail-send", to: p.email!, subject: title.trim(), body: `Dear ${p.first_names}\n\n${body.trim()}`, ...(from ? { from } : {}) });
           if (r.ok) ok++; else errors.push(`${p.first_names} ${p.surname}: ${r.message}`);
         }
         lines.push(`Email sent to ${ok} learner${ok === 1 ? "" : "s"}.${people.length > withEmail.length ? ` ${people.length - withEmail.length} have no email address on file.` : ""}`);
@@ -121,6 +148,7 @@ export default function Talk() {
               <Field label="1 · Who">
                 <Select value={who} onChange={(e) => setWho(e.target.value as Who)}>
                   <option value="all">All learners</option>
+                  <option value="portal">Learners registered on the portal (with a login)</option>
                   <option value="group">One class</option>
                   <option value="learners">Individual learners</option>
                 </Select>
@@ -145,9 +173,23 @@ export default function Talk() {
               </Field>
             )}
             {who === "learners" && <Field label="Learners"><StudentPicker picked={picked} setPicked={setPicked} /></Field>}
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-slate-500">Ready-made greetings:</span>
+              {GREETINGS.map((g) => (
+                <Button key={g.label} type="button" size="sm" variant="outline" onClick={() => { setTitle(g.title); setBody(g.body); }}>{g.label}</Button>
+              ))}
+            </div>
             <Field label="Title" hint={how.email && isAdmin ? "Also the subject of the email." : undefined}><Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Practical exam on Friday" maxLength={150} /></Field>
             <Field label="Message"><Textarea rows={5} value={body} onChange={(e) => setBody(e.target.value)} /></Field>
-            {how.email && isAdmin && <p className="-mt-2 text-xs text-slate-500">Emails start with “Dear (first name)” and end with “Kind regards” and your name.</p>}
+            {how.email && isAdmin && <p className="-mt-2 text-xs text-slate-500">Emails start with “Dear (first name)” and end with “Kind regards” and your name. Each learner gets their own email.</p>}
+            {how.email && isAdmin && (
+              <Field label="Send the email from" className="max-w-md" hint={mailboxes.includes(PREFERRED_FROM) ? "Learners' answers come back to this address." : `To send from ${PREFERRED_FROM}, add it under Settings → Institution → Mailboxes (and as a sender in Brevo).`}>
+                <Select value={from} onChange={(e) => setFromBox(e.target.value)}>
+                  <option value="">The normal system address</option>
+                  {mailboxes.map((m) => <option key={m} value={m}>{m}</option>)}
+                </Select>
+              </Field>
+            )}
             <div className="flex flex-wrap items-end justify-between gap-4">
               {noticeAllowed && how.notice ? (
                 <div className="flex flex-wrap items-end gap-4">
