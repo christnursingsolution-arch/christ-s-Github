@@ -432,6 +432,61 @@ const addDays = (iso: string, n: number) => {
 };
 
 // ---------------------------------------------------------------------
+// Festive top for season's greetings (like the birthday email): Christmas, Santa, New Year or both.
+const GREETING_THEMES: Record<string, { emoji: string; title: string; colour: string; bg: string }> = {
+  festive: { emoji: "🎄🎅🎆", title: "Merry Christmas & Happy New Year", colour: "#b91c1c", bg: "#fef2f2" },
+  christmas: { emoji: "🎄🎁⭐", title: "Merry Christmas", colour: "#b91c1c", bg: "#fef2f2" },
+  santa: { emoji: "🎅🦌🛷", title: "Ho Ho Ho! Merry Christmas", colour: "#b91c1c", bg: "#fef2f2" },
+  newyear: { emoji: "🎆🥂✨", title: "Happy New Year", colour: GREEN, bg: "#fefce8" },
+};
+/** Greeting emails end with the team, not one person: "Kind regards, Christ Nursing Solution Team". */
+function teamSignOff(institution: string, contact = "") {
+  return `<p style="margin-top:20px;color:#334155;font-size:14px">Kind regards,<br><strong>${esc(institution.replace(/\s+academy$/i, ""))} Team</strong>${contact ? `<br><span style="color:#64748b;font-size:13px">${contact}</span>` : ""}</p>`;
+}
+function greetingTop(themeKey: string, who: string) {
+  const theme = GREETING_THEMES[themeKey];
+  return theme ? `<div style="background:${theme.bg};border-radius:12px;padding:18px 12px;margin:0 0 18px;text-align:center">
+      <p style="font-size:44px;line-height:1.2;margin:0">${theme.emoji}</p>
+      <p style="font-size:24px;font-weight:700;color:${theme.colour};margin:8px 0 0">${esc(theme.title)}${who ? `, ${esc(who)}` : ""}!</p></div>` : "";
+}
+
+// Greeting emails scheduled on Communication → New (update 138), sent by the daily 08:00 job.
+async function sendScheduledGreetings(db: Db, apiKey: string, fromEmail: string, logoUrl: string | null, today: string) {
+  const out: string[] = [];
+  const { data: jobs, error } = await db.from("scheduled_greetings").select("*").eq("status", "pending").lte("send_on", today);
+  if (error || !jobs?.length) return out;
+  const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
+  const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
+  const contact = [settings?.contact_phone, settings?.contact_email].filter(Boolean).map((x: string) => esc(x)).join(" · ");
+  const ours = (await mailSettings()).mailboxes;
+  for (const job of jobs as any[]) {
+    // Claim the job first so it can never go out twice.
+    const { data: claimed } = await db.from("scheduled_greetings").update({ status: "sent", sent_at: new Date().toISOString() }).eq("id", job.id).eq("status", "pending").select("id");
+    if (!claimed?.length) continue;
+    const { data: learners } = await db.from("students").select("id, first_names, surname, email, user_id").in("status", ["active", "pending"]);
+    const list = ((learners ?? []) as any[]).filter((l) => l.email && (job.audience !== "portal" || l.user_id));
+    const wanted = String(job.from_email ?? "").trim().toLowerCase();
+    const sender = wanted && ours.includes(wanted) ? wanted : fromEmail;
+    let sent = 0, failed = 0;
+    for (let i = 0; i < list.length; i += 8) {
+      await Promise.all(list.slice(i, i + 8).map(async (l) => {
+        const first = String(l.first_names ?? "").trim().split(/\s+/)[0] || "";
+        const top = greetingTop(String(job.theme ?? ""), first);
+        const text = top ? String(job.body) : `Dear ${first}\n\n${job.body}`;
+        const signoff = teamSignOff(institution, contact);
+        const html = layout(institution, logoUrl, `${top}<div style="white-space:pre-wrap">${esc(text)}</div>${signoff}`, esc(institution));
+        const r = await sendEmail(apiKey, { email: sender, name: Deno.env.get("EMAIL_FROM_NAME") || institution }, { email: l.email, name: `${l.first_names ?? ""} ${l.surname ?? ""}`.trim() },
+          sender !== fromEmail ? sender : (settings?.contact_email ?? null), job.subject, html, sender !== fromEmail ? { keepReplyTo: true } : {});
+        await db.from("email_log").insert({ application_id: null, student_id: l.id, email_type: "greeting", to_email: l.email, subject: job.subject, success: r.ok, error: r.error });
+        if (r.ok) sent++; else failed++;
+      }));
+    }
+    await db.from("scheduled_greetings").update({ sent_count: sent, failed_count: failed }).eq("id", job.id);
+    out.push(`${job.subject}: ${sent} sent, ${failed} failed`);
+  }
+  return out;
+}
+
 // Birthday wishes (migration 035): learners and staff whose birthday is today,
 // plus one email to the office with today's list.
 // ---------------------------------------------------------------------
@@ -2413,10 +2468,12 @@ Deno.serve(async (req) => {
         if (ok) result.sent++; else result.failed++;
         result.details.push(`${app.reference_number}: ${ok ? "sent" : err}`);
       }
+      // Scheduled greeting emails first, so they arrive right at 08:00.
+      const greetings = await sendScheduledGreetings(db, apiKey, fromEmail, logoUrl, today).catch((e) => [String(e)]);
       const payments = await sendPaymentReminders(db, apiKey, fromEmail, portalSite("students"), logoUrl, today);
       const compliance = await sendComplianceAlerts(db, apiKey, fromEmail, portalSite("management"), logoUrl, today);
       const birthdays = await sendBirthdayWishes(db, apiKey, fromEmail, logoUrl, today);
-      return json({ documents: result, payments, compliance, birthdays });
+      return json({ greetings, documents: result, payments, compliance, birthdays });
     }
 
     // ------------------------------------------------------------------
@@ -2522,19 +2579,10 @@ Deno.serve(async (req) => {
       const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
       const contact = [settings?.contact_phone, settings?.contact_email].filter(Boolean).map((x: string) => esc(x)).join(" · ");
       const me = await callerName();
-      // Festive top for season's greetings (like the birthday email): Christmas, Santa or New Year.
-      const THEMES: Record<string, { emoji: string; title: string; colour: string; bg: string }> = {
-        festive: { emoji: "🎄🎅🎆", title: "Merry Christmas & Happy New Year", colour: "#b91c1c", bg: "#fef2f2" },
-        christmas: { emoji: "🎄🎁⭐", title: "Merry Christmas", colour: "#b91c1c", bg: "#fef2f2" },
-        santa: { emoji: "🎅🦌🛷", title: "Ho Ho Ho! Merry Christmas", colour: "#b91c1c", bg: "#fef2f2" },
-        newyear: { emoji: "🎆🥂✨", title: "Happy New Year", colour: GREEN, bg: "#fefce8" },
-      };
-      const theme = typeof inp.theme === "string" ? THEMES[inp.theme] : undefined;
+      const theme = typeof inp.theme === "string" ? inp.theme : "";
       const who = typeof inp.name === "string" ? inp.name.trim().slice(0, 60) : "";
-      const top = theme ? `<div style="background:${theme.bg};border-radius:12px;padding:18px 12px;margin:0 0 18px;text-align:center">
-          <p style="font-size:44px;line-height:1.2;margin:0">${theme.emoji}</p>
-          <p style="font-size:24px;font-weight:700;color:${theme.colour};margin:8px 0 0">${esc(theme.title)}${who ? `, ${esc(who)}` : ""}!</p></div>` : "";
-      const html = layout(institution, logoUrl, `${top}<div style="white-space:pre-wrap">${esc(text)}</div>${signOff(me.name, institution, contact)}`,
+      const top = greetingTop(theme, who);
+      const html = layout(institution, logoUrl, `${top}<div style="white-space:pre-wrap">${esc(text)}</div>${top ? teamSignOff(institution, contact) : signOff(me.name, institution, contact)}`,
         esc(institution));
       const headers: Record<string, string> = inReplyTo ? { "In-Reply-To": inReplyTo, References: inReplyTo } : {};
       const r = await sendEmail(apiKey, { email: sender, name: Deno.env.get("EMAIL_FROM_NAME") || institution },

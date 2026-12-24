@@ -54,6 +54,25 @@ export default function Talk() {
   }, [settings.data]);
   const [fromBox, setFromBox] = useState<string | null>(null);
   const [theme, setTheme] = useState<Theme>("");
+  // Email later: saved and sent by the daily 08:00 job on that day (update 138).
+  const [later, setLater] = useState(false);
+  const tomorrowIso = () => new Date(Date.now() + 86400_000 + 2 * 3600_000).toISOString().slice(0, 10);
+  const [sendOn, setSendOn] = useState(tomorrowIso());
+  const canSchedule = isAdmin && how.email && (who === "all" || who === "portal");
+  const scheduled = useQuery({
+    queryKey: ["scheduled-greetings"],
+    enabled: isAdmin,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("scheduled_greetings" as never).select("id, send_on, audience, subject, status, sent_count, failed_count, created_at").order("send_on", { ascending: false }).limit(10);
+      if (error) return [];
+      return (data ?? []) as unknown as { id: string; send_on: string; audience: string; subject: string; status: string; sent_count: number; failed_count: number }[];
+    },
+  });
+  async function cancelScheduled(id: string) {
+    if (!window.confirm("Cancel this scheduled email?")) return;
+    await supabase.from("scheduled_greetings" as never).update({ status: "cancelled" } as never).eq("id", id).eq("status", "pending");
+    void qc.invalidateQueries({ queryKey: ["scheduled-greetings"] });
+  }
   const from = fromBox ?? (mailboxes.includes(PREFERRED_FROM) ? PREFERRED_FROM : "");
   const [result, setResult] = useState<{ tone: "green" | "red" | "gold"; lines: string[] } | null>(null);
 
@@ -89,6 +108,19 @@ export default function Talk() {
     if (who === "learners" && !picked.length) return setResult({ tone: "red", lines: ["Search and pick at least one learner."] });
     if (!channels.length) return setResult({ tone: "red", lines: ["Tick at least one way to send it (portal notice, email or message)."] });
     if (until && until < todayIso()) return setResult({ tone: "red", lines: ["“Show until” has passed."] });
+    if (canSchedule && later) {
+      if (!sendOn || sendOn <= todayIso()) return setResult({ tone: "red", lines: ["Choose a day from tomorrow onwards."] });
+      if (channels.length > 1) return setResult({ tone: "red", lines: ["A scheduled send is for email only – untick Portal notice and Message, or send those now separately."] });
+      setBusy("Saving…");
+      const { error } = await supabase.from("scheduled_greetings" as never).insert({
+        send_on: sendOn, audience: who === "portal" ? "portal" : "all", subject: title.trim().slice(0, 250), body: body.trim(),
+        theme: theme || null, from_email: from || null, sender_name: null,
+      } as never);
+      setBusy("");
+      if (error) return setResult({ tone: "red", lines: [friendlyError(error) + (/scheduled_greetings/.test(error.message) ? " – run update 138 first." : "")] });
+      void qc.invalidateQueries({ queryKey: ["scheduled-greetings"] });
+      return setResult({ tone: "green", lines: [`Scheduled: the email goes out automatically on ${formatDate(sendOn)} at 08:00 to ${who === "portal" ? "every learner registered on the portal" : "all learners"}. You can cancel it below until then.`] });
+    }
     const lines: string[] = [];
     let failed = false;
     try {
@@ -181,7 +213,7 @@ export default function Talk() {
             </div>
             {theme && (
               <div className="flex flex-wrap items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
-                The email starts with a {theme === "festive" ? "🎄🎅🎆 Merry Christmas & Happy New Year" : theme === "newyear" ? "🎆 Happy New Year" : theme === "santa" ? "🎅 Ho Ho Ho! Merry Christmas" : "🎄 Merry Christmas"}, (first name)! top – just type your message below.
+                The email starts with a {theme === "festive" ? "🎄🎅🎆 Merry Christmas & Happy New Year" : theme === "newyear" ? "🎆 Happy New Year" : theme === "santa" ? "🎅 Ho Ho Ho! Merry Christmas" : "🎄 Merry Christmas"}, (first name)! top and ends with “Kind regards, Christ Nursing Solution Team” – just type your message below.
                 <button type="button" className="underline" onClick={() => setTheme("")}>Normal email instead</button>
               </div>
             )}
@@ -196,6 +228,15 @@ export default function Talk() {
                 </Select>
               </Field>
             )}
+            {canSchedule && (
+              <div className="flex flex-wrap items-end gap-4 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                <div className="flex gap-4 pb-2 text-sm">
+                  <label className="flex items-center gap-2"><input type="radio" checked={!later} onChange={() => setLater(false)} /> Send now</label>
+                  <label className="flex items-center gap-2"><input type="radio" checked={later} onChange={() => { setLater(true); setHow((h) => ({ ...h, notice: false, message: false })); }} /> Send automatically later</label>
+                </div>
+                {later && <Field label="Day (sent at 08:00)" className="w-48"><Input type="date" value={sendOn} min={tomorrowIso()} onChange={(e) => setSendOn(e.target.value)} /></Field>}
+              </div>
+            )}
             <div className="flex flex-wrap items-end justify-between gap-4">
               {noticeAllowed && how.notice ? (
                 <div className="flex flex-wrap items-end gap-4">
@@ -203,9 +244,21 @@ export default function Talk() {
                   <label className="mb-2.5 flex items-center gap-2 text-sm"><input type="checkbox" checked={important} onChange={(e) => setImportant(e.target.checked)} /> Mark as important</label>
                 </div>
               ) : <span />}
-              <Button type="submit" variant="gold" disabled={Boolean(busy)}>{busy || "Send"}</Button>
+              <Button type="submit" variant="gold" disabled={Boolean(busy)}>{busy || (canSchedule && later ? "Schedule" : "Send")}</Button>
             </div>
             {result && <Alert tone={result.tone}>{result.lines.map((l) => <div key={l}>{l}</div>)}</Alert>}
+            {isAdmin && (scheduled.data ?? []).length > 0 && (
+              <div className="rounded-lg border border-slate-200">
+                <div className="border-b border-slate-200 px-3 py-2 text-sm font-semibold">Scheduled emails</div>
+                {(scheduled.data ?? []).map((g) => (
+                  <div key={g.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 text-sm last:border-0">
+                    <span><strong>{formatDate(g.send_on)} 08:00</strong> · {g.subject} · {g.audience === "portal" ? "learners on the portal" : "all learners"}</span>
+                    {g.status === "pending" ? <span className="flex items-center gap-2"><Badge tone="gold">Waiting</Badge><button type="button" className="text-red-700 underline" onClick={() => void cancelScheduled(g.id)}>Cancel</button></span>
+                      : g.status === "sent" ? <Badge tone="green">Sent to {g.sent_count}{g.failed_count ? ` · ${g.failed_count} failed` : ""}</Badge> : <Badge tone="slate">Cancelled</Badge>}
+                  </div>
+                ))}
+              </div>
+            )}
           </form>
         </Card>
         <SentHistory />

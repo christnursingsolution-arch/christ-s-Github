@@ -1086,3 +1086,6 @@ upload, read only – signed at the academy, or read only – for information.
 
 ### Update 137 – MySol Foundation
 - Adds MySol Foundation (MySol Holdings & Logistics) to *Companies to approach*.
+
+### Update 138 – Scheduled greeting emails
+- Communication → New: "Send automatically later" saves the email; the daily 08:00 job sends it on that day (email function v113). Greeting emails end with "Kind regards, Christ Nursing Solution Team".
