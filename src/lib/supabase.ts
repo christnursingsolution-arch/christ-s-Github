@@ -169,7 +169,7 @@ export async function sendLoginEmail(body:
   | { run: "inbox-setup"; fn: string }
   | { run: "learner-reminder"; student_id: string; kind: "uniform" | "stationery" }
   | { run: "mail-resend"; log_id: string; reminder: boolean }
-  | { run: "mail-send"; to: string; cc?: string; subject: string; body: string; attachments?: { path: string; name: string }[]; reply_to_id?: string | null; from?: string },
+  | { run: "mail-send"; to: string; cc?: string; subject: string; body: string; attachments?: { path: string; name: string }[]; reply_to_id?: string | null; from?: string; theme?: "christmas" | "santa" | "newyear"; name?: string },
 ): Promise<{ ok: boolean; message: string; status?: string }> {
   try {
     const { data, error } = await supabase.functions.invoke(EMAIL_FUNCTION, { body });

@@ -2477,7 +2477,7 @@ Deno.serve(async (req) => {
 
     if (run === "mail-send") {
       if (!(await callerIsAdmin())) return json({ error: "Only administrators can send emails." }, 403);
-      const inp = input as { to?: unknown; cc?: unknown; subject?: unknown; body?: unknown; attachments?: unknown; reply_to_id?: unknown; from?: unknown };
+      const inp = input as { to?: unknown; cc?: unknown; subject?: unknown; body?: unknown; attachments?: unknown; reply_to_id?: unknown; from?: unknown; theme?: unknown; name?: unknown };
       // Send from one of the academy's mailboxes (update 080), else the normal sender.
       const ours = (await mailSettings()).mailboxes;
       // Gmail / Yahoo / Outlook addresses only receive (through forwarding): answers go from the academy's address.
@@ -2522,7 +2522,18 @@ Deno.serve(async (req) => {
       const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
       const contact = [settings?.contact_phone, settings?.contact_email].filter(Boolean).map((x: string) => esc(x)).join(" · ");
       const me = await callerName();
-      const html = layout(institution, logoUrl, `<div style="white-space:pre-wrap">${esc(text)}</div>${signOff(me.name, institution, contact)}`,
+      // Festive top for season's greetings (like the birthday email): Christmas, Santa or New Year.
+      const THEMES: Record<string, { emoji: string; title: string; colour: string; bg: string }> = {
+        christmas: { emoji: "🎄🎁⭐", title: "Merry Christmas", colour: "#b91c1c", bg: "#fef2f2" },
+        santa: { emoji: "🎅🦌🛷", title: "Ho Ho Ho! Merry Christmas", colour: "#b91c1c", bg: "#fef2f2" },
+        newyear: { emoji: "🎆🥂✨", title: "Happy New Year", colour: GREEN, bg: "#fefce8" },
+      };
+      const theme = typeof inp.theme === "string" ? THEMES[inp.theme] : undefined;
+      const who = typeof inp.name === "string" ? inp.name.trim().slice(0, 60) : "";
+      const top = theme ? `<div style="background:${theme.bg};border-radius:12px;padding:18px 12px;margin:0 0 18px;text-align:center">
+          <p style="font-size:44px;line-height:1.2;margin:0">${theme.emoji}</p>
+          <p style="font-size:24px;font-weight:700;color:${theme.colour};margin:8px 0 0">${esc(theme.title)}${who ? `, ${esc(who)}` : ""}!</p></div>` : "";
+      const html = layout(institution, logoUrl, `${top}<div style="white-space:pre-wrap">${esc(text)}</div>${signOff(me.name, institution, contact)}`,
         esc(institution));
       const headers: Record<string, string> = inReplyTo ? { "In-Reply-To": inReplyTo, References: inReplyTo } : {};
       const r = await sendEmail(apiKey, { email: sender, name: Deno.env.get("EMAIL_FROM_NAME") || institution },

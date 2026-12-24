@@ -18,18 +18,15 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
 const FREE_MAIL = /@(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|aol)\./i;
 const PREFERRED_FROM = "admin@christnursingsolution.co.za";
 
-/** Ready-made season's greetings – edit freely before sending. */
-const GREETINGS: { label: string; title: string; body: string }[] = [
-  {
-    label: "Christmas & New Year",
-    title: "Merry Christmas and a blessed New Year",
-    body: "On behalf of everyone at Christ Nursing Solution Academy, we wish you and your family a very Merry Christmas and a blessed, healthy and happy New Year.\n\nThank you for your hard work, dedication and passion for caring for others this year. We are proud of each one of you.\n\nPlease rest, stay safe and enjoy this special time with your loved ones. We look forward to seeing you again in the new year.\n\nMay God bless you abundantly.",
-  },
-  {
-    label: "Happy New Year",
-    title: "Happy New Year",
-    body: "Happy New Year from all of us at Christ Nursing Solution Academy!\n\nMay this year bring you good health, growth and success in your studies and your career in caring for others.\n\nWe look forward to an exciting year together.",
-  },
+type Theme = "" | "christmas" | "santa" | "newyear";
+/** Ready-made season's greetings – the email gets a festive top (like the birthday email); edit the words freely. */
+const GREETINGS: { label: string; theme: Exclude<Theme, "">; title: string; body: string }[] = [
+  { label: "🎄 Christmas", theme: "christmas", title: "Merry Christmas! 🎄",
+    body: "Wishing you and your family a joyful and blessed Christmas! 🎁✨ Thank you for your hard work this year. Rest well and enjoy the holidays! ❤️" },
+  { label: "🎅 Santa", theme: "santa", title: "Ho Ho Ho! 🎅",
+    body: "Santa heard you worked hard this year! 🎅🎁 Wishing you a merry Christmas full of love, laughter and good food. 🎄😊 Enjoy the holidays!" },
+  { label: "🎆 New Year", theme: "newyear", title: "Happy New Year! 🎆",
+    body: "Cheers to a fresh start! 🥂✨ May the new year bring you health, happiness and success in your studies. 🎓💚 See you soon!" },
 ];
 
 /** Communication centre → New: choose who first, then how (portal notice, email, message). */
@@ -54,6 +51,7 @@ export default function Talk() {
     return [...new Set(raw.split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x) && !FREE_MAIL.test(x)))];
   }, [settings.data]);
   const [fromBox, setFromBox] = useState<string | null>(null);
+  const [theme, setTheme] = useState<Theme>("");
   const from = fromBox ?? (mailboxes.includes(PREFERRED_FROM) ? PREFERRED_FROM : "");
   const [result, setResult] = useState<{ tone: "green" | "red" | "gold"; lines: string[] } | null>(null);
 
@@ -121,7 +119,7 @@ export default function Talk() {
         const errors: string[] = [];
         for (const [i, p] of withEmail.entries()) {
           setBusy(`Emailing ${i + 1} of ${withEmail.length}…`);
-          const r = await sendLoginEmail({ run: "mail-send", to: p.email!, subject: title.trim(), body: `Dear ${p.first_names}\n\n${body.trim()}`, ...(from ? { from } : {}) });
+          const r = await sendLoginEmail({ run: "mail-send", to: p.email!, subject: title.trim(), body: theme ? body.trim() : `Dear ${p.first_names}\n\n${body.trim()}`, ...(from ? { from } : {}), ...(theme ? { theme, name: p.first_names } : {}) });
           if (r.ok) ok++; else errors.push(`${p.first_names} ${p.surname}: ${r.message}`);
         }
         lines.push(`Email sent to ${ok} learner${ok === 1 ? "" : "s"}.${people.length > withEmail.length ? ` ${people.length - withEmail.length} have no email address on file.` : ""}`);
@@ -174,11 +172,17 @@ export default function Talk() {
             )}
             {who === "learners" && <Field label="Learners"><StudentPicker picked={picked} setPicked={setPicked} /></Field>}
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="text-slate-500">Ready-made greetings:</span>
+              <span className="text-slate-500">Greeting emails (with a festive top):</span>
               {GREETINGS.map((g) => (
-                <Button key={g.label} type="button" size="sm" variant="outline" onClick={() => { setTitle(g.title); setBody(g.body); }}>{g.label}</Button>
+                <Button key={g.label} type="button" size="sm" variant={theme === g.theme ? "gold" : "outline"} onClick={() => { setTitle(g.title); setBody(g.body); setTheme(g.theme); setHow((h) => ({ ...h, email: true })); }}>{g.label}</Button>
               ))}
             </div>
+            {theme && (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
+                The email starts with a {theme === "newyear" ? "🎆 Happy New Year" : theme === "santa" ? "🎅 Ho Ho Ho! Merry Christmas" : "🎄 Merry Christmas"}, (first name)! top – just type your message below.
+                <button type="button" className="underline" onClick={() => setTheme("")}>Normal email instead</button>
+              </div>
+            )}
             <Field label="Title" hint={how.email && isAdmin ? "Also the subject of the email." : undefined}><Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Practical exam on Friday" maxLength={150} /></Field>
             <Field label="Message"><Textarea rows={5} value={body} onChange={(e) => setBody(e.target.value)} /></Field>
             {how.email && isAdmin && <p className="-mt-2 text-xs text-slate-500">Emails start with “Dear (first name)” and end with “Kind regards” and your name. Each learner gets their own email.</p>}
