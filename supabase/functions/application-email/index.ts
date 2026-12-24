@@ -622,6 +622,107 @@ async function notStartedYet(db: Db, st: { group_id?: string | null }) {
   return !!start && String(start).slice(0, 10) > new Date().toISOString().slice(0, 10);
 }
 
+/**
+ * School fees statement as a PDF (attached to payment reminders). Made with pdf-lib; if the library
+ * cannot be loaded the reminder email still goes, just without the PDF.
+ */
+async function statementPdf(o: { institution: string; logoUrl: string | null; settings: any; st: any; schedule: any[]; overdue: number; total: number; next: any; monthly: boolean }) {
+  try {
+    const { PDFDocument, StandardFonts, rgb } = await import("npm:pdf-lib@1.17.1");
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const page = doc.addPage([595.28, 841.89]); // A4
+    const W = 595.28, M = 40;
+    const green = rgb(10 / 255, 69 / 255, 2 / 255), gold = rgb(224 / 255, 194 / 255, 0), grey = rgb(0.4, 0.45, 0.5), red = rgb(0.72, 0.11, 0.11), black = rgb(0.1, 0.1, 0.12);
+    // Only characters the standard PDF font can draw.
+    const clean = (t: unknown) => String(t ?? "").replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/[\u2013\u2014]/g, "-").replace(/[^\x20-\x7E\xA0-\xFF]/g, "");
+    const text = (t: unknown, x: number, y: number, size = 10, f = font, color = black) => page.drawText(clean(t), { x, y, size, font: f, color });
+    const right = (t: unknown, x: number, y: number, size = 10, f = font, color = black) => { const c = clean(t); page.drawText(c, { x: x - f.widthOfTextAtSize(c, size), y, size, font: f, color }); };
+    const short = (iso: string | null | undefined) => iso ? new Date(String(iso).slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }) : "";
+    const month = (iso: string) => new Date(String(iso).slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+
+    // Letterhead
+    page.drawRectangle({ x: 0, y: 826, width: W, height: 16, color: green });
+    page.drawRectangle({ x: 0, y: 822, width: W, height: 4, color: gold });
+    let x0 = M;
+    if (o.logoUrl) {
+      try {
+        const bytes = new Uint8Array(await (await fetch(o.logoUrl)).arrayBuffer());
+        const img = /\.jpe?g($|\?)/i.test(o.logoUrl) ? await doc.embedJpg(bytes) : await doc.embedPng(bytes);
+        page.drawImage(img, { x: M, y: 745, width: 62, height: 62 });
+        x0 = M + 74;
+      } catch { /* no logo */ }
+    }
+    text(o.institution.toUpperCase(), x0, 785, 15, bold, green);
+    const contact = [o.settings?.contact_phone ? `T ${o.settings.contact_phone}` : "", o.settings?.contact_email ? `E ${o.settings.contact_email}` : ""].filter(Boolean).join("   ");
+    if (contact) text(contact, x0, 768, 9, font, grey);
+    if (o.settings?.physical_address) text(String(o.settings.physical_address).replace(/\s*\n\s*/g, ", "), x0, 756, 9, font, grey);
+    page.drawRectangle({ x: M, y: 735, width: W - 2 * M, height: 1.5, color: green });
+
+    text("SCHOOL FEES STATEMENT", M, 708, 14, bold, green);
+    right(`Date: ${short(new Date().toISOString())}`, W - M, 708, 10);
+    text(`${o.st.first_names ?? ""} ${o.st.surname ?? ""}`, M, 688, 11, bold);
+    text(`Student number: ${o.st.student_number ?? ""}    Payment reference: ${payRef(o.st)}`, M, 673, 10, font, grey);
+
+    // Table
+    const cols = [M, 300, 375, 445, W - M]; // month | fee | late fee | paid | owing (right edges for numbers)
+    let y = 640;
+    page.drawRectangle({ x: M, y: y - 6, width: W - 2 * M, height: 22, color: green });
+    const white = rgb(1, 1, 1);
+    text("Month", M + 6, y, 10, bold, white);
+    right("School fee", cols[1] + 20, y, 10, bold, white); right("Late fee", cols[2] + 20, y, 10, bold, white);
+    right("Paid", cols[3] + 20, y, 10, bold, white); right("Still owing", cols[4] - 6, y, 10, bold, white);
+    y -= 26;
+    const late = o.schedule.filter((x) => x.status === "overdue" && Number(x.balance) > 0);
+    const rows = [...late.map((x) => ({ x, now: false })), ...(o.next && !late.includes(o.next) ? [{ x: o.next, now: true }] : [])];
+    for (const { x, now } of rows) {
+      text(o.monthly ? `Month ${x.instalment} - ${month(x.window_opens)}` : "Tuition fee", M + 6, y, 10);
+      text(now ? `Pay by ${short(x.due_date)}` : `Was due ${short(x.due_date)} - late`, M + 6, y - 12, 8.5, font, now ? grey : red);
+      right(rand(Number(x.amount)), cols[1] + 20, y, 10);
+      right(Number(x.penalty) > 0 ? rand(Number(x.penalty)) : "-", cols[2] + 20, y, 10, font, Number(x.penalty) > 0 ? red : black);
+      right(Number(x.paid) > 0 ? rand(Number(x.paid)) : "-", cols[3] + 20, y, 10);
+      right(rand(Number(x.balance)), cols[4] - 6, y, 10, bold);
+      page.drawLine({ start: { x: M, y: y - 18 }, end: { x: W - M, y: y - 18 }, thickness: 0.5, color: rgb(0.85, 0.87, 0.9) });
+      y -= 32;
+      if (y < 200) break;
+    }
+    const lateFees = late.reduce((n, x) => n + Number(x.penalty), 0);
+    y -= 4;
+    if (o.overdue > 0) {
+      text("Outstanding (late months, incl. late fees)", M + 6, y, 10, bold); right(rand(o.overdue), cols[4] - 6, y, 10, bold, red); y -= 16;
+      if (lateFees > 0) { text("Of which late fees", M + 6, y, 9.5, font, grey); right(rand(lateFees), cols[4] - 6, y, 9.5, font, grey); y -= 16; }
+    }
+    page.drawRectangle({ x: M, y: y - 7, width: W - 2 * M, height: 22, color: rgb(0.93, 0.99, 0.95) });
+    text("TOTAL TO PAY NOW", M + 6, y, 11, bold, green); right(rand(o.total), cols[4] - 6, y, 11, bold, green);
+    y -= 40;
+
+    // Bank details
+    if (o.settings?.account_number) {
+      text("Bank details", M, y, 11, bold, green); y -= 16;
+      for (const [k, v] of [["Bank", o.settings.bank_name], ["Account name", o.settings.account_name], ["Account number", o.settings.account_number], ["Branch code", o.settings.branch_code], ["Reference", `${payRef(o.st)} (your name and surname)`]] as [string, unknown][]) {
+        if (!v) continue;
+        text(`${k}:`, M, y, 10, font, grey); text(v, M + 110, y, 10, k === "Reference" ? bold : font); y -= 14;
+      }
+      y -= 10;
+    }
+    if (o.next) { text(`${short(o.next.due_date)} is the last day to pay to keep your school fees up to date.`, M, y, 10); y -= 14; }
+    text("Already paid? Please send your proof of payment directly to our office.", M, y, 10, bold); y -= 14;
+    text("Fees and payments are handled only at the admin desk - please do not ask your facilitator about fees.", M, y, 9, font, grey);
+
+    page.drawRectangle({ x: 0, y: 0, width: W, height: 24, color: green });
+    text(`${o.institution}${o.settings?.physical_address ? " | " + String(o.settings.physical_address).replace(/\s*\n\s*/g, ", ") : ""}`, M, 8, 8, font, white);
+    const bytes = await doc.save();
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    const name = `School fees statement ${String(o.st.student_number ?? "")} ${payRef(o.st)}.pdf`.replace(/[^\w.\- ]+/g, "_");
+    return { name, content: btoa(bin) };
+  } catch (e) {
+    console.error("statement PDF failed", e);
+    return null;
+  }
+}
+
 /** The "View my account" button in payment reminders – off until the student portal is launched; set to true then. */
 const SHOW_ACCOUNT_BUTTON = false;
 
@@ -751,8 +852,9 @@ async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, s
     let ok = false;
     let err: string | null = "No email address";
     if (st.email) {
+      const pdf = await statementPdf({ institution, logoUrl, settings, st, schedule, overdue, total, next: row, monthly });
       const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
-        { email: st.email, name: `${st.first_names} ${st.surname}` }, settings?.contact_email ?? null, subject, html);
+        { email: st.email, name: `${st.first_names} ${st.surname}` }, settings?.contact_email ?? null, subject, html, pdf ? { attachment: [pdf] } : {});
       ok = r.ok;
       err = r.error;
       const row1 = { application_id: null, student_id: st.id, email_type: "payment-reminder", to_email: st.email, subject, success: ok, error: err, message_id: (r as { messageId?: string | null }).messageId ?? null };
@@ -1620,8 +1722,9 @@ Deno.serve(async (req) => {
           row: next, overdue, total, words: textToHtml(fillReminder(messageT, vars)), schedule,
           footer: `${esc(institution)} · payment reminder for student ${esc(st.student_number)}` });
         if (!st.email) { out.skipped++; out.details.push(`${st.first_names} ${st.surname}: no email address${inp.sms === true || inp.whatsapp === true ? " (SMS / WhatsApp only)" : ""}`); }
+        const pdf = st.email && (overdue > 0 || next) ? await statementPdf({ institution, logoUrl, settings, st, schedule, overdue, total, next, monthly: plan?.plan === "monthly" }) : null;
         const r = st.email ? await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
-          { email: st.email, name: `${st.first_names} ${st.surname}` }, settings?.contact_email ?? null, subject, html) : null;
+          { email: st.email, name: `${st.first_names} ${st.surname}` }, settings?.contact_email ?? null, subject, html, pdf ? { attachment: [pdf] } : {}) : null;
         if (r) {
         const logRow = { application_id: null, student_id: st.id, email_type: "payment-reminder-manual", to_email: st.email, subject, success: r.ok, error: r.error,
           message_id: (r as { messageId?: string | null }).messageId ?? null, sent_by: me.id };

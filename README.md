@@ -1074,3 +1074,9 @@ upload, read only – signed at the academy, or read only – for information.
   - Northern Cape mines with Social and Labour Plans: Kumba, Petra Diamonds, Black Mountain;
   - private hospital groups;
   - Shoprite, VW and BMW (low chance; see the notes on each).
+
+### Update 135 – Mines and SETAs, and the PDF statement
+- **Payment reminders now attach a school fees statement PDF.** The letterhead lists each late month with its fee, late fee, paid and still owing, plus the total to pay now and the bank details. This works for both automatic and office-sent reminders. It needs email function **v110**. If the PDF can't be made, the email still goes without it.
+- **Update 135 adds more funders:**
+  - Northern Cape mines: SIOC Community Development Trust, Assmang Black Rock, South32 Hotazel, Tshipi é Ntle, Gamsberg, Ekapa, copper mines;
+  - other SETAs and funds: MQA, Services SETA, LGSETA, ETDP SETA, National Skills Fund.
