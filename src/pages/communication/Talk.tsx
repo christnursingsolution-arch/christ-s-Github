@@ -22,7 +22,7 @@ type Theme = "" | "festive" | "christmas" | "santa" | "newyear";
 /** Ready-made season's greetings – the email gets a festive top (like the birthday email); edit the words freely. */
 const GREETINGS: { label: string; theme: Exclude<Theme, "">; title: string; body: string }[] = [
   { label: "🎄🎆 Christmas & New Year", theme: "festive", title: "Merry Christmas & Happy New Year! 🎄🎆",
-    body: "Wishing you and your family a blessed Christmas 🎄🎁 and a happy, healthy New Year! 🥂✨ Thank you for your hard work this year. Rest well and see you in the new year! 💚" },
+    body: "Wishing you and your family a joyful and blessed Christmas! Rest well and enjoy the holidays! 🎄✨" },
   { label: "🎄 Christmas", theme: "christmas", title: "Merry Christmas! 🎄",
     body: "Wishing you and your family a joyful and blessed Christmas! 🎁✨ Thank you for your hard work this year. Rest well and enjoy the holidays! ❤️" },
   { label: "🎅 Santa", theme: "santa", title: "Ho Ho Ho! 🎅",
