@@ -1067,3 +1067,10 @@ upload, read only – signed at the academy, or read only – for information.
   - follow up today.
 - Websites are not checked automatically. Type in the dates when a funder announces them.
 - The page starts with a list: HWSETA, provincial Social Development and Health, mayoral bursaries, EPWP, foundations/CSI, employers and mines.
+
+### Update 134 – Companies to approach, and the proposal letter
+- *Funding & sponsors* now has a **Proposal letter** button (also on each company). It makes a "Sponsor a learner" letter on the letterhead with your saved signature. Choose the courses and the number of learners; the cost comes from the course fees. You can download it as a PDF, print it, or email it. Emailing from a company sets it to "Proposal sent", with a follow-up in 7 days.
+- Update 134 adds companies to approach:
+  - Northern Cape mines with Social and Labour Plans: Kumba, Petra Diamonds, Black Mountain;
+  - private hospital groups;
+  - Shoprite, VW and BMW (low chance; see the notes on each).

@@ -55,6 +55,7 @@ import LearnerReport from "@/pages/students/LearnerReport";
 import Graduation from "@/pages/graduation/Graduation";
 import PaymentReminders from "@/pages/reminders/PaymentReminders";
 import FundingPage from "@/pages/funding/Funding";
+import ProposalLetter from "@/pages/funding/ProposalLetter";
 import History from "@/pages/history/History";
 import SystemUse from "@/pages/usage/SystemUse";
 import { PresenceBeat } from "@/hooks/usePresence";
@@ -179,6 +180,7 @@ export default function App() {
               <Route path="leads/:id" element={<RequireRole roles={ADMIN}><LeadDetail /></RequireRole>} />
               <Route path="licences" element={<RequireRole roles={ADMIN}><CouncilLicences /></RequireRole>} />
               <Route path="scores" element={<RequireRole roles={STAFF}><LearnerScores /></RequireRole>} />
+              <Route path="funding/proposal" element={<RequireRole roles={ADMIN}><ProposalLetter /></RequireRole>} />
               <Route path="funding" element={<RequireRole roles={ADMIN}><FundingPage /></RequireRole>} />
               <Route path="payment-reminders" element={<RequireRole roles={ADMIN}><PaymentReminders /></RequireRole>} />
               <Route path="graduation" element={<RequireRole roles={["super_admin"]}><Graduation /></RequireRole>} />
