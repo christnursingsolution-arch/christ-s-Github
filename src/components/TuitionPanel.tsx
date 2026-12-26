@@ -155,6 +155,56 @@ function PayOnlineBox({ rows, outstanding }: { rows: FeeScheduleRow[]; outstandi
   );
 }
 
+type AllocRow = { payment_id: string; payment_date: string; payment_amount: number; reference: string | null; instalment: number | null; month_start: string | null; allocated: number; month_total: number | null; month_penalty: number | null; month_left: number | null };
+
+/** Each school fees payment (e.g. R 2 849 on 17 Sep 2026) and how it was split over the months (update 140). */
+function PaymentSplit({ studentId }: { studentId: string }) {
+  const q = useQuery({
+    queryKey: ["fee_schedule", "split", studentId],
+    refetchInterval: 20_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("student_payment_allocation" as never, { _student_id: studentId } as never);
+      if (error) return null; // before update 140
+      return (data ?? []) as unknown as AllocRow[];
+    },
+  });
+  if (!q.data?.length) return null;
+  const pays: { id: string; date: string; amount: number; reference: string | null; parts: AllocRow[] }[] = [];
+  for (const r of q.data) {
+    let p = pays.find((x) => x.id === r.payment_id);
+    if (!p) { p = { id: r.payment_id, date: r.payment_date, amount: Number(r.payment_amount), reference: r.reference, parts: [] }; pays.push(p); }
+    p.parts.push(r);
+  }
+  pays.sort((a, b) => b.date.localeCompare(a.date));
+  const monthName = (d: string) => new Date(d.slice(0, 10) + "T12:00:00").toLocaleDateString("en-ZA", { month: "long", year: "numeric" });
+  return (
+    <div className="border-t border-slate-100 px-5 py-4">
+      <div className="mb-2 text-sm font-semibold text-brand-900">Payments received and how each one was split over the months</div>
+      <ul className="space-y-2">
+        {pays.map((p) => (
+          <li key={p.id} className="rounded-lg border border-slate-200 p-3 text-sm">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <span><strong>{formatRand(p.amount)}</strong> paid on <strong>{formatDate(p.date)}</strong>{p.reference ? <span className="text-slate-500"> · ref {p.reference}</span> : null}</span>
+              {p.parts.length > 1 && <span className="text-xs text-slate-500">split over {p.parts.filter((x) => x.instalment).length} month{p.parts.filter((x) => x.instalment).length === 1 ? "" : "s"}</span>}
+            </div>
+            <ul className="mt-1 space-y-0.5 text-xs text-slate-600">
+              {p.parts.map((x, i) => (
+                <li key={i} className="flex flex-wrap justify-between gap-2">
+                  <span>→ {x.instalment ? <>Month {x.instalment} · {monthName(x.month_start!)}{Number(x.month_penalty) > 0 ? <span className="text-red-700"> (incl. late fee {formatRand(Number(x.month_penalty))})</span> : null}</> : "Extra (credit for later)"}</span>
+                  <span>
+                    <strong className="text-slate-800">{formatRand(Number(x.allocated))}</strong>
+                    {x.instalment ? (Number(x.month_left) > 0 ? <span className="text-gold-700"> · {formatRand(Number(x.month_left))} still owing on this month</span> : <span className="text-brand-700"> · month paid</span>) : null}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function TuitionPanel({ student, editable }: { student: Student; editable: boolean }) {
   const plan = useFeePlan(student.id);
   const schedule = useFeeSchedule(student.id, Boolean(plan.data));
@@ -272,6 +322,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
               </tbody>
             </table>
           </div>
+          <PaymentSplit studentId={student.id} />
           {editable && <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">Record payments below with the category <strong>Tuition</strong>. Choose the month each payment is for; the date paid decides whether it was on time or late. A payment without a month goes to the oldest unpaid month.</p>}
           {editable && (reminders.data?.length ?? 0) > 0 && (
             <div className="border-t border-slate-100 px-5 py-3 text-sm">

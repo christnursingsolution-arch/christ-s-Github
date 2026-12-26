@@ -1092,3 +1092,6 @@ upload, read only – signed at the academy, or read only – for information.
 
 ### Update 139 – School fees not due yet
 - Learners registered for 2027 are put on hold automatically: no payment reminders (email, SMS, WhatsApp) until you press "Fees are now due" on Payment reminders → Not due yet (email function v114).
+
+### Update 140 – How each payment was split
+- On the learner's school fees: every payment (amount and date) with how it was split over the months, the late fee included and what is still owing on each month.
