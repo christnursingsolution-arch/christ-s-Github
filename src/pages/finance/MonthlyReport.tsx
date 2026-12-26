@@ -13,14 +13,11 @@ type Learner = Pick<Student, "id" | "first_names" | "surname" | "student_number"
 type Pay = Pick<Payment, "id" | "student_id" | "application_id" | "category" | "amount" | "payment_date">;
 interface GroupRow {
   key: string; name: string; learners: Learner[];
+  /** Paid this month's school fees in full (also when paid early); amount = money received in this month. */
   paid: { learner: Learner; amount: number; count: number }[];
-  /** Late: this month's school fees not paid by the last day, or other months still overdue. */
-  unpaid: Learner[];
-  /** This month's school fees (due by the 7th of this month) not paid yet, and the 7th has not passed. */
-  notYet: Learner[];
-  /** Paid this month's school fees before the month started (e.g. on 25 Nov for the fees due 7 Dec). */
-  paidEarly: Learner[];
-  /** No payment this month, but nothing is owing (paid ahead, or nothing due). */
+  /** Still owe for this month's school fees (not paid, or only part paid), or earlier months. */
+  unpaid: { learner: Learner; owes: number; part: number; earlier: number }[];
+  /** No school fees for this month and nothing owing. */
   upToDate: Learner[];
   amount: number;
 }
@@ -84,23 +81,11 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
     return { learners: rows.filter((x) => Number(x.expected) > 0).length, expected: sum("expected"), late: sum("late_fees"), paid: sum("paid"), balance: sum("balance"), earlier: sum("earlier_outstanding"), paidUp: rows.filter((x) => Number(x.expected) > 0 && Number(x.balance) <= 0).length };
   }, [expected.data, data.data]);
 
-  const owe = useMemo(() => new Map(accounts.map((a) => [a.student_id, Number(a.outstanding)])), [accounts]);
   const late = useMemo(() => new Map(accounts.map((a) => [a.student_id, Number(a.overdue_balance)])), [accounts]);
   const settings = useInstitutionSettings();
-  // The last day to pay this month's school fees: the 7th (setting) of the next month.
-  const dueDay = `${ym}-${String((settings.data as { payment_due_day?: number } | null | undefined)?.payment_due_day ?? 7).padStart(2, "0")}`;
-  // The school fees DUE in this month (last day the 7th) are the month whose payment window opened in the month before
-  // (e.g. pay 27 Nov – 7 Dec = December's school fees).
-  const dueFees = useQuery({
-    queryKey: ["expected-fees-month", shiftMonth(ym, -1)],
-    retry: false,
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("expected_fees_month", { _month: monthStart(shiftMonth(ym, -1)) });
-      if (error) throw error;
-      return (data ?? []) as { student_id: string; expected: number; balance: number }[];
-    },
-  });
-  const expMap = useMemo(() => new Map((dueFees.data ?? []).map((x) => [x.student_id, x])), [dueFees.data]);
+  // This month's school fees: the payment window that opens in this month (e.g. 27 Dec – 7 Jan for December).
+  const dueDay = `${shiftMonth(ym, 1)}-${String((settings.data as { payment_due_day?: number } | null | undefined)?.payment_due_day ?? 7).padStart(2, "0")}`;
+  const expMap = useMemo(() => new Map((expected.data ?? []).map((x) => [x.student_id, x])), [expected.data]);
 
   const report = useMemo(() => {
     if (!data.data) return null;
@@ -127,25 +112,23 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
 
     const rows: GroupRow[] = [];
     const make = (key: string, name: string, ls: Learner[]) => {
-      const paid = ls.filter((l) => byLearner.has(l.id)).map((l) => ({ learner: l, ...byLearner.get(l.id)! }));
-      // Who did NOT pay goes by the payment window, not the calendar month: a learner whose
-      // school fees for this month are only due later (e.g. 27 Dec – 7 Jan) is not late.
-      const todayIso = new Date().toISOString().slice(0, 10);
-      const unpaid: Learner[] = [];
-      const notYet: Learner[] = [];
-      const paidEarly: Learner[] = [];
+      // Paid / did not pay goes by THIS MONTH'S SCHOOL FEES (the window opening this month), not by the payment date:
+      // a learner who paid it early counts as paid; one who paid only part still owes the rest.
+      const paid: GroupRow["paid"] = [];
+      const unpaid: GroupRow["unpaid"] = [];
       const upToDate: Learner[] = [];
       for (const l of ls) {
-        if (byLearner.has(l.id)) continue;
         const e = expMap.get(l.id);
-        const monthOwing = e ? Number(e.balance) > 0 : false;
-        const lateOther = Number(late.get(l.id) ?? 0) > 0;
-        if (lateOther || (monthOwing && todayIso > dueDay)) unpaid.push(l);
-        else if (monthOwing) notYet.push(l);
-        else if (e && Number(e.expected) > 0) paidEarly.push(l);   // paid this month's fees early – paid like everyone else
+        const got = byLearner.get(l.id) ?? { amount: 0, count: 0 };
+        const due = !!e && Number(e.expected) > 0;
+        const earlier = e ? Number(e.earlier_outstanding) : Number(late.get(l.id) ?? 0);
+        const owes = (due ? Number(e!.balance) : 0) + earlier;
+        if (owes > 0) unpaid.push({ learner: l, owes, part: due ? Number(e!.paid) : 0, earlier });
+        else if (due || got.count) paid.push({ learner: l, ...got });
         else upToDate.push(l);
       }
-      rows.push({ key, name, learners: ls, paid, unpaid, notYet, paidEarly, upToDate, amount: paid.reduce((s, x) => s + x.amount, 0) });
+      const amount = ls.reduce((sum, l) => sum + (byLearner.get(l.id)?.amount ?? 0), 0);
+      rows.push({ key, name, learners: ls, paid, unpaid, upToDate, amount });
     };
     for (const g of groups) {
       const ls = learners.filter((l) => l.group_id === g.id);
@@ -157,14 +140,13 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
     return {
       rows, total, applicants, other, inactive, byCat,
       learners: learners.length,
-      paidCount: rows.reduce((s, r) => s + r.paid.length + r.paidEarly.length, 0),
-      // Did not pay = late + this month's school fees not paid yet (both owe, like everyone else).
-      unpaidCount: rows.reduce((s, r) => s + r.unpaid.length + r.notYet.length, 0),
-      notYetCount: rows.reduce((s, r) => s + r.notYet.length, 0),
+      paidCount: rows.reduce((s, r) => s + r.paid.length, 0),
+      // Did not pay = still owes for this month's school fees (or earlier months).
+      unpaidCount: rows.reduce((s, r) => s + r.unpaid.length, 0),
       upToDateCount: rows.reduce((s, r) => s + r.upToDate.length, 0),
       fromLearners: rows.reduce((s, r) => s + r.amount, 0),
     };
-  }, [data.data, only, expMap, late, dueDay]);
+  }, [data.data, only, expMap, late]);
 
   const thisMonth = new Date().toISOString().slice(0, 7);
   return (
@@ -249,15 +231,15 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {report.rows.map((r) => {
-                  const pct = r.learners.length ? (r.paid.length + r.paidEarly.length) / r.learners.length : 0;
+                  const pct = r.learners.length ? (r.paid.length) / r.learners.length : 0;
                   const isOpen = open === r.key;
                   return (
                     <Fragment key={r.key}>
                       <tr className={cn("cursor-pointer hover:bg-brand-50/50", isOpen && "bg-brand-50/50")} onClick={() => setOpen(isOpen ? null : r.key)}>
                         <td className="px-3 py-2 font-medium text-slate-800">{r.name}</td>
                         <td className="px-3 py-2 text-right">{r.learners.length}</td>
-                        <td className="px-3 py-2 text-right font-semibold text-green-700">{r.paid.length + r.paidEarly.length}</td>
-                        <td className={cn("px-3 py-2 text-right font-semibold", r.unpaid.length + r.notYet.length ? "text-red-700" : "text-slate-400")}>{r.unpaid.length + r.notYet.length}</td>
+                        <td className="px-3 py-2 text-right font-semibold text-green-700">{r.paid.length}</td>
+                        <td className={cn("px-3 py-2 text-right font-semibold", r.unpaid.length ? "text-red-700" : "text-slate-400")}>{r.unpaid.length}</td>
                         <td className="hidden w-32 px-3 py-2 sm:table-cell">
                           <div className="h-2 rounded-full bg-slate-200" title={`${Math.round(pct * 100)}% paid`}>
                             <div className="h-2 rounded-full bg-green-600" style={{ width: `${pct * 100}%` }} />
@@ -271,14 +253,13 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
                           <td colSpan={7} className="px-3 py-3">
                             <div className="grid gap-4 md:grid-cols-2">
                               <div>
-                                <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-green-700">Paid ({r.paid.length + r.paidEarly.length})</div>
-                                {r.paidEarly.length > 0 && <p className="mb-1 text-xs text-green-700">Paid early (before {monthLabel(ym)}): {r.paidEarly.map((l) => fullName(l)).join(", ")}</p>}
-                                {!r.paid.length && r.paidEarly.length ? null : !r.paid.length ? <p className="text-sm text-slate-500">Nobody in this class paid in {monthLabel(ym)}.</p> : (
+                                <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-green-700">Paid ({r.paid.length})</div>
+                                {!r.paid.length ? <p className="text-sm text-slate-500">Nobody in this class paid in {monthLabel(ym)}.</p> : (
                                   <ol className="list-decimal space-y-0.5 pl-5 text-sm">
                                     {r.paid.map((x) => (
                                       <li key={x.learner.id}>
                                         <Link to={`/students/${x.learner.id}`} className="hover:text-brand-700 hover:underline">{fullName(x.learner)}</Link>
-                                        <span className="text-xs text-slate-500"> {x.learner.student_number}</span> – <strong>{formatRand(x.amount)}</strong>
+                                        <span className="text-xs text-slate-500"> {x.learner.student_number}</span> – {x.amount > 0 ? <strong>{formatRand(x.amount)}</strong> : <span className="text-xs text-green-700">paid before {monthLabel(ym)}</span>}
                                         {x.count > 1 && <span className="text-xs text-slate-500"> ({x.count} payments)</span>}
                                       </li>
                                     ))}
@@ -286,41 +267,26 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
                                 )}
                               </div>
                               <div>
-                                <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-red-700">Did not pay ({r.unpaid.length + r.notYet.length})</div>
-                                {!r.unpaid.length && !r.notYet.length && <p className="text-sm text-slate-500">Everyone paid.</p>}
-                                {r.unpaid.length > 0 && <div className="mb-1 mt-2 text-xs font-semibold text-red-700">Late – earlier months still owing ({r.unpaid.length})</div>}
-                                {r.unpaid.length > 0 && (
+                                <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-red-700">Did not pay – still due ({r.unpaid.length})</div>
+                                {!r.unpaid.length ? <p className="text-sm text-slate-500">Everyone paid.</p> : (
                                   <ol className="list-decimal space-y-0.5 pl-5 text-sm">
-                                    {r.unpaid.map((l) => {
-                                      const o = owe.get(l.id);
-                                      return (
-                                        <li key={l.id}>
-                                          <Link to={`/students/${l.id}`} className="hover:text-brand-700 hover:underline">{fullName(l)}</Link>
-                                          <span className="text-xs text-slate-500"> {l.student_number}</span>{" "}
-                                          {data.data?.bursaryIds.has(l.id) && <Badge tone="green">Bursary</Badge>}{" "}
-                                          {o === undefined ? <span className="text-xs text-slate-400">no payment plan</span>
-                                            : <span className="text-xs text-red-700">late {formatRand(Number(late.get(l.id) ?? 0) > 0 ? Number(late.get(l.id)) : Number(expMap.get(l.id)?.balance ?? 0))}</span>}
-                                        </li>
-                                      );
-                                    })}
+                                    {r.unpaid.map((x) => (
+                                      <li key={x.learner.id}>
+                                        <Link to={`/students/${x.learner.id}`} className="hover:text-brand-700 hover:underline">{fullName(x.learner)}</Link>
+                                        <span className="text-xs text-slate-500"> {x.learner.student_number}</span>{" "}
+                                        {data.data?.bursaryIds.has(x.learner.id) && <Badge tone="green">Bursary</Badge>}{" "}
+                                        <span className="text-xs text-red-700">
+                                          owes {formatRand(x.owes)}
+                                          {x.part > 0 && ` (paid ${formatRand(x.part)} – rest still to pay)`}
+                                          {x.earlier > 0 && ` – incl. ${formatRand(x.earlier)} from earlier months`}
+                                          {" "}– pay by {formatDate(dueDay)}
+                                        </span>
+                                      </li>
+                                    ))}
                                   </ol>
                                 )}
-                                {r.notYet.length > 0 && (
-                                  <div className="mt-3">
-                                    <div className="mb-1 text-xs font-semibold text-red-700">This month's school fees not paid yet – last day {formatDate(dueDay)} ({r.notYet.length})</div>
-                                    <ol className="list-decimal space-y-0.5 pl-5 text-sm">
-                                      {r.notYet.map((l) => (
-                                        <li key={l.id}>
-                                          <Link to={`/students/${l.id}`} className="hover:text-brand-700 hover:underline">{fullName(l)}</Link>
-                                          <span className="text-xs text-slate-500"> {l.student_number}</span>{" "}
-                                          <span className="text-xs text-red-700">owes {formatRand(Number(expMap.get(l.id)?.balance ?? 0))} – pay by {formatDate(dueDay)}</span>
-                                        </li>
-                                      ))}
-                                    </ol>
-                                  </div>
-                                )}
                                 {r.upToDate.length > 0 && (
-                                  <p className="mt-3 text-xs text-slate-500"><strong className="text-green-700">Up to date ({r.upToDate.length}):</strong> {r.upToDate.map((l) => fullName(l)).join(", ")} – no payment this month, but nothing owing.</p>
+                                  <p className="mt-3 text-xs text-slate-500"><strong className="text-green-700">Nothing to pay this month ({r.upToDate.length}):</strong> {r.upToDate.map((l) => fullName(l)).join(", ")}</p>
                                 )}
                               </div>
                             </div>
