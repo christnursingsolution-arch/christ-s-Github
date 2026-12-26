@@ -5,7 +5,7 @@ import { ArrowLeft, Ban, Printer } from "lucide-react";
 import { Alert, Badge, Button, Spinner } from "@/components/ui";
 import { ApprovalDialog, requestAction, SENT_TO_MANAGEMENT } from "@/components/ApprovalDialog";
 import { useAuth } from "@/hooks/useAuth";
-import { useInstitutionSettings } from "@/hooks/useReferenceData";
+import { useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
 import { usePrintLog } from "@/lib/activity";
 import type { ActionRequest, Invoice } from "@/lib/types";
@@ -18,6 +18,7 @@ export default function InvoicePrint() {
   const { isAdmin, hasRole } = useAuth();
   const queryClient = useQueryClient();
   const settings = useInstitutionSettings();
+  const quals = useQualifications();
   const [error, setError] = useState("");
   const [asking, setAsking] = useState(false);
   const [info, setInfo] = useState("");
@@ -132,7 +133,7 @@ export default function InvoicePrint() {
               <div className="text-lg font-bold text-brand-900">{(st?.institution_name || "Christ Nursing Solution Academy").toUpperCase()}</div>
               {st?.physical_address && <div className="text-slate-600">{st.physical_address}</div>}
               <div className="text-slate-600">{[st?.contact_phone, st?.contact_email].filter(Boolean).join(" · ")}</div>
-              {st?.accreditation_number && <div className="text-xs text-slate-500">Accreditation no. {st.accreditation_number}</div>}
+              {st?.accreditation_number && !(quals.data ?? []).some((q) => q.course_type === "cpd" && q.title === inv.student_snapshot?.course) && <div className="text-xs text-slate-500">Accreditation no. {st.accreditation_number}</div>}
             </div>
           </div>
           <div className="text-right">

@@ -65,6 +65,8 @@ export interface CardData {
   className: string | null;
   validUntil: string | null;
   photo: string | null;
+  /** CPD skills courses (e.g. Clinical / Foundation Nursing Skills): no accreditation number on the card. */
+  cpd?: boolean;
   settings: Pick<InstitutionSettings, "institution_name" | "contact_phone" | "contact_email" | "physical_address" | "accreditation_number"> | undefined;
 }
 
@@ -73,6 +75,7 @@ export function cardDataFor(student: Student, quals: Qualification[] | undefined
   return {
     student,
     programme: quals?.find((q) => q.id === student.qualification_id)?.title ?? null,
+    cpd: quals?.find((q) => q.id === student.qualification_id)?.course_type === "cpd",
     className: group?.name ?? null,
     validUntil: student.card_valid_until ?? group?.end_date ?? null,
     photo,
@@ -93,7 +96,7 @@ export const CardFront = forwardRef<HTMLDivElement, { data: CardData }>(({ data 
         <img src="/logo.png" alt="" className="h-[10mm] w-[10mm] rounded-full bg-white object-contain p-[0.4mm]" />
         <div className="min-w-0 flex-1 leading-tight">
           <div className="line-clamp-2 text-[7.5pt] font-bold uppercase leading-[1.15] tracking-wide">{name}</div>
-          {settings?.accreditation_number && <div className="truncate text-[5.5pt] text-white/80">Accreditation no. {settings.accreditation_number}</div>}
+          {settings?.accreditation_number && !data.cpd && <div className="truncate text-[5.5pt] text-white/80">Accreditation no. {settings.accreditation_number}</div>}
         </div>
         <div className="rounded-[1mm] bg-gold-400 px-[1.6mm] py-[0.6mm] text-[6pt] font-extrabold tracking-wider text-brand-950">STUDENT</div>
       </div>

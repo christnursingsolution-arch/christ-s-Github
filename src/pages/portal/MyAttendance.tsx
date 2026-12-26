@@ -24,6 +24,9 @@ export function NotLinked() {
   );
 }
 
+/** Absence reasons are not open yet (planned for the 2027 learners): the button shows but does nothing. Set to true to open it. */
+const REASONS_OPEN = false;
+
 /** Learner portal: the registers the office / facilitator took, and absence reasons with proof. */
 export default function MyAttendance() {
   const me = useMyStudent();
@@ -50,7 +53,7 @@ export default function MyAttendance() {
     <div>
       <PageHeader title="My attendance" description="Your class registers. If you were absent, you must give the reason with proof." />
       {notice && <div className="mb-4"><Alert tone="green">{notice}</Alert></div>}
-      {needsProof.length > 0 && (
+      {REASONS_OPEN && needsProof.length > 0 && (
         <div className="mb-4">
           <Alert tone="gold">
             You were absent {needsProof.length === 1 ? "once" : `${needsProof.length} times`} without a reason. Click “Give reason with proof” and upload a doctor's letter or other proof.
@@ -105,7 +108,8 @@ export default function MyAttendance() {
                       <Badge tone={ATT_TONE[r.status]}>{ATTENDANCE_LABELS[r.status]}</Badge>
                       {latest && <Badge tone={REASON_STATUS[latest.status].tone}>{REASON_STATUS[latest.status].label}</Badge>}
                       {canSend && open !== r.id && (
-                        <Button size="sm" variant="gold" onClick={() => setOpen(r.id)}><Paperclip className="h-4 w-4" /> Give reason with proof</Button>
+                        <Button size="sm" variant="gold" onClick={() => { if (REASONS_OPEN) setOpen(r.id); }} title={REASONS_OPEN ? undefined : "Coming soon"}
+                          className={REASONS_OPEN ? undefined : "cursor-default opacity-60"}><Paperclip className="h-4 w-4" /> Give reason with proof</Button>
                       )}
                     </div>
                     {latest?.status === "rejected" && latest.review_note && (

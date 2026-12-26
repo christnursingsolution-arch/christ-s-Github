@@ -12,6 +12,7 @@ import Dashboard from "@/pages/Dashboard";
 import MyProfile from "@/pages/MyProfile";
 import ModulePlaceholder from "@/pages/ModulePlaceholder";
 import Finance from "@/pages/finance/Finance";
+import NoPaymentPlan from "@/pages/finance/NoPaymentPlan";
 import Inventory, { StockDesk } from "@/pages/inventory/Inventory";
 import Reports from "@/pages/reports/Reports";
 import InvoicePrint from "@/pages/finance/InvoicePrint";
@@ -182,6 +183,7 @@ export default function App() {
               <Route path="scores" element={<RequireRole roles={STAFF}><LearnerScores /></RequireRole>} />
               <Route path="funding/proposal" element={<RequireRole roles={ADMIN}><ProposalLetter /></RequireRole>} />
               <Route path="funding" element={<RequireRole roles={ADMIN}><FundingPage /></RequireRole>} />
+              <Route path="no-payment-plan" element={<RequireRole roles={ADMIN}><NoPaymentPlan /></RequireRole>} />
               <Route path="payment-reminders" element={<RequireRole roles={ADMIN}><PaymentReminders /></RequireRole>} />
               <Route path="graduation" element={<RequireRole roles={["super_admin"]}><Graduation /></RequireRole>} />
               <Route path="duplicates" element={<RequireRole roles={ADMIN}><Duplicates /></RequireRole>} />

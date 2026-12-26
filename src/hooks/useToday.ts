@@ -59,7 +59,7 @@ export function useTodayStats() {
             accounts: rows.length,
           };
           const [{ data: act }, { data: plans }] = await Promise.all([
-            supabase.from("students").select("id").eq("status", "active"),
+            supabase.from("students").select("id").in("status", ["active", "pending"]),
             supabase.from("student_fee_plans").select("student_id"),
           ]);
           const withPlan = new Set(((plans ?? []) as { student_id: string }[]).map((p) => p.student_id));
@@ -79,7 +79,7 @@ export function useTodayStats() {
         const withModules = new Set(((mods ?? []) as { qualification_id: string }[]).map((m) => m.qualification_id));
         const withAcc = new Set(((accs ?? []) as { qualification_id: string; accreditation_number: string | null }[]).filter((a) => a.accreditation_number).map((a) => a.qualification_id));
         coursesIncomplete = ((quals ?? []) as { id: string; title: string; course_type?: string }[])
-          .filter((q) => !withAcc.has(q.id) || (q.course_type !== "cpd" && !withModules.has(q.id)))
+          .filter((q) => q.course_type !== "cpd" && (!withAcc.has(q.id) || !withModules.has(q.id)))
           .map((q) => q.title);
       }
 
@@ -101,7 +101,7 @@ export function needsAction(s: TodayStats | undefined, approvals: number): Actio
     n(s.unreadApplicant) > 0 && { from: "Communication", what: `${plural(n(s.unreadApplicant), "unread message")} from applicants or learners`, action: "Answer", to: "/applicant-messages", tone: "gold" },
     approvals > 0 && { from: "Approvals", what: `${plural(approvals, "request")} waiting for Management approval`, action: "Approve", to: "/approvals", tone: "gold" },
     n(s.noGroup) > 0 && { from: "Learner files", what: `${plural(n(s.noGroup), "learner")} without a class group`, action: "Assign groups", to: "/students", tone: "red" },
-    n(s.noAccount) > 0 && { from: "Finance", what: `Only ${Math.max(0, n(s.active) - n(s.noAccount))} of ${n(s.active)} active learners have a tuition account`, action: "Open accounts", to: "/finance", tone: "red" },
+    n(s.noAccount) > 0 && { from: "School fees", what: `${plural(n(s.noAccount), "learner")} without a payment plan`, action: "See who", to: "/no-payment-plan", tone: "red" },
     n(s.noPhoto) > 0 && { from: "Learner files", what: `ID photograph missing for ${plural(n(s.noPhoto), "learner")}`, action: "Chase", to: "/students", tone: "gold" },
     n(s.noLogin) > 0 && { from: "Learner files", what: `${plural(n(s.noLogin), "active learner")} with no portal login`, action: "Send logins", to: "/students", tone: "gold" },
     n(s.staffExpired) > 0 && { from: "Staff", what: `${plural(n(s.staffExpired), "staff member")} with an expired registration`, action: "Update", to: "/facilitators", tone: "red" },

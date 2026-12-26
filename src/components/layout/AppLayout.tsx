@@ -97,12 +97,13 @@ export function AppLayout() {
                       <item.icon className="h-[18px] w-[18px] shrink-0" />
                       {open && (
                         <>
-                          <span className="flex-1 truncate">{item.label}</span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate">{item.label}</span>
+                            {/* The tag (e.g. JOINED) under the name, not on the side. */}
+                            {item.tag && <span className={cn("block text-[9px] font-semibold uppercase leading-tight tracking-wide", active ? "text-brand-900/70" : "text-gold-300/80")}>{item.tag.toLowerCase()}</span>}
+                          </span>
                           {(badges[item.key] ?? 0) > 0 && (
                             <span className={cn("rounded-full px-2 text-xs font-bold", active ? "bg-brand-900 text-white" : "bg-gold-400 text-brand-950")}>{badges[item.key]}</span>
-                          )}
-                          {item.tag && (
-                            <span className={cn("rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide", active ? "bg-brand-900/15 text-brand-900" : "bg-gold-400/90 text-brand-950")}>{item.tag}</span>
                           )}
                           {item.phase !== "live" && (
                             <span className={cn("rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide", active ? "bg-brand-900/15 text-brand-900" : "bg-gold-400/90 text-brand-950")}>Soon</span>

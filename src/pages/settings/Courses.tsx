@@ -41,7 +41,7 @@ export default function Courses() {
     const classes = (groups.data ?? []).filter((g) => g.qualification_id === q.id && g.is_active);
     const steps = [
       Number(q.course_fee) > 0 || Number(q.monthly_fee) > 0,
-      Boolean(a?.accreditation_number && a?.letter_path),
+      q.course_type === "cpd" || Boolean(a?.accreditation_number && a?.letter_path),
       theory + practical + work > 0,
       classes.length > 0 && classes.every((g) => g.facilitator_id),
       live,
@@ -87,9 +87,9 @@ export default function Courses() {
                           {Number(q.registration_fee) > 0 && <div className="text-xs text-slate-500">+ {formatRand(q.registration_fee)} registration</div>}
                         </td>
                         <td className="px-3 py-3">
-                          {a?.accreditation_number ? <span className="text-slate-700">{a.accreditation_number}</span> : <Badge tone="red">Missing</Badge>}
+                          {q.course_type === "cpd" ? <span className="text-xs text-slate-500">Not needed (CPD skills)</span> : a?.accreditation_number ? <span className="text-slate-700">{a.accreditation_number}</span> : <Badge tone="red">Missing</Badge>}
                           {a?.expiry_date && <div className="text-xs text-slate-500">expires {formatDate(a.expiry_date)}</div>}
-                          {a?.accreditation_number && !a.letter_path && <div><Badge tone="gold">Letter not uploaded</Badge></div>}
+                          {q.course_type !== "cpd" && a?.accreditation_number && !a.letter_path && <div><Badge tone="gold">Letter not uploaded</Badge></div>}
                         </td>
                         <td className="whitespace-nowrap px-3 py-3">
                           <Badge tone={theory + practical + work ? "green" : "red"}>

@@ -154,9 +154,9 @@ export default function Qualifications({ editId, onEditOpened }: { editId?: stri
               <Input list="entry-suggestions" value={values.entry_requirement} onChange={set("entry_requirement")} placeholder="e.g. Grade 12 (Matric pass)" />
               <datalist id="entry-suggestions">{ENTRY_SUGGESTIONS.map((x) => <option key={x} value={x} />)}</datalist>
             </Field>
-            <Field label={cpd ? "CPD accreditation number" : "QCTO accreditation number"} hint="Also shown on the QCTO Compliance page.">
-              <Input value={values.accreditation_number} onChange={set("accreditation_number")} placeholder={cpd ? "e.g. CPD accreditation / activity number" : "e.g. 03-QCTO/SDP191124141352"} />
-            </Field>
+            {!cpd && <Field label="QCTO accreditation number" hint="Also shown on the QCTO Compliance page.">
+              <Input value={values.accreditation_number} onChange={set("accreditation_number")} placeholder="e.g. 03-QCTO/SDP191124141352" />
+            </Field>}
             {cpd ? (
               <>
                 <Field label="CPD accredited by" hint="The body that accredited the programme."><Input value={values.cpd_accredited_by} onChange={set("cpd_accredited_by")} /></Field>
