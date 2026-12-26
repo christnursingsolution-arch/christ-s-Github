@@ -15,17 +15,20 @@ const TYPES = ["payment-reminder", "payment-reminder-manual", "sms:payment-remin
 const isEmail = (t: string) => !t.startsWith("sms:") && !t.startsWith("whatsapp:");
 
 type Log = EmailDeliveryInfo & { id: string; student_id: string | null; email_type: string; to_email: string; subject: string; error: string | null; created_at: string; sent_by?: string | null };
-interface Learner { id: string; first_names: string; surname: string; student_number: string; email: string | null; phone: string | null; status: string; qualification_id: string | null; starts_on?: string | null }
+interface Learner { id: string; first_names: string; surname: string; student_number: string; email: string | null; phone: string | null; status: string; qualification_id: string | null; starts_on?: string | null; not_due?: boolean }
 
 function useLearners() {
   return useQuery({
     queryKey: ["reminder-learners"],
     queryFn: async () => {
-      const [st, gr, pl] = await Promise.all([
+      const [st, gr, pl, nd] = await Promise.all([
         supabase.from("students").select("id, first_names, surname, student_number, email, phone, status, qualification_id, group_id").order("first_names"),
         supabase.from("learner_groups").select("id, start_date"),
         supabase.from("student_fee_plans").select("student_id, first_month"),
+        // School fees not due yet (update 139): on hold until the office confirms.
+        supabase.from("students").select("id").eq("fees_not_due" as never, true as never),
       ]);
+      const notDue = new Set(nd.error ? [] : ((nd.data ?? []) as { id: string }[]).map((x) => x.id));
       if (st.error) throw st.error;
       // Not started yet: the class starts later, or the first school fees month is still to come – no school fees due.
       const today = new Date().toISOString().slice(0, 10);
@@ -35,7 +38,7 @@ function useLearners() {
         const g = l.group_id ? start.get(l.group_id) : null;
         const f = first.get(l.id);
         const startsOn = g && g > today ? g : f && f.slice(0, 7) > today.slice(0, 7) ? f : null;
-        return { ...l, starts_on: startsOn };
+        return { ...l, starts_on: startsOn, not_due: notDue.has(l.id) };
       });
     },
   });
@@ -43,18 +46,19 @@ function useLearners() {
 
 /** Payment reminders: the history per learner (delivered / opened, with the wording), send our own, change the automatic wording. */
 export default function PaymentReminders() {
-  const [tab, setTab] = useState<"history" | "send" | "paid" | "wording">("history");
+  const [tab, setTab] = useState<"history" | "send" | "paid" | "notdue" | "wording">("history");
   return (
     <div>
       <PageHeader title="Payment reminders" description="Every payment reminder sent to each learner – automatic or by the office – whether it was delivered and opened, and the exact wording. Send your own reminder, or change the wording of the automatic ones." />
       <div className="mb-4 flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 sm:w-fit">
-        {([["history", "History per learner"], ["send", "Send a reminder"], ["paid", "Paid this month"], ["wording", "Wording of automatic reminders"]] as const).map(([v, label]) => (
+        {([["history", "History per learner"], ["send", "Send a reminder"], ["paid", "Paid this month"], ["notdue", "Not due yet"], ["wording", "Wording of automatic reminders"]] as const).map(([v, label]) => (
           <button key={v} onClick={() => setTab(v)} className={`rounded-lg px-4 py-1.5 text-sm font-medium ${tab === v ? "bg-brand-800 text-white" : "text-slate-600 hover:bg-brand-50"}`}>{label}</button>
         ))}
       </div>
       {tab === "history" && <History />}
       {tab === "send" && <SendReminder onSent={() => setTab("history")} />}
       {tab === "paid" && <PaidThisMonth />}
+      {tab === "notdue" && <NotDueYet />}
       {tab === "wording" && <Wording />}
     </div>
   );
@@ -219,8 +223,8 @@ function SendReminder({ onSent }: { onSent: () => void }) {
   // Only learners who have not paid this month (or have late fees): someone who already paid gets no reminder.
   const inCourseAll = (learners.data ?? []).filter((l) => (l.status === "active" || l.status === "pending") && acc.has(l.id))
     .filter((l) => !course || l.qualification_id === course);
-  const notStarted = inCourseAll.filter((l) => l.starts_on);
-  const inCourse = inCourseAll.filter((l) => !l.starts_on);
+  const notStarted = inCourseAll.filter((l) => l.starts_on || l.not_due);
+  const inCourse = inCourseAll.filter((l) => !l.starts_on && !l.not_due);
   const paidUp = inCourse.filter((l) => !owesNow(acc.get(l.id)!)).length;
   const list = inCourse
     .filter((l) => { const a = acc.get(l.id)!; return only === "all" ? owesNow(a) : only === "overdue" ? Number(a.overdue_balance) > 0 : Number(a.overdue_balance) <= 0 && thisMonthDue(a); })
@@ -277,7 +281,7 @@ function SendReminder({ onSent }: { onSent: () => void }) {
             <span className="text-slate-600"><strong>{picked.size}</strong> ticked{lateCount ? ` · ${lateCount} with outstanding fees` : ""}</span>
           </div>
           {paidUp > 0 && <p className="text-xs text-brand-700">{paidUp} learner{paidUp === 1 ? " has" : "s have"} already paid for this month – they are not listed and get no reminder.</p>}
-          {notStarted.length > 0 && <p className="text-xs text-slate-500">{notStarted.length} learner{notStarted.length === 1 ? " has" : "s have"} not started yet (e.g. starting in {new Date(notStarted[0].starts_on! + "T12:00:00").getFullYear()}) – no school fees are due yet, so they are not listed and get no reminder.</p>}
+          {notStarted.length > 0 && <p className="text-xs text-slate-500">{notStarted.length} learner{notStarted.length === 1 ? " is" : "s are"} not due yet (e.g. registered for 2027) – no school fees are due yet, so they are not listed and get no reminder. See the tab “Not due yet”.</p>}
           {learners.isLoading || accounts.isLoading ? <Spinner /> : accounts.error ? <Alert>{friendlyError(accounts.error)}</Alert> : !list.length ? (
             <p className="text-sm text-slate-500">No learners in this list.</p>
           ) : (
@@ -392,8 +396,8 @@ function PaidThisMonth() {
   const qName = useMemo(() => new Map((quals.data ?? []).map((q) => [q.id, q.title])), [quals.data]);
   const inCourseAll = (learners.data ?? []).filter((l) => (l.status === "active" || l.status === "pending") && acc.has(l.id))
     .filter((l) => !course || l.qualification_id === course);
-  const notStarted = inCourseAll.filter((l) => l.starts_on);
-  const inCourse = inCourseAll.filter((l) => !l.starts_on);
+  const notStarted = inCourseAll.filter((l) => l.starts_on || l.not_due);
+  const inCourse = inCourseAll.filter((l) => !l.starts_on && !l.not_due);
   const paid = inCourse.filter((l) => !owesNow(acc.get(l.id)!))
     .filter((l) => !find.trim() || `${l.first_names} ${l.surname} ${l.student_number}`.toLowerCase().includes(find.trim().toLowerCase()));
   const notPaid = inCourse.filter((l) => owesNow(acc.get(l.id)!)).length;
@@ -493,5 +497,66 @@ function Wording() {
       ))}
       <Button variant="gold" loading={busy} onClick={save}><Save className="h-4 w-4" /> Save wording</Button>
     </div>
+  );
+}
+
+/** Learners whose school fees are not due yet (e.g. registered for 2027): they get no payment reminders until you confirm. */
+function NotDueYet() {
+  const learners = useLearners();
+  const qc = useQueryClient();
+  const [find, setFind] = useState("");
+  const [busy, setBusy] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const current = (learners.data ?? []).filter((l) => l.status === "active" || l.status === "pending");
+  const onHold = current.filter((l) => l.not_due);
+  const laterStart = current.filter((l) => !l.not_due && l.starts_on);
+  const matches = find.trim().length < 2 ? [] : current.filter((l) => !l.not_due && `${l.first_names} ${l.surname} ${l.student_number}`.toLowerCase().includes(find.trim().toLowerCase())).slice(0, 8);
+  async function set(ids: string[], notDue: boolean) {
+    if (!ids.length) return;
+    if (!notDue && !window.confirm(ids.length === 1 ? "Confirm that this learner's school fees are now due? They will get payment reminders from now on." : `Confirm that the school fees of all ${ids.length} learners are now due? They will get payment reminders from now on.`)) return;
+    setBusy(notDue ? "hold" : "due"); setMsg(null);
+    const { error } = await supabase.from("students").update({ fees_not_due: notDue } as never).in("id", ids);
+    setBusy("");
+    if (error) return setMsg({ ok: false, text: friendlyError(error) + (/fees_not_due/.test(error.message) ? " – run update 139 first." : "") });
+    setMsg({ ok: true, text: notDue ? "On hold – no payment reminders until you confirm." : `Confirmed – ${ids.length === 1 ? "this learner gets" : `these ${ids.length} learners get`} payment reminders from now on.` });
+    setFind("");
+    void qc.invalidateQueries({ queryKey: ["reminder-learners"] });
+  }
+  if (learners.isLoading) return <Spinner />;
+  return (
+    <Card>
+      <CardHeader title={`Not due yet · ${onHold.length} learner${onHold.length === 1 ? "" : "s"}`} description="Learners whose school fees are not due yet, e.g. registered for 2027. They get no payment reminders (email, SMS or WhatsApp) – automatic or sent by the office – until you press “Fees are now due”." />
+      <div className="space-y-4 px-5 pb-5">
+        {msg && <Alert tone={msg.ok ? "green" : "red"}>{msg.text}</Alert>}
+        {onHold.length > 0 ? (
+          <div className="overflow-x-auto rounded-lg border border-slate-200">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 text-left text-xs text-slate-500"><tr><th className="px-3 py-2">Learner</th><th className="px-3 py-2">Student number</th><th className="px-3 py-2" /></tr></thead>
+              <tbody>
+                {onHold.map((l) => (
+                  <tr key={l.id} className="border-t border-slate-100">
+                    <td className="px-3 py-2">{l.first_names} {l.surname}</td>
+                    <td className="px-3 py-2 text-slate-500">{l.student_number}</td>
+                    <td className="px-3 py-2 text-right"><Button size="sm" variant="outline" disabled={Boolean(busy)} onClick={() => void set([l.id], false)}>Fees are now due</Button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <EmptyState title="No learners on hold" description="Every learner with school fees can get payment reminders." />}
+        {onHold.length > 1 && <Button variant="outline" disabled={Boolean(busy)} onClick={() => void set(onHold.map((l) => l.id), false)}>Fees are now due for all {onHold.length}</Button>}
+        <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+          <div className="mb-2 text-sm font-semibold">Put another learner on hold (not due yet)</div>
+          <Input placeholder="Search name or student number…" value={find} onChange={(e) => setFind(e.target.value)} />
+          {matches.map((l) => (
+            <div key={l.id} className="mt-2 flex items-center justify-between gap-2 text-sm">
+              <span>{l.first_names} {l.surname} <span className="text-slate-500">· {l.student_number}</span></span>
+              <Button size="sm" variant="outline" disabled={Boolean(busy)} onClick={() => void set([l.id], true)}>Not due yet</Button>
+            </div>
+          ))}
+        </div>
+        {laterStart.length > 0 && <p className="text-xs text-slate-500">Also no reminders: {laterStart.length} learner{laterStart.length === 1 ? " whose" : "s whose"} class or first school fees month is still to come.</p>}
+      </div>
+    </Card>
   );
 }

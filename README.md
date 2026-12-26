@@ -1089,3 +1089,6 @@ upload, read only – signed at the academy, or read only – for information.
 
 ### Update 138 – Scheduled greeting emails
 - Communication → New: "Send automatically later" saves the email; the daily 08:00 job sends it on that day (email function v113). Greeting emails end with "Kind regards, Christ Nursing Solution Team".
+
+### Update 139 – School fees not due yet
+- Learners registered for 2027 are put on hold automatically: no payment reminders (email, SMS, WhatsApp) until you press "Fees are now due" on Payment reminders → Not due yet (email function v114).
