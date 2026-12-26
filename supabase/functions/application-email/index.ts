@@ -870,7 +870,8 @@ async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, s
     const st = plan.students;
     if (!st || !["pending", "active"].includes(st.status)) continue;
     if (paused.has(st.id) || notDue.has(st.id)) continue;
-    if (String(plan.first_month).slice(0, 7) > today.slice(0, 7) || await notStartedYet(db, st)) continue;
+    // The payment plan's first month decides when school fees start (not the class start date).
+    if (String(plan.first_month).slice(0, 7) > today.slice(0, 7)) continue;
     const { data: rows, error } = await db.rpc("student_fee_schedule", { _student_id: st.id });
     if (error) { out.failed++; out.details.push(`${st.student_number}: ${error.message}`); continue; }
     const schedule = (rows ?? []) as any[];
@@ -1770,7 +1771,7 @@ Deno.serve(async (req) => {
         if (!st) { out.skipped++; continue; }
         if (st.fees_not_due) { out.skipped++; out.details.push(`${st.first_names} ${st.surname}: school fees not due yet (on hold) – no reminder`); continue; }
         const { data: plan } = await db.from("student_fee_plans").select("plan, first_month").eq("student_id", id).maybeSingle();
-        if ((plan && String(plan.first_month).slice(0, 7) > new Date().toISOString().slice(0, 7)) || await notStartedYet(db, st)) {
+        if (plan ? String(plan.first_month).slice(0, 7) > new Date().toISOString().slice(0, 7) : await notStartedYet(db, st)) {
           out.skipped++; out.details.push(`${st.first_names} ${st.surname}: has not started yet – no school fees due`); continue;
         }
         const { data: rows } = plan ? await db.rpc("student_fee_schedule", { _student_id: id }) : { data: [] };

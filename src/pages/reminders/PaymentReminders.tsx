@@ -37,7 +37,8 @@ function useLearners() {
       return ((st.data ?? []) as (Learner & { group_id: string | null })[]).map((l) => {
         const g = l.group_id ? start.get(l.group_id) : null;
         const f = first.get(l.id);
-        const startsOn = g && g > today ? g : f && f.slice(0, 7) > today.slice(0, 7) ? f : null;
+        // With a payment plan, its first month decides when school fees start (not the class start date).
+        const startsOn = f ? (f.slice(0, 7) > today.slice(0, 7) ? f : null) : g && g > today ? g : null;
         return { ...l, starts_on: startsOn, not_due: notDue.has(l.id) };
       });
     },
