@@ -99,7 +99,8 @@ export function needsAction(s: TodayStats | undefined, approvals: number): Actio
   const n = (v: number | null | undefined) => v ?? 0;
   const plural = (v: number, one: string, many = `${one}s`) => `${v} ${v === 1 ? one : many}`;
   const out: (ActionItem | false)[] = [
-    n(s.noAccount) > 0 && { from: "School fees", what: `${plural(n(s.noAccount), "learner")} without a payment plan`, action: "See who", to: "/no-payment-plan", tone: "red" },
+    // Always shown (also when it is 0), so the list of learners without a payment plan is one click away.
+    s.noAccount != null && { from: "School fees", what: n(s.noAccount) > 0 ? `${plural(n(s.noAccount), "learner")} without a payment plan` : "Payment plans – every learner has one", action: "See who", to: "/no-payment-plan", tone: n(s.noAccount) > 0 ? "red" : "blue" },
     n(s.waiting) > 0 && { from: "Admissions", what: `${plural(n(s.waiting), "new application")} to review`, action: "Review", to: "/admissions", tone: "gold" },
     n(s.provisional) > 0 && { from: "Admissions", what: `${plural(n(s.provisional), "provisional application")} need a decision`, action: "Review", to: "/admissions", tone: "gold" },
     n(s.unreadApplicant) > 0 && { from: "Communication", what: `${plural(n(s.unreadApplicant), "unread message")} from applicants or learners`, action: "Answer", to: "/applicant-messages", tone: "gold" },
