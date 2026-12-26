@@ -57,7 +57,7 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
     queryKey: ["monthly-report", range.from, range.to],
     queryFn: async () => {
       const [g, s, p, b] = await Promise.all([
-        supabase.from("learner_groups").select("id, name, learning_mode, is_active").order("name"),
+        supabase.from("learner_groups").select("id, name, learning_mode, is_active, start_date").order("name"),
         supabase.from("students").select("id, first_names, surname, student_number, group_id, status").eq("status", "active").order("surname").limit(5000),
         supabase.from("payments").select("id, student_id, application_id, category, amount, payment_date, reference")
           .gte("payment_date", range.from).lte("payment_date", range.to).limit(5000),
@@ -67,7 +67,7 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
       if (s.error) throw s.error;
       if (p.error) throw p.error;
       return {
-        groups: g.data as Pick<LearnerGroup, "id" | "name" | "learning_mode" | "is_active">[],
+        groups: g.data as Pick<LearnerGroup, "id" | "name" | "learning_mode" | "is_active" | "start_date">[],
         learners: s.data as Learner[],
         payments: p.data as Pay[],
         bursaryIds: new Set(((b.error ? [] : b.data) as { student_id: string | null; status: string }[]).filter((x) => x.student_id && x.status !== "declined").map((x) => x.student_id!)),
@@ -472,8 +472,9 @@ function WhoList({ kind, ym, dueDay, report, learners, groups, expected, onClose
   );
 }
 
+const NEW_YEAR = "2027";
 function ReceivedList({ payments, range, groups, onClose }: {
-  payments: Pay[]; range: { from: string; to: string }; groups: Pick<LearnerGroup, "id" | "name">[]; onClose: () => void;
+  payments: Pay[]; range: { from: string; to: string }; groups: Pick<LearnerGroup, "id" | "name" | "start_date">[]; onClose: () => void;
 }) {
   const [cls, setCls] = useState("all");
   const [cat, setCat] = useState<"all" | PaymentCategory>("all");
@@ -493,7 +494,16 @@ function ReceivedList({ payments, range, groups, onClose }: {
         const { data } = await supabase.from("applications").select("id, first_names, surname").in("id", aIds.slice(i, i + 200));
         ap.push(...((data ?? []) as typeof ap));
       }
-      return { st: new Map(st.map((x) => [x.id, x])), ap: new Map(ap.map((x) => [x.id, x])) };
+      // 2027 registrations: school fees start in 2027 (payment plan), or put on hold until 2027 (update 139).
+      const newIds = new Set<string>();
+      for (let i = 0; i < sIds.length; i += 200) {
+        const part = sIds.slice(i, i + 200);
+        const fp = await supabase.from("student_fee_plans").select("student_id, first_month").in("student_id", part);
+        (fp.data ?? []).forEach((x: { student_id: string; first_month: string }) => { if (String(x.first_month) >= `${NEW_YEAR}-01-01`) newIds.add(x.student_id); });
+        const nd = await supabase.from("students").select("id, fees_not_due").in("id", part);
+        if (!nd.error) (nd.data ?? []).forEach((x: { id: string; fees_not_due?: boolean }) => { if (x.fees_not_due) newIds.add(x.id); });
+      }
+      return { st: new Map(st.map((x) => [x.id, x])), ap: new Map(ap.map((x) => [x.id, x])), newIds };
     },
   });
   const gName = (id?: string | null) => (id ? groups.find((g) => g.id === id)?.name ?? "Not in a class" : "Not in a class");
@@ -503,8 +513,15 @@ function ReceivedList({ payments, range, groups, onClose }: {
     const klass = p.student_id ? gName(s?.group_id) : p.application_id ? "Applicants (not yet learners)" : "Not linked to anyone";
     return { p, name: s ? fullName(s) : a ? `${a.first_names} ${a.surname}` : "—", num: s?.student_number ?? "", id: s?.id, klass };
   });
+  const NEW = `${NEW_YEAR} registrations`;
+  const isNew = (r: (typeof rows)[number]) => {
+    if (r.p.application_id && !r.p.student_id) return true;               // applicants paying to register
+    const st = r.p.student_id ? who.data?.st.get(r.p.student_id) : undefined;
+    const g = groups.find((x) => x.id === st?.group_id);
+    return (!!r.p.student_id && !!who.data?.newIds.has(r.p.student_id)) || (!!g?.start_date && g.start_date >= `${NEW_YEAR}-01-01`);
+  };
   const classes = [...new Set(rows.map((r) => r.klass))].sort();
-  const shown = rows.filter((r) => (cls === "all" || r.klass === cls) && (cat === "all" || r.p.category === cat))
+  const shown = rows.filter((r) => (cls === "all" || (cls === NEW ? isNew(r) : r.klass === cls)) && (cat === "all" || r.p.category === cat))
     .sort((a, b) => a.p.payment_date.localeCompare(b.p.payment_date));
   const total = shown.reduce((n, r) => n + Number(r.p.amount), 0);
   // Summary: per class, per kind of payment
@@ -523,6 +540,7 @@ function ReceivedList({ payments, range, groups, onClose }: {
         <div className="flex flex-wrap gap-2 print:hidden">
           <Select className="h-8 w-auto py-0 text-sm" value={cls} onChange={(e) => setCls(e.target.value)} aria-label="Class">
             <option value="all">All classes</option>
+            <option value={NEW}>⭐ {NEW} (new learners &amp; applicants)</option>
             {classes.map((c) => <option key={c} value={c}>{c}</option>)}
           </Select>
           <Select className="h-8 w-auto py-0 text-sm" value={cat} onChange={(e) => setCat(e.target.value as typeof cat)} aria-label="Kind of payment">
@@ -534,6 +552,27 @@ function ReceivedList({ payments, range, groups, onClose }: {
       </div>
       {who.isLoading ? <Spinner /> : (
         <>
+          {(() => {
+            const nr = rows.filter((r) => isNew(r) && (cat === "all" || r.p.category === cat));
+            if (!nr.length) return null;
+            const byCat = new Map<PaymentCategory, number>();
+            nr.forEach((r) => byCat.set(r.p.category, (byCat.get(r.p.category) ?? 0) + Number(r.p.amount)));
+            const people = new Set(nr.map((r) => r.p.student_id ?? r.p.application_id)).size;
+            return (
+              <button type="button" onClick={() => setCls(cls === NEW ? "all" : NEW)}
+                className={cn("mb-4 w-full rounded-lg border-2 border-gold-300 bg-gold-50 p-3 text-left", cls === NEW && "ring-2 ring-gold-400")}>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div className="font-bold text-brand-900">⭐ {NEW}</div>
+                  <div className="text-xl font-bold text-green-700">{formatRand(nr.reduce((n, r) => n + Number(r.p.amount), 0))}</div>
+                </div>
+                <div className="mt-1 flex flex-wrap gap-2 text-xs">
+                  <span className="text-slate-600">{people} people</span>
+                  {[...byCat.entries()].map(([c, v]) => <span key={c} className="rounded-full bg-white px-2 py-0.5 text-slate-700">{PAYMENT_CATEGORY_LABELS[c]}: <strong>{formatRand(v)}</strong></span>)}
+                </div>
+                <div className="mt-1 text-xs text-brand-700">{cls === NEW ? "Showing only these – press to show everyone" : "Press to see only the 2027 registrations"}</div>
+              </button>
+            );
+          })()}
           <div className="mb-4 overflow-x-auto rounded-lg border border-slate-200">
             <table className="w-full text-left text-sm">
               <thead className="bg-brand-50 text-xs uppercase tracking-wide text-brand-800">
