@@ -10,7 +10,7 @@ import { cn, formatDate, formatRand, friendlyError, fullName, PAYMENT_CATEGORY_L
 import { usePrintLog } from "@/lib/activity";
 
 type Learner = Pick<Student, "id" | "first_names" | "surname" | "student_number" | "group_id" | "status">;
-type Pay = Pick<Payment, "id" | "student_id" | "application_id" | "category" | "amount" | "payment_date">;
+type Pay = Pick<Payment, "id" | "student_id" | "application_id" | "category" | "amount" | "payment_date" | "reference">;
 interface GroupRow {
   key: string; name: string; learners: Learner[];
   /** Paid this month's school fees in full (also when paid early); amount = money received in this month. */
@@ -39,16 +39,21 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
   const [ym, setYm] = useState(() => new Date().toISOString().slice(0, 7));
   const [only, setOnly] = useState<"all" | PaymentCategory>("all");
   const [open, setOpen] = useState<string | null>(null);
+  // Which dates count as "this month": the academy's payment month (8th – 7th of the next month) or the calendar month.
+  const [period, setPeriod] = useState<"pay" | "cal" | "own">("pay");
+  const [own, setOwn] = useState<{ from: string; to: string }>({ from: "", to: "" });
+  const payMonth = { from: `${ym}-08`, to: `${shiftMonth(ym, 1)}-07` };
+  const range = period === "cal" ? { from: monthStart(ym), to: monthEnd(ym) } : period === "own" && own.from && own.to ? own : payMonth;
   usePrintLog({ type: "money_report", id: ym, label: `Money received – ${monthLabel(ym)}${only !== "all" ? ` (${PAYMENT_CATEGORY_LABELS[only]} only)` : ""}` });
 
   const data = useQuery({
-    queryKey: ["monthly-report", ym],
+    queryKey: ["monthly-report", range.from, range.to],
     queryFn: async () => {
       const [g, s, p, b] = await Promise.all([
         supabase.from("learner_groups").select("id, name, learning_mode, is_active").order("name"),
         supabase.from("students").select("id, first_names, surname, student_number, group_id, status").eq("status", "active").order("surname").limit(5000),
-        supabase.from("payments").select("id, student_id, application_id, category, amount, payment_date")
-          .gte("payment_date", monthStart(ym)).lte("payment_date", monthEnd(ym)).limit(5000),
+        supabase.from("payments").select("id, student_id, application_id, category, amount, payment_date, reference")
+          .gte("payment_date", range.from).lte("payment_date", range.to).limit(5000),
         supabase.from("bursaries").select("student_id, status"),
       ]);
       if (g.error) throw g.error;
@@ -81,8 +86,8 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
     return { learners: rows.filter((x) => Number(x.expected) > 0).length, expected: sum("expected"), late: sum("late_fees"), paid: sum("paid"), balance: sum("balance"), earlier: sum("earlier_outstanding"), paidUp: rows.filter((x) => Number(x.expected) > 0 && Number(x.balance) <= 0).length };
   }, [expected.data, data.data]);
 
-  const [list, setList] = useState<null | "paid" | "unpaid" | "expected">(null);
-  const toggle = (k: "paid" | "unpaid" | "expected") => setList((v) => (v === k ? null : k));
+  const [list, setList] = useState<null | "paid" | "unpaid" | "expected" | "received">(null);
+  const toggle = (k: "paid" | "unpaid" | "expected" | "received") => setList((v) => (v === k ? null : k));
   const late = useMemo(() => new Map(accounts.map((a) => [a.student_id, Number(a.overdue_balance)])), [accounts]);
   const settings = useInstitutionSettings();
   // This month's school fees: the payment window that opens in this month (e.g. 27 Dec – 7 Jan for December).
@@ -158,18 +163,34 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
         <input type="month" value={ym} max={thisMonth} onChange={(e) => e.target.value && setYm(e.target.value)}
           className="h-8 rounded-lg border border-slate-300 px-2 text-sm" aria-label="Month" />
         <Button size="sm" variant="outline" onClick={() => setYm(shiftMonth(ym, 1))} disabled={ym >= thisMonth} title="Next month"><ChevronRight className="h-4 w-4" /></Button>
+        <Select className="h-8 w-auto py-0 text-sm" value={period} onChange={(e) => {
+          const v = e.target.value as typeof period;
+          if (v === "own" && !own.from) setOwn({ ...range });
+          setPeriod(v);
+        }} aria-label="Which dates">
+          <option value="pay">Payment month: {formatDate(payMonth.from)} – {formatDate(payMonth.to)}</option>
+          <option value="cal">Calendar month: {formatDate(monthStart(ym))} – {formatDate(monthEnd(ym))}</option>
+          <option value="own">Choose my own dates…</option>
+        </Select>
+        {period === "own" && (
+          <span className="flex items-center gap-1 text-sm">
+            <input type="date" value={own.from} onChange={(e) => setOwn({ ...own, from: e.target.value })} className="h-8 rounded-lg border border-slate-300 px-2" aria-label="From" />
+            to
+            <input type="date" value={own.to} onChange={(e) => setOwn({ ...own, to: e.target.value })} className="h-8 rounded-lg border border-slate-300 px-2" aria-label="To" />
+          </span>
+        )}
         <Select className="h-8 w-auto py-0 text-sm" value={only} onChange={(e) => setOnly(e.target.value as typeof only)} aria-label="Which payments">
           <option value="all">All payments</option>
           {(Object.keys(PAYMENT_CATEGORY_LABELS) as PaymentCategory[]).map((c) => <option key={c} value={c}>{PAYMENT_CATEGORY_LABELS[c]} only</option>)}
         </Select>
         <Button size="sm" variant="outline" className="ml-auto" onClick={() => window.print()}><Printer className="h-4 w-4" /> Print</Button>
       </div>
-      <h2 className="mb-3 text-lg font-bold text-brand-900">Money received – {monthLabel(ym)}{only !== "all" && ` (${PAYMENT_CATEGORY_LABELS[only]} only)`}</h2>
+      <h2 className="mb-3 text-lg font-bold text-brand-900">Money received – {formatDate(range.from)} to {formatDate(range.to)}{only !== "all" && ` (${PAYMENT_CATEGORY_LABELS[only]} only)`}</h2>
 
       {data.isLoading ? <Spinner /> : data.error ? <Alert>{friendlyError(data.error)}</Alert> : report && (
         <>
           <div className="grid gap-3 sm:grid-cols-4">
-            <Tile label="Total received this month" value={formatRand(report.total)} strong />
+            <Tile label="Total received" value={formatRand(report.total)} strong onClick={() => toggle("received")} active={list === "received"} />
             <Tile label="Learners who paid" value={`${report.paidCount} of ${report.learners}`} onClick={() => toggle("paid")} active={list === "paid"} />
             <Tile label="Learners who did not pay" value={String(report.unpaidCount)} warn={report.unpaidCount > 0} onClick={() => toggle("unpaid")} active={list === "unpaid"} />
             <Tile label="Paid by learners" value={`${report.learners ? Math.round((report.paidCount / report.learners) * 100) : 0}%`} />
@@ -206,6 +227,10 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
             )}
           </Card>
           {list && (
+            list === "received" ? (
+              <ReceivedList payments={(data.data?.payments ?? []).filter((p) => only === "all" || p.category === only)} range={range}
+                groups={data.data?.groups ?? []} onClose={() => setList(null)} />
+            ) :
             <WhoList kind={list} ym={ym} dueDay={dueDay} report={report} learners={data.data?.learners ?? []} groups={data.data?.groups ?? []}
               expected={expected.data ?? []} onClose={() => setList(null)} />
           )}
@@ -321,7 +346,7 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
             </table>
           </div>
           <p className="mt-2 text-xs text-slate-500">
-            Counts active learners. “Paid” means at least one payment was captured with a date in {monthLabel(ym)} ({formatDate(monthStart(ym))} – {formatDate(monthEnd(ym))}).
+            Counts active learners. Money received counts payments dated {formatDate(range.from)} – {formatDate(range.to)}. “Paid” means this month's school fees (window opening in {monthLabel(ym)}) are paid in full.
             Click a class to see the names. Learners on a bursary or who paid everything earlier are marked, so you can see who really still has to pay.
           </p>
         </>
@@ -417,6 +442,112 @@ function WhoList({ kind, ym, dueDay, report, learners, groups, expected, onClose
         </table>
         {((kind === "unpaid" && !unpaid.length) || (kind === "paid" && !paid.length) || (kind === "expected" && !exp.length)) && <p className="p-3 text-sm text-slate-500">Nobody to show.</p>}
       </div>
+    </Card>
+  );
+}
+
+function ReceivedList({ payments, range, groups, onClose }: {
+  payments: Pay[]; range: { from: string; to: string }; groups: Pick<LearnerGroup, "id" | "name">[]; onClose: () => void;
+}) {
+  const [cls, setCls] = useState("all");
+  const [cat, setCat] = useState<"all" | PaymentCategory>("all");
+  const sIds = [...new Set(payments.map((p) => p.student_id).filter(Boolean))] as string[];
+  const aIds = [...new Set(payments.map((p) => p.application_id).filter(Boolean))] as string[];
+  const who = useQuery({
+    queryKey: ["received-who", range.from, range.to, sIds.length, aIds.length],
+    queryFn: async () => {
+      const st: Pick<Student, "id" | "first_names" | "surname" | "student_number" | "group_id">[] = [];
+      for (let i = 0; i < sIds.length; i += 200) {
+        const { data, error } = await supabase.from("students").select("id, first_names, surname, student_number, group_id").in("id", sIds.slice(i, i + 200));
+        if (error) throw error;
+        st.push(...(data ?? []));
+      }
+      const ap: { id: string; first_names: string; surname: string }[] = [];
+      for (let i = 0; i < aIds.length; i += 200) {
+        const { data } = await supabase.from("applications").select("id, first_names, surname").in("id", aIds.slice(i, i + 200));
+        ap.push(...((data ?? []) as typeof ap));
+      }
+      return { st: new Map(st.map((x) => [x.id, x])), ap: new Map(ap.map((x) => [x.id, x])) };
+    },
+  });
+  const gName = (id?: string | null) => (id ? groups.find((g) => g.id === id)?.name ?? "Not in a class" : "Not in a class");
+  const rows = payments.map((p) => {
+    const s = p.student_id ? who.data?.st.get(p.student_id) : undefined;
+    const a = p.application_id ? who.data?.ap.get(p.application_id) : undefined;
+    const klass = p.student_id ? gName(s?.group_id) : p.application_id ? "Applicants (not yet learners)" : "Not linked to anyone";
+    return { p, name: s ? fullName(s) : a ? `${a.first_names} ${a.surname}` : "—", num: s?.student_number ?? "", id: s?.id, klass };
+  });
+  const classes = [...new Set(rows.map((r) => r.klass))].sort();
+  const shown = rows.filter((r) => (cls === "all" || r.klass === cls) && (cat === "all" || r.p.category === cat))
+    .sort((a, b) => a.p.payment_date.localeCompare(b.p.payment_date));
+  const total = shown.reduce((n, r) => n + Number(r.p.amount), 0);
+  // Summary: per class, per kind of payment
+  const cats = [...new Set(shown.map((r) => r.p.category))] as PaymentCategory[];
+  const sum = new Map<string, Map<string, number>>();
+  for (const r of shown) {
+    const m = sum.get(r.klass) ?? new Map<string, number>();
+    m.set(r.p.category, (m.get(r.p.category) ?? 0) + Number(r.p.amount));
+    sum.set(r.klass, m);
+  }
+  const th = "px-3 py-2"; const td = "px-3 py-2";
+  return (
+    <Card className="mt-3 p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-bold text-brand-900">Money received {formatDate(range.from)} – {formatDate(range.to)}: <span className="text-green-700">{formatRand(total)}</span></h3>
+        <div className="flex flex-wrap gap-2 print:hidden">
+          <Select className="h-8 w-auto py-0 text-sm" value={cls} onChange={(e) => setCls(e.target.value)} aria-label="Class">
+            <option value="all">All classes</option>
+            {classes.map((c) => <option key={c} value={c}>{c}</option>)}
+          </Select>
+          <Select className="h-8 w-auto py-0 text-sm" value={cat} onChange={(e) => setCat(e.target.value as typeof cat)} aria-label="Kind of payment">
+            <option value="all">All kinds</option>
+            {(Object.keys(PAYMENT_CATEGORY_LABELS) as PaymentCategory[]).map((c) => <option key={c} value={c}>{PAYMENT_CATEGORY_LABELS[c]}</option>)}
+          </Select>
+          <Button size="sm" variant="outline" onClick={onClose}>Close</Button>
+        </div>
+      </div>
+      {who.isLoading ? <Spinner /> : (
+        <>
+          <div className="mb-4 overflow-x-auto rounded-lg border border-slate-200">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-brand-50 text-xs uppercase tracking-wide text-brand-800">
+                <tr><th className={th}>Class</th>{cats.map((c) => <th key={c} className={cn(th, "text-right")}>{PAYMENT_CATEGORY_LABELS[c]}</th>)}<th className={cn(th, "text-right")}>Total</th></tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {[...sum.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([k, m]) => (
+                  <tr key={k}><td className={cn(td, "font-medium")}>{k}</td>
+                    {cats.map((c) => <td key={c} className={cn(td, "whitespace-nowrap text-right")}>{m.get(c) ? formatRand(m.get(c)!) : <span className="text-slate-400">—</span>}</td>)}
+                    <td className={cn(td, "whitespace-nowrap text-right font-semibold")}>{formatRand([...m.values()].reduce((n, v) => n + v, 0))}</td></tr>
+                ))}
+              </tbody>
+              <tfoot className="bg-slate-50 font-semibold"><tr><td className={td}>Total</td>
+                {cats.map((c) => <td key={c} className={cn(td, "whitespace-nowrap text-right")}>{formatRand(shown.filter((r) => r.p.category === c).reduce((n, r) => n + Number(r.p.amount), 0))}</td>)}
+                <td className={cn(td, "whitespace-nowrap text-right text-green-700")}>{formatRand(total)}</td></tr></tfoot>
+            </table>
+          </div>
+          <div className="overflow-x-auto rounded-lg border border-slate-200">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-brand-50 text-xs uppercase tracking-wide text-brand-800">
+                <tr><th className={th}>#</th><th className={th}>Date</th><th className={th}>Who</th><th className={th}>Class</th><th className={th}>Kind</th><th className={th}>Reference</th><th className={cn(th, "text-right")}>Amount</th></tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {shown.map((r, i) => (
+                  <tr key={r.p.id}>
+                    <td className={td}>{i + 1}</td>
+                    <td className={cn(td, "whitespace-nowrap")}>{formatDate(r.p.payment_date)}</td>
+                    <td className={td}>{r.id ? <Link to={`/students/${r.id}`} className="font-medium text-slate-800 hover:text-brand-700 hover:underline">{r.name}</Link> : r.name} <span className="text-xs text-slate-500">{r.num}</span></td>
+                    <td className={cn(td, "text-xs text-slate-600")}>{r.klass}</td>
+                    <td className={cn(td, "text-xs")}>{PAYMENT_CATEGORY_LABELS[r.p.category]}</td>
+                    <td className={cn(td, "text-xs text-slate-500")}>{r.p.reference ?? ""}</td>
+                    <td className={cn(td, "whitespace-nowrap text-right font-medium")}>{formatRand(r.p.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!shown.length && <p className="p-3 text-sm text-slate-500">No payments in these dates.</p>}
+          </div>
+        </>
+      )}
     </Card>
   );
 }
