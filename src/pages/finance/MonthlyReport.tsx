@@ -81,6 +81,8 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
     return { learners: rows.filter((x) => Number(x.expected) > 0).length, expected: sum("expected"), late: sum("late_fees"), paid: sum("paid"), balance: sum("balance"), earlier: sum("earlier_outstanding"), paidUp: rows.filter((x) => Number(x.expected) > 0 && Number(x.balance) <= 0).length };
   }, [expected.data, data.data]);
 
+  const [list, setList] = useState<null | "paid" | "unpaid" | "expected">(null);
+  const toggle = (k: "paid" | "unpaid" | "expected") => setList((v) => (v === k ? null : k));
   const late = useMemo(() => new Map(accounts.map((a) => [a.student_id, Number(a.overdue_balance)])), [accounts]);
   const settings = useInstitutionSettings();
   // This month's school fees: the payment window that opens in this month (e.g. 27 Dec – 7 Jan for December).
@@ -168,8 +170,8 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
         <>
           <div className="grid gap-3 sm:grid-cols-4">
             <Tile label="Total received this month" value={formatRand(report.total)} strong />
-            <Tile label="Learners who paid" value={`${report.paidCount} of ${report.learners}`} />
-            <Tile label="Learners who did not pay" value={String(report.unpaidCount)} warn={report.unpaidCount > 0} />
+            <Tile label="Learners who paid" value={`${report.paidCount} of ${report.learners}`} onClick={() => toggle("paid")} active={list === "paid"} />
+            <Tile label="Learners who did not pay" value={String(report.unpaidCount)} warn={report.unpaidCount > 0} onClick={() => toggle("unpaid")} active={list === "unpaid"} />
             <Tile label="Paid by learners" value={`${report.learners ? Math.round((report.paidCount / report.learners) * 100) : 0}%`} />
           </div>
           <Card className="mt-3 p-4">
@@ -192,13 +194,21 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
                   <span className="text-red-700">Still to come <strong>{formatRand(exp.balance)}</strong></span>
                   <span className="text-slate-600">{exp.paidUp} of {exp.learners} learners paid this month</span>
                 </div>
-                <div className="mt-1 text-xs text-slate-500">
-                  School fees {formatRand(exp.expected)}{exp.late > 0 && <> + late fees {formatRand(exp.late)}</>}.
-                  {exp.earlier > 0 && <> Also still outstanding from earlier months: <strong className="text-red-700">{formatRand(exp.earlier)}</strong>.</>}
+                <div className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
+                  <div className="rounded-lg bg-slate-50 px-3 py-2"><div className="text-xs text-slate-500">Monthly tuition</div><strong>{formatRand(exp.expected)}</strong></div>
+                  <div className="rounded-lg bg-slate-50 px-3 py-2"><div className="text-xs text-slate-500">Late fees</div><strong>{formatRand(exp.late)}</strong></div>
+                  <div className="rounded-lg bg-red-50 px-3 py-2"><div className="text-xs text-slate-500">Still owing from earlier months</div><strong className="text-red-700">{formatRand(exp.earlier)}</strong></div>
                 </div>
+                <Button size="sm" variant="outline" className="mt-3 print:hidden" onClick={() => toggle("expected")}>
+                  {list === "expected" ? "Hide list" : `See who – each learner (${exp.learners})`}
+                </Button>
               </>
             )}
           </Card>
+          {list && (
+            <WhoList kind={list} ym={ym} dueDay={dueDay} report={report} learners={data.data?.learners ?? []} groups={data.data?.groups ?? []}
+              expected={expected.data ?? []} onClose={() => setList(null)} />
+          )}
           {report.byCat.size > 0 && (
             <div className="mt-3 flex flex-wrap gap-2 text-xs">
               {[...report.byCat.entries()].map(([c, v]) => (
@@ -320,11 +330,93 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
   );
 }
 
-function Tile({ label, value, strong, warn }: { label: string; value: string; strong?: boolean; warn?: boolean }) {
-  return (
-    <Card className="p-4">
+function Tile({ label, value, strong, warn, onClick, active }: { label: string; value: string; strong?: boolean; warn?: boolean; onClick?: () => void; active?: boolean }) {
+  const body = (
+    <Card className={cn("h-full p-4", onClick && "transition hover:border-brand-400 hover:shadow", active && "border-brand-500 ring-2 ring-brand-200")}>
       <div className="text-xs text-slate-500">{label}</div>
       <div className={cn("mt-1 font-bold", strong ? "text-2xl text-brand-900" : "text-xl", warn ? "text-red-700" : !strong && "text-brand-900")}>{value}</div>
+      {onClick && <div className="mt-1 text-xs font-medium text-brand-700 print:hidden">{active ? "Hide list" : "See who →"}</div>}
+    </Card>
+  );
+  return onClick ? <button type="button" className="text-left" onClick={onClick}>{body}</button> : body;
+}
+
+type ExpRow = { student_id: string; expected: number; late_fees: number; paid: number; balance: number; earlier_outstanding: number };
+function WhoList({ kind, ym, dueDay, report, learners, groups, expected, onClose }: {
+  kind: "paid" | "unpaid" | "expected"; ym: string; dueDay: string;
+  report: { rows: GroupRow[] }; learners: Learner[]; groups: Pick<LearnerGroup, "id" | "name">[];
+  expected: ExpRow[]; onClose: () => void;
+}) {
+  const [q, setQ] = useState("");
+  const byId = new Map(learners.map((l) => [l.id, l]));
+  const cls = (l: Learner) => groups.find((g) => g.id === l.group_id)?.name ?? "Not in a class";
+  const match = (l: Learner) => !q.trim() || `${fullName(l)} ${l.student_number} ${cls(l)}`.toLowerCase().includes(q.trim().toLowerCase());
+  const title = kind === "paid" ? `Learners who paid – ${monthLabel(ym)}` : kind === "unpaid" ? `Learners who still need to pay – ${monthLabel(ym)}` : `School fees expected – ${monthLabel(ym)}, per learner`;
+  const unpaid = report.rows.flatMap((r) => r.unpaid).filter((x) => match(x.learner)).sort((a, b) => b.owes - a.owes);
+  const paid = report.rows.flatMap((r) => r.paid).filter((x) => match(x.learner)).sort((a, b) => fullName(a.learner).localeCompare(fullName(b.learner)));
+  const exp = expected.filter((e) => byId.has(e.student_id) && (Number(e.expected) > 0 || Number(e.earlier_outstanding) > 0))
+    .map((e) => ({ ...e, l: byId.get(e.student_id)! })).filter((e) => match(e.l)).sort((a, b) => fullName(a.l).localeCompare(fullName(b.l)));
+  const th = "px-3 py-2"; const td = "px-3 py-2";
+  const name = (l: Learner) => (<><Link to={`/students/${l.id}`} className="font-medium text-slate-800 hover:text-brand-700 hover:underline">{fullName(l)}</Link> <span className="text-xs text-slate-500">{l.student_number}</span></>);
+  return (
+    <Card className="mt-3 p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-bold text-brand-900">{title}</h3>
+        <div className="flex gap-2 print:hidden">
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, number or class…" className="h-8 w-56 rounded-lg border border-slate-300 px-2 text-sm" />
+          <Button size="sm" variant="outline" onClick={onClose}>Close</Button>
+        </div>
+      </div>
+      <div className="overflow-x-auto rounded-lg border border-slate-200">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-brand-50 text-xs uppercase tracking-wide text-brand-800">
+            {kind === "unpaid" ? (
+              <tr><th className={th}>#</th><th className={th}>Learner</th><th className={th}>Class</th><th className={cn(th, "text-right")}>This month</th><th className={cn(th, "text-right")}>Earlier months (overdue)</th><th className={cn(th, "text-right")}>Total to pay</th></tr>
+            ) : kind === "paid" ? (
+              <tr><th className={th}>#</th><th className={th}>Learner</th><th className={th}>Class</th><th className={cn(th, "text-right")}>Received in {monthLabel(ym)}</th></tr>
+            ) : (
+              <tr><th className={th}>#</th><th className={th}>Learner</th><th className={th}>Class</th><th className={cn(th, "text-right")}>Monthly tuition</th><th className={cn(th, "text-right")}>Late fee</th><th className={cn(th, "text-right")}>Paid</th><th className={cn(th, "text-right")}>Still to pay</th><th className={cn(th, "text-right")}>Earlier months</th></tr>
+            )}
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {kind === "unpaid" && unpaid.map((x, i) => (
+              <tr key={x.learner.id}>
+                <td className={td}>{i + 1}</td><td className={td}>{name(x.learner)}</td><td className={cn(td, "text-xs text-slate-600")}>{cls(x.learner)}</td>
+                <td className={cn(td, "whitespace-nowrap text-right")}>{x.owes - x.earlier > 0 ? <>{formatRand(x.owes - x.earlier)}{x.part > 0 && <div className="text-xs text-slate-500">paid {formatRand(x.part)} already</div>}</> : <span className="text-slate-400">—</span>}</td>
+                <td className={cn(td, "whitespace-nowrap text-right")}>{x.earlier > 0 ? <span className="text-red-700">{formatRand(x.earlier)}</span> : <span className="text-slate-400">—</span>}</td>
+                <td className={cn(td, "whitespace-nowrap text-right font-semibold text-red-700")}>{formatRand(x.owes)}<div className="text-xs font-normal text-slate-500">by {formatDate(dueDay)}</div></td>
+              </tr>
+            ))}
+            {kind === "paid" && paid.map((x, i) => (
+              <tr key={x.learner.id}>
+                <td className={td}>{i + 1}</td><td className={td}>{name(x.learner)}</td><td className={cn(td, "text-xs text-slate-600")}>{cls(x.learner)}</td>
+                <td className={cn(td, "whitespace-nowrap text-right")}>{x.amount > 0 ? <strong>{formatRand(x.amount)}</strong> : <span className="text-xs text-green-700">paid before {monthLabel(ym)}</span>}</td>
+              </tr>
+            ))}
+            {kind === "expected" && exp.map((e, i) => (
+              <tr key={e.student_id}>
+                <td className={td}>{i + 1}</td><td className={td}>{name(e.l)}</td><td className={cn(td, "text-xs text-slate-600")}>{cls(e.l)}</td>
+                <td className={cn(td, "whitespace-nowrap text-right")}>{formatRand(e.expected)}</td>
+                <td className={cn(td, "whitespace-nowrap text-right")}>{Number(e.late_fees) > 0 ? formatRand(e.late_fees) : <span className="text-slate-400">—</span>}</td>
+                <td className={cn(td, "whitespace-nowrap text-right text-green-700")}>{Number(e.paid) > 0 ? formatRand(e.paid) : <span className="text-slate-400">—</span>}</td>
+                <td className={cn(td, "whitespace-nowrap text-right font-semibold", Number(e.balance) > 0 ? "text-red-700" : "text-green-700")}>{Number(e.balance) > 0 ? formatRand(e.balance) : "Paid"}</td>
+                <td className={cn(td, "whitespace-nowrap text-right")}>{Number(e.earlier_outstanding) > 0 ? <span className="text-red-700">{formatRand(e.earlier_outstanding)}</span> : <span className="text-slate-400">—</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+          {kind === "unpaid" && unpaid.length > 0 && (
+            <tfoot className="bg-slate-50 font-semibold"><tr><td className={td} colSpan={3}>Total ({unpaid.length} learners)</td>
+              <td className={cn(td, "text-right")}>{formatRand(unpaid.reduce((n, x) => n + x.owes - x.earlier, 0))}</td>
+              <td className={cn(td, "text-right")}>{formatRand(unpaid.reduce((n, x) => n + x.earlier, 0))}</td>
+              <td className={cn(td, "text-right text-red-700")}>{formatRand(unpaid.reduce((n, x) => n + x.owes, 0))}</td></tr></tfoot>
+          )}
+          {kind === "expected" && exp.length > 0 && (
+            <tfoot className="bg-slate-50 font-semibold"><tr><td className={td} colSpan={3}>Total ({exp.length} learners)</td>
+              {(["expected", "late_fees", "paid", "balance", "earlier_outstanding"] as const).map((k) => <td key={k} className={cn(td, "text-right")}>{formatRand(exp.reduce((n, x) => n + Number(x[k]), 0))}</td>)}</tr></tfoot>
+          )}
+        </table>
+        {((kind === "unpaid" && !unpaid.length) || (kind === "paid" && !paid.length) || (kind === "expected" && !exp.length)) && <p className="p-3 text-sm text-slate-500">Nobody to show.</p>}
+      </div>
     </Card>
   );
 }

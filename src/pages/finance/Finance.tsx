@@ -80,17 +80,25 @@ export default function Finance() {
       {isManagement ? (
       <div className="mb-6 grid gap-4 sm:grid-cols-4">
         {[
-          ["Total outstanding", formatRand(totals.outstanding), "text-brand-900"],
-          ["Overdue now", formatRand(totals.overdue), totals.overdue > 0 ? "text-red-700" : "text-brand-900"],
-          ["Penalties charged", formatRand(totals.penalties), "text-brand-900"],
-          ["Learners in arrears", String(totals.inArrears), totals.inArrears > 0 ? "text-red-700" : "text-brand-900"],
-        ].map(([label, value, cls]) => (
-          <Card key={label} className="p-4"><div className="text-xs text-slate-500">{label}</div><div className={cn("mt-1 text-xl font-bold", cls)}>{value}</div></Card>
+          ["Total outstanding", formatRand(totals.outstanding), "text-brand-900", "all"],
+          ["Overdue now", formatRand(totals.overdue), totals.overdue > 0 ? "text-red-700" : "text-brand-900", "arrears"],
+          ["Penalties charged", formatRand(totals.penalties), "text-brand-900", "all"],
+          ["Learners in arrears", String(totals.inArrears), totals.inArrears > 0 ? "text-red-700" : "text-brand-900", "arrears"],
+        ].map(([label, value, cls, to]) => (
+          <button key={label} type="button" title="Press to see who"
+            onClick={() => { setSearch(""); setTab(to as Tab); setTimeout(() => document.getElementById("fin-list")?.scrollIntoView({ behavior: "smooth" }), 50); }}
+            className="text-left">
+            <Card className="p-4 transition hover:border-brand-400 hover:shadow">
+              <div className="text-xs text-slate-500">{label}</div><div className={cn("mt-1 text-xl font-bold", cls)}>{value}</div>
+              <div className="mt-1 text-xs font-medium text-brand-700">See who →</div>
+            </Card>
+          </button>
         ))}
       </div>
       ) : (
         <div className="mb-6"><Alert tone="gold">You can see each learner's payments and what they owe. Totals for the academy are visible to Management only.</Alert></div>
       )}
+      <div id="fin-list" className="scroll-mt-4" />
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-3">
           <div className="flex flex-wrap gap-1">
