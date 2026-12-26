@@ -8,6 +8,7 @@ import { useInstitutionSettings } from "@/hooks/useReferenceData";
 import type { FeeAccount, LearnerGroup, Payment, PaymentCategory, Student } from "@/lib/types";
 import { cn, formatDate, formatRand, friendlyError, fullName, PAYMENT_CATEGORY_LABELS } from "@/lib/utils";
 import { usePrintLog } from "@/lib/activity";
+import { useUrlState } from "@/hooks/useUrlState";
 
 type Learner = Pick<Student, "id" | "first_names" | "surname" | "student_number" | "group_id" | "status">;
 type Pay = Pick<Payment, "id" | "student_id" | "application_id" | "category" | "amount" | "payment_date" | "reference">;
@@ -36,12 +37,18 @@ const monthLabel = (ym: string) => new Date(`${ym}-15T12:00:00Z`).toLocaleDateSt
 
 /** Management: money received in a month – overall and per class – and who paid / did not pay. */
 export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?: Student })[] }) {
-  const [ym, setYm] = useState(() => new Date().toISOString().slice(0, 7));
-  const [only, setOnly] = useState<"all" | PaymentCategory>("all");
-  const [open, setOpen] = useState<string | null>(null);
+  // Kept in the page address, so Back returns to the same month, list and open class.
+  const [ym, setYm] = useUrlState<string>("m", new Date().toISOString().slice(0, 7));
+  const [only, setOnly] = useUrlState<"all" | PaymentCategory>("kind", "all");
+  const [openKey, setOpenKey] = useUrlState<string>("class", "");
+  const open = openKey || null;
+  const setOpen = (v: string | null) => setOpenKey(v ?? "");
   // Which dates count as "this month": the academy's payment month (8th – 7th of the next month) or the calendar month.
-  const [period, setPeriod] = useState<"pay" | "cal" | "own">("pay");
-  const [own, setOwn] = useState<{ from: string; to: string }>({ from: "", to: "" });
+  const [period, setPeriod] = useUrlState<"pay" | "cal" | "own">("dates", "pay");
+  const [ownFrom, setOwnFrom] = useUrlState<string>("from", "");
+  const [ownTo, setOwnTo] = useUrlState<string>("to", "");
+  const own = { from: ownFrom, to: ownTo };
+  const setOwn = (v: { from: string; to: string }) => { setOwnFrom(v.from); setOwnTo(v.to); };
   const payMonth = { from: `${ym}-08`, to: `${shiftMonth(ym, 1)}-07` };
   const range = period === "cal" ? { from: monthStart(ym), to: monthEnd(ym) } : period === "own" && own.from && own.to ? own : payMonth;
   usePrintLog({ type: "money_report", id: ym, label: `Money received – ${monthLabel(ym)}${only !== "all" ? ` (${PAYMENT_CATEGORY_LABELS[only]} only)` : ""}` });
@@ -86,8 +93,10 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
     return { learners: rows.filter((x) => Number(x.expected) > 0).length, expected: sum("expected"), late: sum("late_fees"), paid: sum("paid"), balance: sum("balance"), earlier: sum("earlier_outstanding"), paidUp: rows.filter((x) => Number(x.expected) > 0 && Number(x.balance) <= 0).length };
   }, [expected.data, data.data]);
 
-  const [list, setList] = useState<null | "paid" | "unpaid" | "expected" | "received">(null);
-  const toggle = (k: "paid" | "unpaid" | "expected" | "received") => setList((v) => (v === k ? null : k));
+  const [listKey, setListKey] = useUrlState<"" | "paid" | "unpaid" | "expected" | "received">("list", "");
+  const list = listKey || null;
+  const setList = (v: null) => setListKey(v ?? "");
+  const toggle = (k: "paid" | "unpaid" | "expected" | "received") => setListKey(listKey === k ? "" : k);
   const late = useMemo(() => new Map(accounts.map((a) => [a.student_id, Number(a.overdue_balance)])), [accounts]);
   const settings = useInstitutionSettings();
   // This month's school fees: the payment window that opens in this month (e.g. 27 Dec – 7 Jan for December).

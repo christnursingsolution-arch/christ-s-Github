@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { NavLink, Outlet, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { ArrowLeft, ChevronsLeft, ChevronsRight, LogOut, Menu, X } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { HUBS, NAV_ITEMS, SECTIONS, hubTabs, navItemFor, type HubKey, type NavItem } from "@/lib/navigation";
@@ -25,6 +25,30 @@ export function AppLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const atHome = location.pathname === "/";
+  // Back returns to the same place on the page: remember how far each page was scrolled,
+  // and scroll there again when coming back (the page may still be loading, so try for a few seconds).
+  const mainRef = useRef<HTMLElement>(null);
+  const navType = useNavigationType();
+  const scrollKey = `scroll:${location.key}`;
+  useEffect(() => {
+    const el = mainRef.current;
+    if (!el) return;
+    const save = () => sessionStorage.setItem(scrollKey, String(el.scrollTop));
+    el.addEventListener("scroll", save, { passive: true });
+    return () => el.removeEventListener("scroll", save);
+  }, [scrollKey]);
+  useLayoutEffect(() => {
+    const el = mainRef.current;
+    if (!el) return;
+    const saved = Number(sessionStorage.getItem(scrollKey) ?? 0);
+    if (navType !== "POP" || !saved) { if (navType === "PUSH") el.scrollTop = 0; return; }
+    let tries = 0;
+    const t = window.setInterval(() => {
+      el.scrollTop = saved;
+      if (Math.abs(el.scrollTop - saved) < 2 || ++tries > 40) window.clearInterval(t);
+    }, 75);
+    return () => window.clearInterval(t);
+  }, [scrollKey, navType]);
   /** Back: the previous page in the system, or one level up (e.g. a learner file → Student Management). */
   function goBack() {
     const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
@@ -175,7 +199,7 @@ export function AppLayout() {
           </div>
         </header>
         <PortalPreviewBanner />
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 print:overflow-visible print:p-0">
+        <main ref={mainRef} className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 print:overflow-visible print:p-0">
           {hub && tabs.length > 0 && (
             <div className="mb-6 print:hidden">
               <div className="hidden text-xs font-bold uppercase tracking-wider text-gold-600 sm:block">CNS-IMS · {section} · {HUBS[hub].title}</div>
