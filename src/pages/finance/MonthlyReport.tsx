@@ -143,7 +143,8 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
       rows, total, applicants, other, inactive, byCat,
       learners: learners.length,
       paidCount: rows.reduce((s, r) => s + r.paid.length, 0),
-      unpaidCount: rows.reduce((s, r) => s + r.unpaid.length, 0),
+      // Did not pay = late + this month's school fees not paid yet (both owe, like everyone else).
+      unpaidCount: rows.reduce((s, r) => s + r.unpaid.length + r.notYet.length, 0),
       notYetCount: rows.reduce((s, r) => s + r.notYet.length, 0),
       upToDateCount: rows.reduce((s, r) => s + r.upToDate.length, 0),
       fromLearners: rows.reduce((s, r) => s + r.amount, 0),
@@ -171,7 +172,7 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
           <div className="grid gap-3 sm:grid-cols-4">
             <Tile label="Total received this month" value={formatRand(report.total)} strong />
             <Tile label="Learners who paid" value={`${report.paidCount} of ${report.learners}`} />
-            <Tile label="Learners who did not pay (late)" value={String(report.unpaidCount)} warn={report.unpaidCount > 0} />
+            <Tile label="Learners who did not pay" value={String(report.unpaidCount)} warn={report.unpaidCount > 0} />
             <Tile label="Paid by learners" value={`${report.learners ? Math.round((report.paidCount / report.learners) * 100) : 0}%`} />
           </div>
           <Card className="mt-3 p-4">
@@ -241,7 +242,7 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
                         <td className="px-3 py-2 font-medium text-slate-800">{r.name}</td>
                         <td className="px-3 py-2 text-right">{r.learners.length}</td>
                         <td className="px-3 py-2 text-right font-semibold text-green-700">{r.paid.length}</td>
-                        <td className={cn("px-3 py-2 text-right font-semibold", r.unpaid.length ? "text-red-700" : "text-slate-400")}>{r.unpaid.length}</td>
+                        <td className={cn("px-3 py-2 text-right font-semibold", r.unpaid.length + r.notYet.length ? "text-red-700" : "text-slate-400")}>{r.unpaid.length + r.notYet.length}</td>
                         <td className="hidden w-32 px-3 py-2 sm:table-cell">
                           <div className="h-2 rounded-full bg-slate-200" title={`${Math.round(pct * 100)}% paid`}>
                             <div className="h-2 rounded-full bg-green-600" style={{ width: `${pct * 100}%` }} />
@@ -269,8 +270,10 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
                                 )}
                               </div>
                               <div>
-                                <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-red-700">Did not pay – late ({r.unpaid.length})</div>
-                                {!r.unpaid.length ? <p className="text-sm text-slate-500">Nobody is late.</p> : (
+                                <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-red-700">Did not pay ({r.unpaid.length + r.notYet.length})</div>
+                                {!r.unpaid.length && !r.notYet.length && <p className="text-sm text-slate-500">Everyone paid.</p>}
+                                {r.unpaid.length > 0 && <div className="mb-1 mt-2 text-xs font-semibold text-red-700">Late – earlier months still owing ({r.unpaid.length})</div>}
+                                {r.unpaid.length > 0 && (
                                   <ol className="list-decimal space-y-0.5 pl-5 text-sm">
                                     {r.unpaid.map((l) => {
                                       const o = owe.get(l.id);
@@ -288,13 +291,13 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
                                 )}
                                 {r.notYet.length > 0 && (
                                   <div className="mt-3">
-                                    <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-gold-700">Not due yet – pay by {formatDate(dueDay)} ({r.notYet.length})</div>
+                                    <div className="mb-1 text-xs font-semibold text-red-700">This month's school fees not paid yet – last day {formatDate(dueDay)} ({r.notYet.length})</div>
                                     <ol className="list-decimal space-y-0.5 pl-5 text-sm">
                                       {r.notYet.map((l) => (
                                         <li key={l.id}>
                                           <Link to={`/students/${l.id}`} className="hover:text-brand-700 hover:underline">{fullName(l)}</Link>
                                           <span className="text-xs text-slate-500"> {l.student_number}</span>{" "}
-                                          <span className="text-xs text-gold-700">{formatRand(Number(expMap.get(l.id)?.balance ?? 0))} due by {formatDate(dueDay)}</span>
+                                          <span className="text-xs text-red-700">owes {formatRand(Number(expMap.get(l.id)?.balance ?? 0))} – pay by {formatDate(dueDay)}</span>
                                         </li>
                                       ))}
                                     </ol>
