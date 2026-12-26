@@ -288,17 +288,23 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
                           <td colSpan={7} className="px-3 py-3">
                             <div className="grid gap-4 md:grid-cols-2">
                               <div>
-                                <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-green-700">Paid ({r.paid.length})</div>
-                                {!r.paid.length ? <p className="text-sm text-slate-500">Nobody in this class paid in {monthLabel(ym)}.</p> : (
+                                <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-green-700">Paid in these dates ({r.paid.filter((x) => x.amount > 0).length})</div>
+                                {!r.paid.some((x) => x.amount > 0) ? <p className="text-sm text-slate-500">Nobody in this class paid in these dates.</p> : (
                                   <ol className="list-decimal space-y-0.5 pl-5 text-sm">
-                                    {r.paid.map((x) => (
+                                    {r.paid.filter((x) => x.amount > 0).map((x) => (
                                       <li key={x.learner.id}>
                                         <Link to={`/students/${x.learner.id}`} className="hover:text-brand-700 hover:underline">{fullName(x.learner)}</Link>
-                                        <span className="text-xs text-slate-500"> {x.learner.student_number}</span> – {x.amount > 0 ? <strong>{formatRand(x.amount)}</strong> : <span className="text-xs text-green-700">paid before {monthLabel(ym)}</span>}
+                                        <span className="text-xs text-slate-500"> {x.learner.student_number}</span> – <strong>{formatRand(x.amount)}</strong>
                                         {x.count > 1 && <span className="text-xs text-slate-500"> ({x.count} payments)</span>}
                                       </li>
                                     ))}
                                   </ol>
+                                )}
+                                {r.paid.some((x) => x.amount <= 0) && (
+                                  <p className="mt-3 text-xs text-slate-600">
+                                    <strong className="text-green-700">Already paid earlier ({r.paid.filter((x) => x.amount <= 0).length}):</strong>{" "}
+                                    {r.paid.filter((x) => x.amount <= 0).map((x) => fullName(x.learner)).join(", ")} – {monthLabel(ym)}'s school fees are paid; the money counts in the month they paid it.
+                                  </p>
                                 )}
                               </div>
                               <div>
@@ -398,7 +404,7 @@ function WhoList({ kind, ym, dueDay, report, learners, groups, expected, onClose
             {kind === "unpaid" ? (
               <tr><th className={th}>#</th><th className={th}>Learner</th><th className={th}>Class</th><th className={cn(th, "text-right")}>This month</th><th className={cn(th, "text-right")}>Earlier months (overdue)</th><th className={cn(th, "text-right")}>Total to pay</th></tr>
             ) : kind === "paid" ? (
-              <tr><th className={th}>#</th><th className={th}>Learner</th><th className={th}>Class</th><th className={cn(th, "text-right")}>Received in {monthLabel(ym)}</th></tr>
+              <tr><th className={th}>#</th><th className={th}>Learner</th><th className={th}>Class</th><th className={cn(th, "text-right")}>Received in these dates</th></tr>
             ) : (
               <tr><th className={th}>#</th><th className={th}>Learner</th><th className={th}>Class</th><th className={cn(th, "text-right")}>Monthly tuition</th><th className={cn(th, "text-right")}>Late fee</th><th className={cn(th, "text-right")}>Paid</th><th className={cn(th, "text-right")}>Still to pay</th><th className={cn(th, "text-right")}>Earlier months</th></tr>
             )}
@@ -412,10 +418,21 @@ function WhoList({ kind, ym, dueDay, report, learners, groups, expected, onClose
                 <td className={cn(td, "whitespace-nowrap text-right font-semibold text-red-700")}>{formatRand(x.owes)}<div className="text-xs font-normal text-slate-500">by {formatDate(dueDay)}</div></td>
               </tr>
             ))}
-            {kind === "paid" && paid.map((x, i) => (
+            {kind === "paid" && paid.filter((x) => x.amount > 0).map((x, i) => (
               <tr key={x.learner.id}>
                 <td className={td}>{i + 1}</td><td className={td}>{name(x.learner)}</td><td className={cn(td, "text-xs text-slate-600")}>{cls(x.learner)}</td>
-                <td className={cn(td, "whitespace-nowrap text-right")}>{x.amount > 0 ? <strong>{formatRand(x.amount)}</strong> : <span className="text-xs text-green-700">paid before {monthLabel(ym)}</span>}</td>
+                <td className={cn(td, "whitespace-nowrap text-right")}><strong>{formatRand(x.amount)}</strong></td>
+              </tr>
+            ))}
+            {kind === "paid" && paid.some((x) => x.amount <= 0) && (
+              <tr className="bg-green-50"><td colSpan={4} className={cn(td, "text-xs font-semibold text-green-800")}>
+                Already paid earlier – {monthLabel(ym)}'s school fees are paid, the money counts in the month they paid it ({paid.filter((x) => x.amount <= 0).length})
+              </td></tr>
+            )}
+            {kind === "paid" && paid.filter((x) => x.amount <= 0).map((x, i) => (
+              <tr key={x.learner.id}>
+                <td className={td}>{i + 1}</td><td className={td}>{name(x.learner)}</td><td className={cn(td, "text-xs text-slate-600")}>{cls(x.learner)}</td>
+                <td className={cn(td, "whitespace-nowrap text-right text-xs text-green-700")}>Paid ✓ (not in this total)</td>
               </tr>
             ))}
             {kind === "expected" && exp.map((e, i) => (
