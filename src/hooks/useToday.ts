@@ -49,6 +49,15 @@ export function useTodayStats() {
       let staffExpired: number | null = null;
       let letterMissing = false;
       let coursesIncomplete: string[] = [];
+      // Learners without a payment plan (who they are: /no-payment-plan) – for Management and administrators.
+      if (isAdmin) {
+        const [{ data: act }, { data: plans }] = await Promise.all([
+          supabase.from("students").select("id").in("status", ["active", "pending"]),
+          supabase.from("student_fee_plans").select("student_id"),
+        ]);
+        const withPlan = new Set(((plans ?? []) as { student_id: string }[]).map((p) => p.student_id));
+        noAccount = ((act ?? []) as { id: string }[]).filter((x) => !withPlan.has(x.id)).length;
+      }
       if (isMgmt) {
         const { data: acc } = await supabase.rpc("fee_accounts");
         if (Array.isArray(acc)) {
@@ -58,12 +67,6 @@ export function useTodayStats() {
             overdue: rows.reduce((s, a) => s + Number(a.overdue_balance || 0), 0),
             accounts: rows.length,
           };
-          const [{ data: act }, { data: plans }] = await Promise.all([
-            supabase.from("students").select("id").in("status", ["active", "pending"]),
-            supabase.from("student_fee_plans").select("student_id"),
-          ]);
-          const withPlan = new Set(((plans ?? []) as { student_id: string }[]).map((p) => p.student_id));
-          noAccount = ((act ?? []) as { id: string }[]).filter((x) => !withPlan.has(x.id)).length;
         }
         const { data: staff } = await supabase.from("staff_members")
           .select("professional_reg_expiry, assessor_reg_expiry, moderator_reg_expiry").eq("is_active", true);
@@ -96,12 +99,12 @@ export function needsAction(s: TodayStats | undefined, approvals: number): Actio
   const n = (v: number | null | undefined) => v ?? 0;
   const plural = (v: number, one: string, many = `${one}s`) => `${v} ${v === 1 ? one : many}`;
   const out: (ActionItem | false)[] = [
+    n(s.noAccount) > 0 && { from: "School fees", what: `${plural(n(s.noAccount), "learner")} without a payment plan`, action: "See who", to: "/no-payment-plan", tone: "red" },
     n(s.waiting) > 0 && { from: "Admissions", what: `${plural(n(s.waiting), "new application")} to review`, action: "Review", to: "/admissions", tone: "gold" },
     n(s.provisional) > 0 && { from: "Admissions", what: `${plural(n(s.provisional), "provisional application")} need a decision`, action: "Review", to: "/admissions", tone: "gold" },
     n(s.unreadApplicant) > 0 && { from: "Communication", what: `${plural(n(s.unreadApplicant), "unread message")} from applicants or learners`, action: "Answer", to: "/applicant-messages", tone: "gold" },
     approvals > 0 && { from: "Approvals", what: `${plural(approvals, "request")} waiting for Management approval`, action: "Approve", to: "/approvals", tone: "gold" },
     n(s.noGroup) > 0 && { from: "Learner files", what: `${plural(n(s.noGroup), "learner")} without a class group`, action: "Assign groups", to: "/students", tone: "red" },
-    n(s.noAccount) > 0 && { from: "School fees", what: `${plural(n(s.noAccount), "learner")} without a payment plan`, action: "See who", to: "/no-payment-plan", tone: "red" },
     n(s.noPhoto) > 0 && { from: "Learner files", what: `ID photograph missing for ${plural(n(s.noPhoto), "learner")}`, action: "Chase", to: "/students", tone: "gold" },
     n(s.noLogin) > 0 && { from: "Learner files", what: `${plural(n(s.noLogin), "active learner")} with no portal login`, action: "Send logins", to: "/students", tone: "gold" },
     n(s.staffExpired) > 0 && { from: "Staff", what: `${plural(n(s.staffExpired), "staff member")} with an expired registration`, action: "Update", to: "/facilitators", tone: "red" },
