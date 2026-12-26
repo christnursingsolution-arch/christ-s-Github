@@ -877,13 +877,17 @@ async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, s
     const unpaid = schedule.filter((r) => Number(r.balance) > 0);
     let kind: "upcoming" | "open" | "last-day" | null = null;
     let row: any = null;
-    for (const r of unpaid) {
+    // Reminder days: the day a month's payment window opens and its last day to pay. Every month counts –
+    // also one that is already paid – so a learner who still owes on an earlier (partly paid) month is reminded too.
+    for (const r of [...unpaid, ...schedule.filter((x) => Number(x.balance) <= 0)]) {
       const w = String(r.window_opens).slice(0, 10);
       const d = String(r.due_date).slice(0, 10);
       if (today === w) { kind = "open"; row = r; break; }
       if (today === d) { kind = "last-day"; row = r; break; }
     }
     if (!kind || !row) continue;
+    // Nothing owing at all (this month paid in full and nothing left on earlier months): no reminder.
+    if (Number(row.balance) <= 0 && !unpaid.some((x) => x.status === "overdue")) continue;
     out.checked++;
     if (!st.email && !st.phone) continue;
 
@@ -899,6 +903,7 @@ async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, s
     const monthly = plan.plan === "monthly";
     const headline = kind === "upcoming"
       ? `Your payment window opens on ${fmtDate(row.window_opens)}`
+      : thisMonth <= 0 ? "You still have school fees outstanding"
       : kind === "open" ? "Your monthly payment is now due" : "Today is the last day to pay";
     const custom = ((settings?.payment_reminder_wording ?? {}) as Record<string, ReminderWords>)[kind === "last-day" ? "last" : "open"] ?? {};
     const vars = { name: String(st.first_names ?? ""), amount: rand(total), month_fee: rand(thisMonth), overdue: rand(overdue), opens: fmtDate(row.window_opens),
@@ -914,7 +919,7 @@ async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, s
     let ok = false;
     let err: string | null = "No email address";
     if (st.email) {
-      const pdf = await statementPdf({ institution, logoUrl, settings, st, schedule, overdue, total, next: row, monthly });
+      const pdf = await statementPdf({ institution, logoUrl, settings, st, schedule, overdue, total, next: Number(row.balance) > 0 ? row : null, monthly });
       const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
         { email: st.email, name: `${st.first_names} ${st.surname}` }, settings?.contact_email ?? null, subject, html, pdf ? { attachment: [pdf] } : {});
       ok = r.ok;
