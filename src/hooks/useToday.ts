@@ -99,15 +99,16 @@ export function needsAction(s: TodayStats | undefined, approvals: number): Actio
   const n = (v: number | null | undefined) => v ?? 0;
   const plural = (v: number, one: string, many = `${one}s`) => `${v} ${v === 1 ? one : many}`;
   const out: (ActionItem | false)[] = [
+    // Always shown: learners not in a class (cohort) yet – "See who" opens the learner list with only them.
+    s.noGroup != null && { from: "Classes", what: n(s.noGroup) > 0 ? `${plural(n(s.noGroup), "learner")} not in a class (cohort) yet` : "Classes – every learner is in a class", action: "See who", to: "/students?class=none", tone: n(s.noGroup) > 0 ? "red" : "blue" },
     // Always shown (also when it is 0), so the list of learners without a payment plan is one click away.
     s.noAccount != null && { from: "School fees", what: n(s.noAccount) > 0 ? `${plural(n(s.noAccount), "learner")} without a payment plan` : "Payment plans – every learner has one", action: "See who", to: "/no-payment-plan", tone: n(s.noAccount) > 0 ? "red" : "blue" },
     n(s.waiting) > 0 && { from: "Admissions", what: `${plural(n(s.waiting), "new application")} to review`, action: "Review", to: "/admissions", tone: "gold" },
     n(s.provisional) > 0 && { from: "Admissions", what: `${plural(n(s.provisional), "provisional application")} need a decision`, action: "Review", to: "/admissions", tone: "gold" },
     n(s.unreadApplicant) > 0 && { from: "Communication", what: `${plural(n(s.unreadApplicant), "unread message")} from applicants or learners`, action: "Answer", to: "/applicant-messages", tone: "gold" },
     approvals > 0 && { from: "Approvals", what: `${plural(approvals, "request")} waiting for Management approval`, action: "Approve", to: "/approvals", tone: "gold" },
-    n(s.noGroup) > 0 && { from: "Learner files", what: `${plural(n(s.noGroup), "learner")} without a class group`, action: "Assign groups", to: "/students", tone: "red" },
     n(s.noPhoto) > 0 && { from: "Learner files", what: `ID photograph missing for ${plural(n(s.noPhoto), "learner")}`, action: "Chase", to: "/students", tone: "gold" },
-    n(s.noLogin) > 0 && { from: "Learner files", what: `${plural(n(s.noLogin), "active learner")} with no portal login`, action: "Send logins", to: "/students", tone: "gold" },
+    n(s.noLogin) > 0 && { from: "Learner files", what: `${plural(n(s.noLogin), "active learner")} with no portal login`, action: "Send logins", to: "/students?portal=none", tone: "gold" },
     n(s.staffExpired) > 0 && { from: "Staff", what: `${plural(n(s.staffExpired), "staff member")} with an expired registration`, action: "Update", to: "/facilitators", tone: "red" },
     s.letterMissing && { from: "QCTO", what: "QCTO accreditation letter missing", action: "Upload", to: "/qcto", tone: "red" },
     ...s.coursesIncomplete.slice(0, 3).map((t) => ({ from: "Courses & fees", what: `${t}: no curriculum parts or accreditation number`, action: "Complete course", to: "/courses", tone: "blue" as const })),

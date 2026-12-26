@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, BellOff, FileSpreadsheet, IdCard, KeyRound, Plus, Search, Users } from "lucide-react";
 import { ApprovalDialog, approvalProblem } from "@/components/ApprovalDialog";
@@ -19,11 +19,13 @@ export default function StudentsList() {
   // "Current learners" or the learners who are no longer students (file kept).
   const [view, setView] = useState<"current" | "left" | "courses">("current");
   const [qualificationId, setQualificationId] = useState("");
-  const [groupId, setGroupId] = useState("");
+  // Opened from Today → Needs action: ?class=none shows the learners not in a class (cohort) yet; ?portal=none those without a login.
+  const [params] = useSearchParams();
+  const [groupId, setGroupId] = useState(params.get("class") === "none" ? "none" : "");
   const [messages, setMessages] = useState<"" | "paused" | "on">("");
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState("");
-  const [portal, setPortal] = useState<"" | "none" | "has">("");
+  const [portal, setPortal] = useState<"" | "none" | "has">(params.get("portal") === "none" ? "none" : "");
   const [sending, setSending] = useState<{ done: number; total: number } | null>(null);
   const [sendResult, setSendResult] = useState<{ tone: "green" | "red" | "gold"; text: string } | null>(null);
   const [askCode, setAskCode] = useState(false);
