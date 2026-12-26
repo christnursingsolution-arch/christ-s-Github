@@ -16,8 +16,10 @@ interface GroupRow {
   paid: { learner: Learner; amount: number; count: number }[];
   /** Late: this month's school fees not paid by the last day, or other months still overdue. */
   unpaid: Learner[];
-  /** No payment yet, but this month's school fees are not due yet (e.g. pay 27 Dec – 7 Jan). */
+  /** This month's school fees (due by the 7th of this month) not paid yet, and the 7th has not passed. */
   notYet: Learner[];
+  /** Paid this month's school fees before the month started (e.g. on 25 Nov for the fees due 7 Dec). */
+  paidEarly: Learner[];
   /** No payment this month, but nothing is owing (paid ahead, or nothing due). */
   upToDate: Learner[];
   amount: number;
@@ -86,8 +88,19 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
   const late = useMemo(() => new Map(accounts.map((a) => [a.student_id, Number(a.overdue_balance)])), [accounts]);
   const settings = useInstitutionSettings();
   // The last day to pay this month's school fees: the 7th (setting) of the next month.
-  const dueDay = `${shiftMonth(ym, 1)}-${String((settings.data as { payment_due_day?: number } | null | undefined)?.payment_due_day ?? 7).padStart(2, "0")}`;
-  const expMap = useMemo(() => new Map((expected.data ?? []).map((x) => [x.student_id, x])), [expected.data]);
+  const dueDay = `${ym}-${String((settings.data as { payment_due_day?: number } | null | undefined)?.payment_due_day ?? 7).padStart(2, "0")}`;
+  // The school fees DUE in this month (last day the 7th) are the month whose payment window opened in the month before
+  // (e.g. pay 27 Nov – 7 Dec = December's school fees).
+  const dueFees = useQuery({
+    queryKey: ["expected-fees-month", shiftMonth(ym, -1)],
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("expected_fees_month", { _month: monthStart(shiftMonth(ym, -1)) });
+      if (error) throw error;
+      return (data ?? []) as { student_id: string; expected: number; balance: number }[];
+    },
+  });
+  const expMap = useMemo(() => new Map((dueFees.data ?? []).map((x) => [x.student_id, x])), [dueFees.data]);
 
   const report = useMemo(() => {
     if (!data.data) return null;
@@ -120,17 +133,19 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
       const todayIso = new Date().toISOString().slice(0, 10);
       const unpaid: Learner[] = [];
       const notYet: Learner[] = [];
+      const paidEarly: Learner[] = [];
       const upToDate: Learner[] = [];
       for (const l of ls) {
         if (byLearner.has(l.id)) continue;
         const e = expMap.get(l.id);
         const monthOwing = e ? Number(e.balance) > 0 : false;
-        const isLate = (monthOwing && todayIso > dueDay) || Number(late.get(l.id) ?? 0) > 0;
-        if (isLate) unpaid.push(l);
+        const lateOther = Number(late.get(l.id) ?? 0) > 0;
+        if (lateOther || (monthOwing && todayIso > dueDay)) unpaid.push(l);
         else if (monthOwing) notYet.push(l);
+        else if (e && Number(e.expected) > 0) paidEarly.push(l);   // paid this month's fees early – paid like everyone else
         else upToDate.push(l);
       }
-      rows.push({ key, name, learners: ls, paid, unpaid, notYet, upToDate, amount: paid.reduce((s, x) => s + x.amount, 0) });
+      rows.push({ key, name, learners: ls, paid, unpaid, notYet, paidEarly, upToDate, amount: paid.reduce((s, x) => s + x.amount, 0) });
     };
     for (const g of groups) {
       const ls = learners.filter((l) => l.group_id === g.id);
@@ -142,7 +157,7 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
     return {
       rows, total, applicants, other, inactive, byCat,
       learners: learners.length,
-      paidCount: rows.reduce((s, r) => s + r.paid.length, 0),
+      paidCount: rows.reduce((s, r) => s + r.paid.length + r.paidEarly.length, 0),
       // Did not pay = late + this month's school fees not paid yet (both owe, like everyone else).
       unpaidCount: rows.reduce((s, r) => s + r.unpaid.length + r.notYet.length, 0),
       notYetCount: rows.reduce((s, r) => s + r.notYet.length, 0),
@@ -234,14 +249,14 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {report.rows.map((r) => {
-                  const pct = r.learners.length ? r.paid.length / r.learners.length : 0;
+                  const pct = r.learners.length ? (r.paid.length + r.paidEarly.length) / r.learners.length : 0;
                   const isOpen = open === r.key;
                   return (
                     <Fragment key={r.key}>
                       <tr className={cn("cursor-pointer hover:bg-brand-50/50", isOpen && "bg-brand-50/50")} onClick={() => setOpen(isOpen ? null : r.key)}>
                         <td className="px-3 py-2 font-medium text-slate-800">{r.name}</td>
                         <td className="px-3 py-2 text-right">{r.learners.length}</td>
-                        <td className="px-3 py-2 text-right font-semibold text-green-700">{r.paid.length}</td>
+                        <td className="px-3 py-2 text-right font-semibold text-green-700">{r.paid.length + r.paidEarly.length}</td>
                         <td className={cn("px-3 py-2 text-right font-semibold", r.unpaid.length + r.notYet.length ? "text-red-700" : "text-slate-400")}>{r.unpaid.length + r.notYet.length}</td>
                         <td className="hidden w-32 px-3 py-2 sm:table-cell">
                           <div className="h-2 rounded-full bg-slate-200" title={`${Math.round(pct * 100)}% paid`}>
@@ -256,8 +271,9 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
                           <td colSpan={7} className="px-3 py-3">
                             <div className="grid gap-4 md:grid-cols-2">
                               <div>
-                                <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-green-700">Paid ({r.paid.length})</div>
-                                {!r.paid.length ? <p className="text-sm text-slate-500">Nobody in this class paid in {monthLabel(ym)}.</p> : (
+                                <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-green-700">Paid ({r.paid.length + r.paidEarly.length})</div>
+                                {r.paidEarly.length > 0 && <p className="mb-1 text-xs text-green-700">Paid early (before {monthLabel(ym)}): {r.paidEarly.map((l) => fullName(l)).join(", ")}</p>}
+                                {!r.paid.length && r.paidEarly.length ? null : !r.paid.length ? <p className="text-sm text-slate-500">Nobody in this class paid in {monthLabel(ym)}.</p> : (
                                   <ol className="list-decimal space-y-0.5 pl-5 text-sm">
                                     {r.paid.map((x) => (
                                       <li key={x.learner.id}>
