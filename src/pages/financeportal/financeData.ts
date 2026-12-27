@@ -97,7 +97,8 @@ export function useIncome(from: string, to: string) {
   return useQuery({
     queryKey: ["fp-income", from, to],
     queryFn: () => all<IncomeRow>((a, b) => supabase.from("payments").select("id, amount, category, payment_date, method, student_id, application_id, reference")
-      .gte("payment_date", from).lte("payment_date", to).order("payment_date").range(a, b)),
+      .gte("payment_date", from).lte("payment_date", to).order("payment_date").range(a, b))
+      .then((rows) => rows.filter((x) => (x as { method?: string }).method !== "academy")), // paid by the academy = not money received
   });
 }
 

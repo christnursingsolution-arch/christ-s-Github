@@ -91,7 +91,8 @@ function useReportData(from: string, mgmt: boolean) {
       let pays: Pay[] = [];
       let accounts: Acc[] = [];
       if (mgmt) {
-        pays = await fetchAll<Pay>(() => supabase.from("payments").select("amount, category, payment_date").gte("payment_date", from).order("id"));
+        pays = await fetchAll<Pay>(() => supabase.from("payments").select("amount, category, payment_date, method").gte("payment_date", from).order("id"));
+        pays = pays.filter((x) => (x as { method?: string }).method !== "academy"); // paid by the academy = not money received
         const a = await supabase.rpc("fee_accounts");
         accounts = (a.data ?? []) as Acc[];
       }

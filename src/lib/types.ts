@@ -193,7 +193,7 @@ export interface Application extends LearnerDemographics {
   created_at: string;
 }
 
-export type PaymentMethod = "eft" | "cash" | "card" | "payfast" | "other";
+export type PaymentMethod = "eft" | "cash" | "card" | "payfast" | "other" | "academy";
 export type PaymentCategory = "registration_fee" | "tuition" | "graduation" | "uniform" | "other";
 
 export interface Payment {
@@ -211,6 +211,7 @@ export interface Payment {
   late_for_month?: string | null;
   /** The month (first day) this tuition payment pays for. */
   for_month?: string | null;
+  student_course_id?: string | null; // update 146: payment for the learner's second course
   created_at: string;
 }
 

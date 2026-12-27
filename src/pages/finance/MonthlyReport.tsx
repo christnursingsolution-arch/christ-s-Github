@@ -60,7 +60,7 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
       const [g, s, p, b] = await Promise.all([
         supabase.from("learner_groups").select("id, name, learning_mode, is_active, start_date").order("name"),
         supabase.from("students").select("id, first_names, surname, student_number, group_id, status").eq("status", "active").order("surname").limit(5000),
-        supabase.from("payments").select("id, student_id, application_id, category, amount, payment_date, reference")
+        supabase.from("payments").select("id, student_id, application_id, category, amount, payment_date, reference, method")
           .gte("payment_date", range.from).lte("payment_date", range.to).limit(5000),
         supabase.from("bursaries").select("student_id, status"),
       ]);
@@ -70,7 +70,7 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
       return {
         groups: g.data as Pick<LearnerGroup, "id" | "name" | "learning_mode" | "is_active" | "start_date">[],
         learners: s.data as Learner[],
-        payments: p.data as Pay[],
+        payments: (p.data as (Pay & { method?: string })[]).filter((x) => x.method !== "academy"), // paid by the academy = not money received
         bursaryIds: new Set(((b.error ? [] : b.data) as { student_id: string | null; status: string }[]).filter((x) => x.student_id && x.status !== "declined").map((x) => x.student_id!)),
       };
     },

@@ -6,7 +6,8 @@ import { ApprovalDialog, approvalProblem, ManagerCodeChoice, ON_SITE_NEEDS_CODE 
 import { useAuth } from "@/hooks/useAuth";
 import { useStaffNames } from "@/hooks/useStaffNames";
 import { supabase } from "@/lib/supabase";
-import { useInstitutionSettings } from "@/hooks/useReferenceData";
+import { useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
+import { useStudentCourses } from "@/components/CoursesPanel";
 import { dueDateOf, monthForDate, monthLabel, paidLate, periodOf, planMonths, withPeriods } from "@/lib/feeMonths";
 import { useFeeSchedule } from "@/components/TuitionPanel";
 import type { StudentFeePlan } from "@/lib/types";
@@ -78,6 +79,12 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
   const isManagement = hasRole("super_admin");
   const queryClient = useQueryClient();
   const payments = usePayments({ applicationId, studentId });
+  // A learner with a second course: each payment is for course 1 or course 2 (update 146).
+  const courses = useStudentCourses(studentId);
+  const quals = useQualifications();
+  const course2 = courses.data?.find((c) => c.status === "active");
+  const course2Name = course2 ? quals.data?.find((q) => q.id === course2.qualification_id)?.title ?? "Second course" : "";
+  const [payCourse, setPayCourse] = useState<string>("");
   const requests = usePaymentRequests({ applicationId, studentId });
   const who = useStaffNames();
   // How each recorded payment was accepted by Management.
@@ -172,7 +179,8 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
     if (isManagement && !code) return setError("Type your management security code to record this payment.");
     if (!isManagement && onSite && !code) return setError(ON_SITE_NEEDS_CODE);
     if (pop && pop.size > MAX_POP_MB * 1024 * 1024) return setError(`The proof of payment must be smaller than ${MAX_POP_MB} MB.`);
-    const withMonth = form.category === "tuition" && Boolean(studentId) && months.length > 0;
+    const forCourse2 = Boolean(course2 && payCourse === course2.id);
+    const withMonth = form.category === "tuition" && Boolean(studentId) && months.length > 0 && !forCourse2;
     if (withMonth && !forMonth) return setError("Choose the month this payment is for.");
     setSaving(true);
     let popPath: string | null = null;
@@ -203,6 +211,10 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
     if (problem) { setCode(""); return setError(problem); }
     const requestId = (data as { request_id?: string })?.request_id;
     let lateNote = "";
+    if (forCourse2 && requestId) {
+      const { error: cErr } = await supabase.rpc("set_payment_course" as never, { _request_id: requestId, _course_id: course2!.id } as never);
+      lateNote += cErr ? ` The course could not be saved: ${/set_payment_course/.test(cErr.message) ? "run database update 146 first" : friendlyError(cErr)}.` : ` For course 2: ${course2Name}.`;
+    }
     if (withMonth && requestId) {
       const { error: monthErr } = await supabase.rpc("set_payment_month" as never, { _request_id: requestId, _month: forMonth } as never);
       const late = paidLate(forMonth, form.payment_date, dueDay);
@@ -285,7 +297,10 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
           ) : (
             <li key={p.id} className="flex items-center justify-between gap-3 px-5 py-3">
               <div>
-                <div className="text-sm font-semibold text-slate-800">{formatRand(p.amount)} <span className="font-normal text-slate-500">· {PAYMENT_CATEGORY_LABELS[p.category]}</span></div>
+                <div className="text-sm font-semibold text-slate-800">{formatRand(p.amount)} <span className="font-normal text-slate-500">· {PAYMENT_CATEGORY_LABELS[p.category]}</span>
+                  {course2 && (p.student_course_id ? <span className="ml-1 rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700">Course 2: {course2Name}</span> : <span className="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">Course 1</span>)}
+                  {p.method === "academy" && <span className="ml-1 rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700">Paid by the academy – not money received</span>}
+                </div>
                 <div className="text-xs text-slate-500">{formatDate(p.payment_date)} · {PAYMENT_METHOD_LABELS[p.method]}{p.reference ? ` · Ref ${p.reference}` : ""}</div>
                 {p.notes && <div className="text-xs text-slate-400">{p.notes}</div>}
                 {p.category === "tuition" && p.for_month && (paidLate(p.for_month, p.payment_date, dueDay)
@@ -323,7 +338,18 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
           </Field>
           <Field label="Reference / receipt no."><Input value={form.reference} onChange={set("reference")} /></Field>
           <Field label="Notes"><Input value={form.notes} onChange={set("notes")} /></Field>
-          {studentId && form.category === "tuition" && (
+          {studentId && course2 && (
+            <Field label="Which course is this payment for?" required className="sm:col-span-2">
+              <Select value={payCourse} onChange={(e) => setPayCourse(e.target.value)}>
+                <option value="">Course 1 (main course)</option>
+                <option value={course2.id}>Course 2: {course2Name}{course2.academy_funded ? " (funded by the academy)" : ""}</option>
+              </Select>
+            </Field>
+          )}
+          {form.method === "academy" && (
+            <p className="rounded-lg bg-green-50 p-3 text-xs text-green-800 sm:col-span-2">Paid by the academy (bursary): the month is marked as paid on the learner's account, but this is not counted as money received.</p>
+          )}
+          {studentId && form.category === "tuition" && !(course2 && payCourse === course2.id) && (
             <MonthChoice months={months} value={forMonth} onChange={(v) => { setForMonth(v); setMonthPicked(true); }} paidOn={form.payment_date} startDay={startDay} dueDay={dueDay} penaltyPct={penaltyPct} />
           )}
           <Field label="Proof of payment (POP)" required={!isManagement} hint="Bank slip, EFT confirmation or a photo of the receipt. PDF or picture, max 10 MB.">

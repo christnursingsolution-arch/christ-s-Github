@@ -117,6 +117,7 @@ export function fromSaId(id: string): { dob?: string; gender?: string; nationali
 
 export const PAYMENT_METHOD_LABELS: Record<import("./types").PaymentMethod, string> = {
   eft: "EFT / bank deposit", cash: "Cash", card: "Card (in office)", payfast: "PayFast (online)", other: "Other",
+  academy: "Paid by the academy (bursary)",
 };
 export const PAYMENT_CATEGORY_LABELS: Record<import("./types").PaymentCategory, string> = {
   registration_fee: "Registration fee", tuition: "Tuition", graduation: "Graduation", uniform: "Uniform", other: "Other",
