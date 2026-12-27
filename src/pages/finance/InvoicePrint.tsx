@@ -219,30 +219,48 @@ export default function InvoicePrint() {
             </tr>
           </thead>
           <tbody>
-            {inv.lines.map((l, i) => {
-              const late = l.description.startsWith("Late");
-              const paid = late ? [] : paidFor(l.description);
-              return (
-                <tr key={i} className="border-b border-slate-200 align-top">
-                  {/* A late fee belongs to its late month: no number of its own. */}
-                  <td className="px-2 py-2 text-center text-slate-600">{late ? "" : inv.lines.slice(0, i + 1).filter((x) => !x.description.startsWith("Late")).length}</td>
-                  <td className={late ? "px-3 py-2 text-red-700" : "px-3 py-2"}>
-                    {(() => { const x = lineText(l.description, lineMonths); return <>{x.title}{x.sub && <div className="text-xs text-slate-500">{x.sub}</div>}</>; })()}
-                  </td>
-                  {!isQuote && (
-                    <td className="whitespace-nowrap px-3 py-2 text-sm">
-                      {paid.length ? paid.map((x, j) => (
-                        <div key={j}>
-                          <strong>{formatDate(x.date)}</strong>
-                          <span className={x.late ? "text-xs text-red-700" : "text-xs text-green-700"}> {formatRand(x.amount)}{x.late === null ? "" : x.late ? " – late" : " – on time"}</span>
-                        </div>
-                      )) : <span className="font-semibold text-red-700">{!late && /tuition/i.test(l.description) ? "Not paid yet" : ""}</span>}
+            {(() => {
+              // A late fee goes in the same box as its late month (it comes right after that month's line).
+              const isLate = (d: string) => d.startsWith("Late");
+              const rowsOut: { l: (typeof inv.lines)[number]; fee: (typeof inv.lines)[number] | null }[] = [];
+              inv.lines.forEach((l, i) => {
+                if (isLate(l.description) && i > 0 && !isLate(inv.lines[i - 1].description)) return;   // shown with its month
+                const next = inv.lines[i + 1];
+                rowsOut.push({ l, fee: !isLate(l.description) && next && isLate(next.description) ? next : null });
+              });
+              return rowsOut.map(({ l, fee }, i) => {
+                const late = isLate(l.description);
+                const paid = late ? [] : paidFor(l.description);
+                const lt = lineText(l.description, lineMonths);
+                const ft = fee ? lineText(fee.description, lineMonths) : null;
+                return (
+                  <tr key={i} className="border-b border-slate-200 align-top">
+                    <td className="px-2 py-2 text-center text-slate-600">{i + 1}</td>
+                    <td className={late ? "px-3 py-2 text-red-700" : "px-3 py-2"}>
+                      {lt.title}{lt.sub && <div className="text-xs text-slate-500">{lt.sub}</div>}
+                      {ft && <div className="mt-1 text-red-700">+ Late payment fee<span className="text-xs"> ({ft.sub})</span></div>}
                     </td>
-                  )}
-                  <td className={late ? "whitespace-nowrap px-3 py-2 text-right text-red-700" : "whitespace-nowrap px-3 py-2 text-right"}>{formatRand(l.amount)}</td>
-                </tr>
-              );
-            })}
+                    {!isQuote && (
+                      <td className="whitespace-nowrap px-3 py-2 text-sm">
+                        {paid.length ? paid.map((x, j) => (
+                          <div key={j}>
+                            <strong>{formatDate(x.date)}</strong>
+                            <span className={x.late ? "text-xs text-red-700" : "text-xs text-green-700"}> {formatRand(x.amount)}{x.late === null ? "" : x.late ? " – late" : " – on time"}</span>
+                          </div>
+                        )) : <span className="font-semibold text-red-700">{!late && /tuition/i.test(l.description) ? "Not paid yet" : ""}</span>}
+                      </td>
+                    )}
+                    <td className={late ? "whitespace-nowrap px-3 py-2 text-right text-red-700" : "whitespace-nowrap px-3 py-2 text-right"}>
+                      {formatRand(l.amount)}
+                      {fee && <>
+                        <div className="mt-1 text-red-700">+ {formatRand(fee.amount)}</div>
+                        <div className="border-t border-slate-300 font-semibold">{formatRand(Number(l.amount) + Number(fee.amount))}</div>
+                      </>}
+                    </td>
+                  </tr>
+                );
+              });
+            })()}
           </tbody>
           {isQuote ? (
           <tfoot>
