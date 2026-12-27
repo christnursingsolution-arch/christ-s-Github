@@ -209,23 +209,31 @@ export default function InvoicePrint() {
           <thead>
             <tr className="bg-brand-800 text-left text-white">
               <th className="px-3 py-2 font-semibold">Description</th>
+              {!isQuote && <th className="whitespace-nowrap px-3 py-2 font-semibold">Date paid</th>}
               <th className="px-3 py-2 text-right font-semibold">Amount</th>
             </tr>
           </thead>
           <tbody>
-            {inv.lines.map((l, i) => (
-              <tr key={i} className="border-b border-slate-200">
-                <td className={l.description.startsWith("Late") ? "px-3 py-2 text-red-700" : "px-3 py-2"}>
-                  {l.description}
-                  {!l.description.startsWith("Late") && paidFor(l.description).map((x, j) => (
-                    <div key={j} className={x.late ? "text-xs text-red-700" : "text-xs text-green-700"}>
-                      Paid {formatRand(x.amount)} on <strong>{formatDate(x.date)}</strong>{x.late === null ? "" : x.late ? " – paid late" : " – on time"}
-                    </div>
-                  ))}
-                </td>
-                <td className={l.description.startsWith("Late") ? "whitespace-nowrap px-3 py-2 text-right text-red-700" : "whitespace-nowrap px-3 py-2 text-right"}>{formatRand(l.amount)}</td>
-              </tr>
-            ))}
+            {inv.lines.map((l, i) => {
+              const late = l.description.startsWith("Late");
+              const paid = late ? [] : paidFor(l.description);
+              return (
+                <tr key={i} className="border-b border-slate-200 align-top">
+                  <td className={late ? "px-3 py-2 text-red-700" : "px-3 py-2"}>{l.description}</td>
+                  {!isQuote && (
+                    <td className="whitespace-nowrap px-3 py-2 text-sm">
+                      {paid.length ? paid.map((x, j) => (
+                        <div key={j}>
+                          <strong>{formatDate(x.date)}</strong>
+                          <span className={x.late ? "text-xs text-red-700" : "text-xs text-green-700"}> {formatRand(x.amount)}{x.late === null ? "" : x.late ? " – late" : " – on time"}</span>
+                        </div>
+                      )) : <span className="text-slate-400">{!late && /tuition/i.test(l.description) ? "Not paid yet" : ""}</span>}
+                    </td>
+                  )}
+                  <td className={late ? "whitespace-nowrap px-3 py-2 text-right text-red-700" : "whitespace-nowrap px-3 py-2 text-right"}>{formatRand(l.amount)}</td>
+                </tr>
+              );
+            })}
           </tbody>
           {isQuote ? (
           <tfoot>
@@ -236,18 +244,10 @@ export default function InvoicePrint() {
           </tfoot>
           ) : (
           <tfoot>
-            <tr><td className="px-3 pt-3 text-right text-slate-600">Total charges</td><td className="whitespace-nowrap px-3 pt-3 text-right">{formatRand(inv.total_charges)}</td></tr>
-            {payData.data && groupPayments(payData.data, sn.plan === "monthly").filter((p) => p.date <= inv.issue_date).map((p, i) => (
-              <tr key={i} className="text-xs">
-                <td className="px-3 py-0.5 text-right text-slate-600">
-                  Paid on <strong className="text-slate-800">{formatDate(p.date)}</strong>{p.parts.length > 0 && <> – <span className={p.parts.some((x) => x.late) ? "text-red-700" : ""}>{partsText(p)}</span></>}
-                </td>
-                <td className="whitespace-nowrap px-3 py-0.5 text-right text-slate-600">{formatRand(p.amount)}</td>
-              </tr>
-            ))}
-            <tr><td className="px-3 py-1 text-right text-slate-600">Less payments received</td><td className="whitespace-nowrap px-3 py-1 text-right">– {formatRand(inv.total_paid)}</td></tr>
+            <tr><td colSpan={2} className="px-3 pt-3 text-right text-slate-600">Total charges</td><td className="whitespace-nowrap px-3 pt-3 text-right">{formatRand(inv.total_charges)}</td></tr>
+            <tr><td colSpan={2} className="px-3 py-1 text-right text-slate-600">Less payments received</td><td className="whitespace-nowrap px-3 py-1 text-right">– {formatRand(inv.total_paid)}</td></tr>
             <tr>
-              <td className="px-3 py-2 text-right font-bold text-brand-900">AMOUNT DUE</td>
+              <td colSpan={2} className="px-3 py-2 text-right font-bold text-brand-900">AMOUNT DUE</td>
               <td className="whitespace-nowrap bg-gold-100 px-3 py-2 text-right text-lg font-bold text-brand-900">{formatRand(inv.amount_due)}</td>
             </tr>
           </tfoot>
@@ -344,7 +344,6 @@ function groupPayments(data: { alloc: Alloc[]; sched: Sched[] }, monthly: boolea
   }
   return [...pays.values()].sort((x, y) => x.date.localeCompare(y.date));
 }
-const partsText = (p: PayRow) => p.parts.map((x) => `${x.label} ${formatRand(x.amount)}${x.late === null ? "" : x.late ? " – paid late" : " – on time"}`).join("; ");
 
 /** On a learner's invoice: what is still owing, and payments made after the invoice date. */
 function PaymentsOnInvoice({ data, upTo, monthly }: { data: { alloc: Alloc[]; sched: Sched[] } | undefined; upTo: string; monthly: boolean }) {
