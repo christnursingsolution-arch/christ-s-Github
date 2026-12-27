@@ -1,4 +1,3 @@
-import { ReregistrationBanner } from "@/components/Reregistration";
 import { useIsOnlineLearner, useMyStudent } from "@/lib/portal";
 import { LearnerScoreCard } from "@/components/LearnerScore";
 import { CouncilLicenceCard } from "@/components/CouncilLicence";
@@ -53,7 +52,6 @@ export default function MyProfile() {
         </div>
       )}
       <PhotoConsent student={s} />
-      <ReregistrationBanner student={s} editable={false} />
       <PortalSummary student={s} />
       <div className="mt-4 empty:hidden"><MyGraduationCard studentId={s.id} /></div>
       <div className="grid gap-6 xl:grid-cols-3">
