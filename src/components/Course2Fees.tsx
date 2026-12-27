@@ -103,7 +103,14 @@ export function Course2PlanForm({ course, name, onDone }: { course: Course2; nam
 }
 
 /** Course 2 summary on the learner's Tuition fees: plan, paid (payments marked "Course 2"), still to pay. */
-export function Course2Summary({ course, name }: { course: Course2; name: string }) {
+export function Course2Summary({ course, name, editable = false }: { course: Course2; name: string; editable?: boolean }) {
+  const qc = useQueryClient();
+  async function remove() {
+    if (!confirm(`Remove the saved payment plan of course 2 (${name})? Nothing will be owed for course 2 until you set up a new plan. Payments already captured are kept.`)) return;
+    const { error } = await supabase.from("student_courses").update({ fee_plan: null, total_amount: null, monthly_amount: null, months: null, first_month: null, academy_funded: false, funding_note: null } as never).eq("id", course.id);
+    if (error) return alert(friendlyError(error));
+    qc.invalidateQueries({ queryKey: ["student-courses", course.student_id] });
+  }
   const paid = useQuery({
     queryKey: ["course2-paid", course.id],
     queryFn: async () => {
@@ -119,6 +126,9 @@ export function Course2Summary({ course, name }: { course: Course2; name: string
       <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-brand-900">
         Course 2: {name} <Badge tone="blue">Course 2</Badge>
         {course.academy_funded && <Badge tone="green">Funded by the academy</Badge>}
+        {editable && (course.fee_plan || course.academy_funded) && (
+          <Button size="sm" variant="outline" className="ml-auto border-red-300 text-red-700 hover:bg-red-50" onClick={remove}><Trash2 className="h-3.5 w-3.5" /> Remove plan</Button>
+        )}
       </div>
       {course.academy_funded ? (
         <p className="mt-1 text-sm text-slate-600">Nothing to pay – the academy funds this course.{course.funding_note ? ` ${course.funding_note}.` : ""}</p>

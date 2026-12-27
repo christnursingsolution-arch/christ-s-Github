@@ -271,6 +271,15 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
   const plan = useFeePlan(student.id);
   const academy = Boolean(useAcademyFunded().data?.ids.has(student.id));
   const c2 = useCourse2(student.id);
+  const qcRemove = useQueryClient();
+  // Remove the saved plan straight away (payments already captured stay on the file).
+  async function removeSavedPlan() {
+    if (!confirm("Remove this learner's saved payment plan (course 1)? They will have no payment plan and owe nothing until you set up a new one. Payments already captured are kept.")) return;
+    const { error } = await supabase.from("student_fee_plans").delete().eq("student_id", student.id);
+    if (error) return alert(friendlyError(error));
+    ["fee_schedule", "fee_accounts", "no-payment-plan", "today-stats", "expected-fees-month"].forEach((k) => qcRemove.invalidateQueries({ queryKey: [k] }));
+    setNotice("The payment plan was removed. Payments already captured are kept.");
+  }
   const schedule = useFeeSchedule(student.id, Boolean(plan.data));
   const settings = useInstitutionSettings();
   const [editing, setEditing] = useState(false);
@@ -296,6 +305,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
           <div className="flex flex-wrap gap-2">
             {!oldPayments && <Button size="sm" variant="outline" onClick={() => { setOldPayments(true); setNotice(""); }}>Payments before the system</Button>}
             <Button size="sm" variant="outline" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" /> Change plan / monthly fee / academy bursary</Button>
+            <Button size="sm" variant="outline" className="border-red-300 text-red-700 hover:bg-red-50" onClick={removeSavedPlan}><Trash2 className="h-3.5 w-3.5" /> Remove plan</Button>
           </div>
         )} />
       {notice && <div className="px-5 pt-3"><Alert tone="green">{notice}</Alert></div>}
@@ -412,7 +422,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
           )}
         </>
       )}
-      {c2.course && !editing && <Course2Summary course={c2.course} name={c2.name} />}
+      {c2.course && !editing && <Course2Summary course={c2.course} name={c2.name} editable={editable} />}
     </Card>
   );
 }
