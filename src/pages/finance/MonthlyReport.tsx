@@ -9,6 +9,7 @@ import type { FeeAccount, LearnerGroup, Payment, PaymentCategory, Student } from
 import { cn, formatDate, formatRand, friendlyError, fullName, PAYMENT_CATEGORY_LABELS } from "@/lib/utils";
 import { usePrintLog } from "@/lib/activity";
 import { useUrlState } from "@/hooks/useUrlState";
+import { useAcademyFunded } from "@/hooks/useAcademyFunded";
 
 type Learner = Pick<Student, "id" | "first_names" | "surname" | "student_number" | "group_id" | "status">;
 type Pay = Pick<Payment, "id" | "student_id" | "application_id" | "category" | "amount" | "payment_date" | "reference">;
@@ -75,6 +76,9 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
     },
   });
 
+  // Academy bursary (update 144): the academy pays – not counted as learners who pay, nor as money received.
+  const fundedQ = useAcademyFunded();
+  const funded = useMemo(() => fundedQ.data?.ids ?? new Set<string>(), [fundedQ.data]);
   // School fees expected for the month (update 131): the months whose payment window opens in it.
   const expected = useQuery({
     queryKey: ["expected-fees-month", ym],
@@ -87,11 +91,11 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
   });
   const exp = useMemo(() => {
     if (!expected.data || !data.data) return null;
-    const active = new Set(data.data.learners.map((l) => l.id));
+    const active = new Set(data.data.learners.filter((l) => !funded.has(l.id)).map((l) => l.id));
     const rows = expected.data.filter((x) => active.has(x.student_id));
     const sum = (k: "expected" | "late_fees" | "paid" | "balance" | "earlier_outstanding") => rows.reduce((n, x) => n + Number(x[k]), 0);
     return { learners: rows.filter((x) => Number(x.expected) > 0).length, expected: sum("expected"), late: sum("late_fees"), paid: sum("paid"), balance: sum("balance"), earlier: sum("earlier_outstanding"), paidUp: rows.filter((x) => Number(x.expected) > 0 && Number(x.balance) <= 0).length };
-  }, [expected.data, data.data]);
+  }, [expected.data, data.data, funded]);
 
   const [listKey, setListKey] = useUrlState<"" | "paid" | "unpaid" | "expected" | "received">("list", "");
   const list = listKey || null;
@@ -105,8 +109,11 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
 
   const report = useMemo(() => {
     if (!data.data) return null;
-    const { groups, learners, payments } = data.data;
-    const pays = payments.filter((p) => only === "all" || p.category === only);
+    const { groups } = data.data;
+    const learners = data.data.learners.filter((l) => !funded.has(l.id));
+    const all = data.data.payments.filter((p) => only === "all" || p.category === only);
+    const pays = all.filter((p) => !p.student_id || !funded.has(p.student_id));
+    const fundedAmount = all.filter((p) => p.student_id && funded.has(p.student_id)).reduce((n, p) => n + Number(p.amount), 0);
     const byLearner = new Map<string, { amount: number; count: number }>();
     let applicants = 0;
     let other = 0;
@@ -154,7 +161,7 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
     if (loose.length) make("none", "Not in a class", loose);
     const total = pays.reduce((s, p) => s + Number(p.amount), 0);
     return {
-      rows, total, applicants, other, inactive, byCat,
+      rows, total, applicants, other, inactive, byCat, fundedAmount, fundedLearners: data.data.learners.length - learners.length,
       learners: learners.length,
       paidCount: rows.reduce((s, r) => s + r.paid.length, 0),
       // Did not pay = still owes for this month's school fees (or earlier months).
@@ -162,7 +169,7 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
       upToDateCount: rows.reduce((s, r) => s + r.upToDate.length, 0),
       fromLearners: rows.reduce((s, r) => s + r.amount, 0),
     };
-  }, [data.data, only, expMap, late]);
+  }, [data.data, only, expMap, late, funded]);
 
   const thisMonth = new Date().toISOString().slice(0, 7);
   return (
@@ -237,7 +244,7 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
           </Card>
           {list && (
             list === "received" ? (
-              <ReceivedList payments={(data.data?.payments ?? []).filter((p) => only === "all" || p.category === only)} range={range}
+              <ReceivedList payments={(data.data?.payments ?? []).filter((p) => (only === "all" || p.category === only) && !(p.student_id && funded.has(p.student_id)))} range={range}
                 groups={data.data?.groups ?? []} onClose={() => setList(null)} />
             ) :
             <WhoList kind={list} ym={ym} dueDay={dueDay} report={report} learners={data.data?.learners ?? []} groups={data.data?.groups ?? []}
@@ -249,6 +256,12 @@ export function MonthlyReport({ accounts }: { accounts: (FeeAccount & { student?
                 <span key={c} className="rounded-full bg-slate-100 px-3 py-1 text-slate-700">{PAYMENT_CATEGORY_LABELS[c]}: <strong>{formatRand(v)}</strong></span>
               ))}
             </div>
+          )}
+          {(report.fundedLearners > 0 || report.fundedAmount > 0) && (
+            <p className="mt-2 text-xs text-slate-500">
+              <strong className="text-green-700">Academy bursaries:</strong> {report.fundedLearners} learner{report.fundedLearners === 1 ? "" : "s"} whose studies the academy pays are not counted here (not as learners who must pay, not in money received)
+              {report.fundedAmount > 0 && <> – {formatRand(report.fundedAmount)} captured for them in these dates is left out of the total</>}.
+            </p>
           )}
           {(report.applicants > 0 || report.inactive > 0 || report.other > 0) && (
             <p className="mt-2 text-xs text-slate-500">

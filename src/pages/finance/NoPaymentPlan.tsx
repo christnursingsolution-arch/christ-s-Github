@@ -17,15 +17,17 @@ export default function NoPaymentPlan() {
   const q = useQuery({
     queryKey: ["no-payment-plan"],
     queryFn: async () => {
-      const [st, pl, nd] = await Promise.all([
+      const [st, pl, nd, af] = await Promise.all([
         supabase.from("students").select("id, first_names, surname, student_number, status, qualification_id, group_id").in("status", ["active", "pending"]).order("first_names"),
         supabase.from("student_fee_plans").select("student_id"),
         supabase.from("students").select("id").eq("fees_not_due" as never, true as never),
+        supabase.from("students").select("id").eq("academy_funded" as never, true as never),
       ]);
       if (st.error) throw st.error;
+      const funded = new Set(af.error ? [] : ((af.data ?? []) as { id: string }[]).map((x) => x.id));   // academy bursary: no plan needed
       const withPlan = new Set(((pl.data ?? []) as { student_id: string }[]).map((p) => p.student_id));
       const notDue = new Set(nd.error ? [] : ((nd.data ?? []) as { id: string }[]).map((x) => x.id));
-      return ((st.data ?? []) as Row[]).filter((s) => !withPlan.has(s.id)).map((s) => ({ ...s, notDue: notDue.has(s.id) }));
+      return ((st.data ?? []) as Row[]).filter((s) => !withPlan.has(s.id) && !funded.has(s.id)).map((s) => ({ ...s, notDue: notDue.has(s.id) }));
     },
   });
   const qName = useMemo(() => new Map((quals.data ?? []).map((x) => [x.id, x.title])), [quals.data]);

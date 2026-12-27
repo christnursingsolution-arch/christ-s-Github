@@ -512,6 +512,12 @@ async function feesNotDue(db: Db): Promise<Set<string>> {
   return new Set(error ? [] : ((data ?? []) as { id: string }[]).map((r) => r.id));
 }
 
+/** Academy bursary (update 144): the academy pays these learners' studies – no payment reminders. */
+async function academyFunded(db: Db): Promise<Set<string>> {
+  const { data, error } = await db.from("students").select("id").eq("academy_funded", true);
+  return new Set(error ? [] : ((data ?? []) as { id: string }[]).map((r) => r.id));
+}
+
 async function sendBirthdayWishes(db: Db, apiKey: string, fromEmail: string, logoUrl: string | null, today: string) {
   const out = { sent: 0, failed: 0, people: [] as string[] };
   const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
@@ -932,10 +938,11 @@ async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, s
     .select("*, students(id, first_names, surname, email, phone, alternative_phone, student_number, status, group_id)");
   const paused = await pausedLearners(db);
   const notDue = await feesNotDue(db);
+  const funded = await academyFunded(db);
   for (const plan of plans ?? []) {
     const st = plan.students;
     if (!st || !["pending", "active"].includes(st.status)) continue;
-    if (paused.has(st.id) || notDue.has(st.id)) continue;
+    if (paused.has(st.id) || notDue.has(st.id) || funded.has(st.id)) continue;
     // The payment plan's first month decides when school fees start (not the class start date).
     if (String(plan.first_month).slice(0, 7) > today.slice(0, 7)) continue;
     const { data: rows, error } = await db.rpc("student_fee_schedule", { _student_id: st.id });
@@ -1836,6 +1843,7 @@ Deno.serve(async (req) => {
       for (const id of ids) {
         const { data: st } = await db.from("students").select("*").eq("id", id).maybeSingle();
         if (!st) { out.skipped++; continue; }
+        if (st.academy_funded) { out.skipped++; out.details.push(`${st.first_names} ${st.surname}: academy bursary – the academy pays, no reminder`); continue; }
         if (st.fees_not_due) { out.skipped++; out.details.push(`${st.first_names} ${st.surname}: school fees not due yet (on hold) – no reminder`); continue; }
         const { data: plan } = await db.from("student_fee_plans").select("plan, first_month").eq("student_id", id).maybeSingle();
         if (plan ? String(plan.first_month).slice(0, 7) > new Date().toISOString().slice(0, 7) : await notStartedYet(db, st)) {

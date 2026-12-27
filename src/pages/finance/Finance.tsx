@@ -6,6 +6,7 @@ import { FilePlus2, Wallet } from "lucide-react";
 import { Alert, Badge, Button, Card, EmptyState, Input, PageHeader, Spinner } from "@/components/ui";
 import { MonthlyReport } from "./MonthlyReport";
 import { BursaryList } from "./BursaryList";
+import { AcademyFundedList } from "@/components/AcademyBursary";
 import { useInstitutionSettings } from "@/hooks/useReferenceData";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
@@ -55,7 +56,10 @@ export default function Finance() {
     },
   });
 
-  const all = accounts.data ?? [];
+  // Academy bursary (update 144): the academy pays these learners' studies – not money we expect.
+  const allAccounts = accounts.data ?? [];
+  const all = allAccounts.filter((a) => !(a.student as (Student & { academy_funded?: boolean }) | undefined)?.academy_funded);
+  const fundedCount = allAccounts.length - all.length;
   const totals = useMemo(() => ({
     outstanding: all.reduce((s, a) => s + Number(a.outstanding), 0),
     overdue: all.reduce((s, a) => s + Number(a.overdue_balance), 0),
@@ -78,6 +82,7 @@ export default function Finance() {
         actions={<Button variant="gold" onClick={() => navigate("/finance/new")}><FilePlus2 className="h-4 w-4" /> New invoice / quotation</Button>}
         description={st ? `Tuition accounts. Monthly payments open on the ${st.payment_window_start_day}th and are due by the ${st.payment_due_day}th of the next month; a ${Number(st.late_penalty_percent)}% late fee applies only if less than ${Number(st.late_fee_free_percent ?? 50)}% of the month is paid by then.` : "Tuition accounts."} />
       {isManagement ? (
+      <>
       <div className="mb-6 grid gap-4 sm:grid-cols-4">
         {[
           ["Total outstanding", formatRand(totals.outstanding), "text-brand-900", "all"],
@@ -95,6 +100,8 @@ export default function Finance() {
           </button>
         ))}
       </div>
+      {fundedCount > 0 && <p className="-mt-4 mb-6 text-xs text-slate-500">{fundedCount} learner{fundedCount > 1 ? "s" : ""} on an academy bursary {fundedCount > 1 ? "are" : "is"} not counted (Bursaries tab).</p>}
+      </>
       ) : (
         <div className="mb-6"><Alert tone="gold">You can see each learner's payments and what they owe. Totals for the academy are visible to Management only.</Alert></div>
       )}
@@ -113,7 +120,7 @@ export default function Finance() {
         {tab === "month" ? (
           <MonthlyReport accounts={all} />
         ) : tab === "bursaries" ? (
-          <BursaryList search={search} showTotals={isManagement} />
+          <><AcademyFundedList /><BursaryList search={search} showTotals={isManagement} /></>
         ) : tab === "invoices" ? (
           invoices.isLoading ? <Spinner /> : invoices.error ? <div className="p-4"><Alert>{friendlyError(invoices.error)}</Alert></div> : !invoices.data?.length ? (
             <EmptyState icon={<Wallet className="h-6 w-6" />} title="No invoices or quotations yet" description="Press “New invoice / quotation” at the top, or create a learner's fee invoice from their file (Student Management → open the learner → Invoices → Create invoice)." />

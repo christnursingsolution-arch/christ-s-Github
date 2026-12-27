@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { AcademyBursaryBox } from "@/components/AcademyBursary";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Wallet } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, Select, Spinner, type BadgeTone } from "@/components/ui";
@@ -234,6 +235,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
           </div>
         )} />
       {notice && <div className="px-5 pt-3"><Alert tone="green">{notice}</Alert></div>}
+      {editable && <AcademyBursaryBox studentId={student.id} />}
       {editable && oldPayments && <PaidBeforeForm studentId={student.id} months={planMonths(plan.data?.first_month, plan.data?.plan === "monthly" ? plan.data?.months : 1)} onDone={(m) => { setOldPayments(false); setNotice(m); }} />}
       {plan.isLoading ? <Spinner /> : editing ? (
         <PlanForm student={student} plan={plan.data ?? null} onDone={() => setEditing(false)} />

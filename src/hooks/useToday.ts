@@ -51,17 +51,22 @@ export function useTodayStats() {
       let coursesIncomplete: string[] = [];
       // Learners without a payment plan (who they are: /no-payment-plan) – for Management and administrators.
       if (isAdmin) {
-        const [{ data: act }, { data: plans }] = await Promise.all([
+        const [{ data: act }, { data: plans }, af] = await Promise.all([
           supabase.from("students").select("id").in("status", ["active", "pending"]),
           supabase.from("student_fee_plans").select("student_id"),
+          supabase.from("students").select("id").eq("academy_funded" as never, true as never),
         ]);
         const withPlan = new Set(((plans ?? []) as { student_id: string }[]).map((p) => p.student_id));
+        // Academy bursary (update 144): the academy pays, no payment plan needed.
+        ((af.error ? [] : af.data ?? []) as { id: string }[]).forEach((x) => withPlan.add(x.id));
         noAccount = ((act ?? []) as { id: string }[]).filter((x) => !withPlan.has(x.id)).length;
       }
       if (isMgmt) {
         const { data: acc } = await supabase.rpc("fee_accounts");
         if (Array.isArray(acc)) {
-          const rows = acc as { student_id: string; outstanding: number | string; overdue_balance: number | string }[];
+          const { data: fnd, error: fe } = await supabase.from("students").select("id").eq("academy_funded" as never, true as never);
+          const fundedIds = new Set(fe ? [] : ((fnd ?? []) as { id: string }[]).map((x) => x.id));
+          const rows = (acc as { student_id: string; outstanding: number | string; overdue_balance: number | string }[]).filter((a) => !fundedIds.has(a.student_id));
           tuition = {
             outstanding: rows.reduce((s, a) => s + Number(a.outstanding || 0), 0),
             overdue: rows.reduce((s, a) => s + Number(a.overdue_balance || 0), 0),

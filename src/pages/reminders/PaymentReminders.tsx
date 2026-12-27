@@ -21,20 +21,23 @@ function useLearners() {
   return useQuery({
     queryKey: ["reminder-learners"],
     queryFn: async () => {
-      const [st, gr, pl, nd] = await Promise.all([
+      const [st, gr, pl, nd, af] = await Promise.all([
         supabase.from("students").select("id, first_names, surname, student_number, email, phone, status, qualification_id, group_id").order("first_names"),
         supabase.from("learner_groups").select("id, start_date"),
         supabase.from("student_fee_plans").select("student_id, first_month"),
         // School fees not due yet (update 139): on hold until the office confirms.
         supabase.from("students").select("id").eq("fees_not_due" as never, true as never),
+        // Academy bursary (update 144): the academy pays – no payment reminders.
+        supabase.from("students").select("id").eq("academy_funded" as never, true as never),
       ]);
+      const funded = new Set(af.error ? [] : ((af.data ?? []) as { id: string }[]).map((x) => x.id));
       const notDue = new Set(nd.error ? [] : ((nd.data ?? []) as { id: string }[]).map((x) => x.id));
       if (st.error) throw st.error;
       // Not started yet: the class starts later, or the first school fees month is still to come – no school fees due.
       const today = new Date().toISOString().slice(0, 10);
       const start = new Map(((gr.data ?? []) as { id: string; start_date: string | null }[]).map((g) => [g.id, g.start_date]));
       const first = new Map(((pl.data ?? []) as { student_id: string; first_month: string }[]).map((p) => [p.student_id, p.first_month]));
-      return ((st.data ?? []) as (Learner & { group_id: string | null })[]).map((l) => {
+      return ((st.data ?? []) as (Learner & { group_id: string | null })[]).filter((l) => !funded.has(l.id)).map((l) => {
         const g = l.group_id ? start.get(l.group_id) : null;
         const f = first.get(l.id);
         // With a payment plan, its first month decides when school fees start (not the class start date).
