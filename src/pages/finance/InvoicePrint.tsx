@@ -209,7 +209,7 @@ export default function InvoicePrint() {
           </div>
         </div>
 
-        <table className="mt-6 w-full border-collapse">
+        <table className="mt-6 w-full border-collapse border border-slate-500 [&_td]:border [&_td]:border-slate-400 [&_th]:border [&_th]:border-slate-500">
           <thead>
             <tr className="bg-brand-800 text-left text-white">
               <th className="px-3 py-2 font-semibold">Description</th>
@@ -375,7 +375,7 @@ function PaymentsOnInvoice({ data, upTo, monthly }: { data: { alloc: Alloc[]; sc
       <div>
         <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-brand-700">School fees paid after this invoice date</div>
         {!list.length ? <p className="text-slate-500">None.</p> : (
-          <table className="w-full border-collapse text-xs">
+          <table className="w-full border-collapse border border-slate-500 text-xs [&_td]:border [&_td]:border-slate-400 [&_th]:border [&_th]:border-slate-500">
             <thead><tr className="bg-brand-50 text-left"><th className="px-2 py-1">Date paid</th><th className="px-2 py-1 text-right">Amount</th><th className="px-2 py-1">Paid for</th></tr></thead>
             <tbody>
               {list.map((p, i) => (
@@ -395,7 +395,7 @@ function PaymentsOnInvoice({ data, upTo, monthly }: { data: { alloc: Alloc[]; sc
       <div>
         <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-red-700">School fees still outstanding</div>
         {!owing.length ? <p className="text-green-700">Nothing outstanding – thank you.</p> : (
-          <table className="w-full border-collapse text-xs">
+          <table className="w-full border-collapse border border-slate-500 text-xs [&_td]:border [&_td]:border-slate-400 [&_th]:border [&_th]:border-slate-500">
             <thead><tr className="bg-red-50 text-left"><th className="px-2 py-1">Month</th><th className="px-2 py-1 text-right">Fee</th><th className="px-2 py-1 text-right">Late fee</th><th className="px-2 py-1 text-right">Paid</th><th className="px-2 py-1 text-right">Still owing</th></tr></thead>
             <tbody>
               {owing.map((x) => (
