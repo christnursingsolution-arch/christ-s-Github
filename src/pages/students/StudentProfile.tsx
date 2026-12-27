@@ -347,11 +347,6 @@ function PortalAccess({ student }: { student: Student }) {
   );
 }
 
-const UPCOMING = [
-  { title: "Assessments & results", phase: "Phase 3b" },
-  { title: "QCTO progress (KM · PM · WEM)", phase: "Phase 4" },
-  { title: "Invoices, receipts & statements", phase: "Phase 5" },
-];
 
 /** Common reasons a learner leaves (one tap in the “No longer a student” box). */
 const LEAVE_REASONS = ["Stopped attending", "Moved away", "Financial reasons", "Personal / family reasons", "Health reasons", "Transferred to another institution", "Found employment", "Disciplinary"];
@@ -420,7 +415,7 @@ export default function StudentProfile() {
             <Link to="/students"><Button variant="outline"><ArrowLeft className="h-4 w-4" /> All learners</Button></Link>
             {s.user_id && s.user_id !== session?.user.id && <Link to={`/messages?with=${s.user_id}`}><Button variant="outline" title="Send this learner a message in their portal"><MessageCircle className="h-4 w-4" /> Message</Button></Link>}
             {isAdmin && <a href="#portal-access"><Button variant="outline" title="Send the portal login link and see when it was sent"><KeyRound className="h-4 w-4" /> Portal login</Button></a>}
-            <Link to={`/students/${s.id}/report`}><Button variant="outline" title="A one-page report on the letterhead: attendance, hours, marks, score and fees"><BarChart3 className="h-4 w-4" /> Learner report</Button></Link>
+            {isAdmin && <Link to={`/students/${s.id}/report`}><Button variant="outline" title="A one-page report on the letterhead: attendance, hours, marks, score and fees"><BarChart3 className="h-4 w-4" /> Learner report</Button></Link>}
             {isAdmin && <Link to={`/students/${s.id}/card`}><Button variant="outline"><IdCard className="h-4 w-4" /> Student card</Button></Link>}
             {isAdmin && (s.letter_token
               ? <a href={`/letter/${s.letter_token}`} target="_blank" rel="noopener"><Button variant="outline"><FileText className="h-4 w-4" /> Enrolment letter</Button></a>
@@ -542,9 +537,9 @@ export default function StudentProfile() {
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
           <Card>
-            <CardHeader title="Personal & contact details" />
+            <CardHeader title={isAdmin ? "Personal & contact details" : "Learner details"} />
             <dl className="grid gap-5 p-5 sm:grid-cols-2 lg:grid-cols-3">
-              <Detail label="ID / passport number" value={s.id_number} />
+              {isAdmin && <Detail label="ID / passport number" value={s.id_number} />}
               <Detail label="Date of birth" value={s.date_of_birth ? formatDate(s.date_of_birth) : null} />
               <Detail label="Gender" value={s.gender} />
               <Detail label="Nationality" value={s.nationality} />
@@ -552,10 +547,10 @@ export default function StudentProfile() {
               <Detail label="Population group" value={s.population_group} />
               <Detail label="Disability" value={s.disability} />
               <Detail label="Employment status" value={s.employment_status} />
-              <Detail label="Cellphone" value={s.phone} />
-              <Detail label="Alternative number" value={s.alternative_phone} />
+              {isAdmin && <Detail label="Cellphone" value={s.phone} />}
+              {isAdmin && <Detail label="Alternative number" value={s.alternative_phone} />}
               <Detail label="Email" value={s.email} />
-              <div className="sm:col-span-2 lg:col-span-3"><Detail label="Residential address" value={address} /></div>
+              {isAdmin && <div className="sm:col-span-2 lg:col-span-3"><Detail label="Residential address" value={address} /></div>}
             </dl>
           </Card>
           <Card>
@@ -565,7 +560,7 @@ export default function StudentProfile() {
               <Detail label="Group / cohort" value={group?.name} />
               <Detail label="Facilitator" value={facilitator?.full_name || facilitator?.email} />
               <Detail label="Learning mode" value={MODE_LABELS[s.learning_mode]} />
-              <Detail label="Registration date" value={formatDate(s.registration_date)} />
+              {isAdmin && <Detail label="Registration date" value={formatDate(s.registration_date)} />}
               <Detail label="Status" value={<StudentStatusBadge status={s.status} />} />
               {s.application_id && isAdmin && (
                 <Detail label="Admitted through" value={<Link to={`/admissions/${s.application_id}`} className="font-medium text-brand-700 hover:underline">Online application →</Link>} />
@@ -573,14 +568,14 @@ export default function StudentProfile() {
               {s.notes && <div className="sm:col-span-2 lg:col-span-3"><Detail label="Notes" value={<span className="whitespace-pre-wrap">{s.notes}</span>} /></div>}
             </dl>
           </Card>
-          <Card>
+          {isAdmin && <Card>
             <CardHeader title="Emergency contact" />
             <dl className="grid gap-5 p-5 sm:grid-cols-3">
               <Detail label="Name" value={s.emergency_contact_name} />
               <Detail label="Relationship" value={s.emergency_contact_relationship} />
               <Detail label="Phone" value={s.emergency_contact_phone} />
             </dl>
-          </Card>
+          </Card>}
           <CoursesPanel student={s} />
           <HoursProgress studentId={s.id} qualificationId={s.qualification_id} />
           {courses.data?.filter((c) => c.status === "active").map((c) => <HoursProgress key={c.id} studentId={s.id} qualificationId={c.qualification_id} />)}
@@ -590,19 +585,11 @@ export default function StudentProfile() {
           {isAdmin && <BursaryPanel studentId={s.id} applicationId={s.application_id} />}
           {isAdmin && <UniformsPanel student={s} editable />}
           {isAdmin && <LearnerItemsPanel student={s} />}
-          <div className="grid gap-4 sm:grid-cols-3">
-            {UPCOMING.map((u) => (
-              <div key={u.title} className="rounded-xl border border-dashed border-brand-300 bg-brand-50/50 p-4">
-                <div className="text-sm font-semibold text-brand-800">{u.title}</div>
-                <div className="mt-1 text-xs text-slate-500">Will appear in this learner file in {u.phase}.</div>
-              </div>
-            ))}
-          </div>
         </div>
         <div className="space-y-6">
-          <LearnerScoreCard studentId={s.id} staff />
+          {isAdmin && <LearnerScoreCard studentId={s.id} staff />}
           {isAdmin && <CouncilLicenceCard studentId={s.id} staff />}
-          {documents.isLoading ? <Spinner /> : <DocumentChecklist studentId={s.id} documents={documents.data ?? []} editable={isAdmin} ownerName={`${fullName(s)} (${s.student_number})`} />}
+          {isAdmin && (documents.isLoading ? <Spinner /> : <DocumentChecklist studentId={s.id} documents={documents.data ?? []} editable={isAdmin} ownerName={`${fullName(s)} (${s.student_number})`} />)}
           <ClassFilePanel studentId={s.id} mode="staff" />
           {isAdmin && <SignedFormsPanel studentId={s.id} canSign />}
           {isAdmin && <PaymentsPanel studentId={s.id} editable />}

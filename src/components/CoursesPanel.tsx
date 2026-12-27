@@ -143,7 +143,7 @@ export function CoursesPanel({ student }: { student: Student }) {
     <Card>
       <CardHeader
         title="Courses"
-        description="A learner may do at most two courses at the same time. A learner who stops attending must be deregistered (approved by management) before starting another course."
+        description={isAdmin ? "A learner may do at most two courses at the same time. A learner who stops attending must be deregistered (approved by management) before starting another course." : undefined}
       />
       {notice && <div className="px-5 pt-4"><Alert tone="green">{notice}</Alert></div>}
       {error && <div className="px-5 pt-4"><Alert>{error}</Alert></div>}

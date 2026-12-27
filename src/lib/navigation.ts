@@ -90,7 +90,7 @@ export const NAV_ITEMS: NavItem[] = [
     summary: "Social Auxiliary Worker learners' SACSSP licences: approve or decline.", planned: [] },
   { key: "duplicates", label: "Duplicates", path: "/duplicates", icon: Copy, roles: ADMIN, phase: "live", section: "LEARNERS",
     summary: "Learners and applicants with two records: merge them into one file and one portal.", planned: [] },
-  { key: "scores", label: "Learner scores", path: "/scores", icon: Gauge, roles: STAFF, phase: "live", section: "LEARNERS",
+  { key: "scores", label: "Learner scores", path: "/scores", icon: Gauge, roles: ADMIN, phase: "live", section: "LEARNERS",
     summary: "A score out of 100 per learner from payments, attendance, work and attitude & discipline.", planned: [] },
   { key: "forms", label: "Forms & signatures", path: "/forms", icon: FileSignature, roles: ["super_admin", "admin"], phase: "live", section: "LEARNERS",
     summary: "Learners sign early departure forms, warnings, the code of conduct and terms on the signature pad.", planned: [] },

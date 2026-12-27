@@ -75,7 +75,7 @@ export default function StudentsList() {
       if (portal === "none" && s.user_id) return false;
       if (portal === "has" && !s.user_id) return false;
       if (!term) return true;
-      return [s.student_number, s.first_names, s.surname, s.id_number, s.email, s.phone]
+      return [s.student_number, s.first_names, s.surname, ...(isAdmin ? [s.id_number, s.phone] : []), s.email]
         .some((v) => v?.toLowerCase().includes(term));
     });
   }, [students.data, search, status, qualificationId, groupId, messages, portal, view, extraByStudent]);
@@ -180,7 +180,7 @@ export default function StudentsList() {
         <div className={`grid gap-3 border-b border-slate-100 p-4 ${canPause ? "md:grid-cols-[1fr_160px_220px_170px_170px]" : "md:grid-cols-[1fr_160px_220px_170px]"}`}>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <Input className="pl-9" placeholder="Search by name, student number, ID number, email or phone" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <Input className="pl-9" placeholder={isAdmin ? "Search by name, student number, ID number, email or phone" : "Search by name, student number or email"} value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
           <Select value={status} onChange={(e) => setStatus(e.target.value as StudentStatus | "")}>
             <option value="">All statuses</option>
@@ -266,7 +266,7 @@ export default function StudentsList() {
                   <th className="hidden px-4 py-3 font-semibold md:table-cell">Qualification</th>
                   <th className="hidden px-4 py-3 font-semibold lg:table-cell">Group</th>
                   <th className="hidden px-4 py-3 font-semibold lg:table-cell">Mode</th>
-                  <th className="hidden px-4 py-3 font-semibold sm:table-cell">Registered</th>
+                  {isAdmin && <th className="hidden px-4 py-3 font-semibold sm:table-cell">Registered</th>}
                   <th className="px-4 py-3 font-semibold">Status</th>
                 </tr>
               </thead>
@@ -281,12 +281,12 @@ export default function StudentsList() {
                       <Link to={`/students/${s.id}`} className="font-medium text-slate-800 hover:text-brand-700">{fullName(s)}</Link>
                       {isAdmin && s.status === "active" && !s.user_id && <span title="No portal login yet" className="ml-1.5 inline-flex items-center rounded-full bg-slate-100 px-1.5 py-0.5 align-middle text-[11px] font-medium text-slate-600">no portal</span>}
                       {isAdmin && s.messages_paused && <span title="Automatic messages paused" className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-gold-100 px-1.5 py-0.5 align-middle text-[11px] font-medium text-gold-800"><BellOff className="h-3 w-3" /> paused</span>}
-                      <div className="text-xs text-slate-500">{s.phone || s.email || "—"}</div>
+                      <div className="text-xs text-slate-500">{(isAdmin ? s.phone || s.email : s.email) || "—"}</div>
                     </td>
                     <td className="hidden px-4 py-3 text-slate-600 md:table-cell">{qualMap.get(s.qualification_id ?? "")?.title ?? "—"}</td>
                     <td className="hidden px-4 py-3 text-slate-600 lg:table-cell">{groupMap.get(s.group_id ?? "")?.name ?? "—"}</td>
                     <td className="hidden px-4 py-3 text-slate-600 lg:table-cell">{MODE_LABELS[s.learning_mode]}</td>
-                    <td className="hidden whitespace-nowrap px-4 py-3 text-slate-600 sm:table-cell">{formatDate(s.registration_date)}</td>
+                    {isAdmin && <td className="hidden whitespace-nowrap px-4 py-3 text-slate-600 sm:table-cell">{formatDate(s.registration_date)}</td>}
                     <td className="px-4 py-3">
                       <StudentStatusBadge status={s.status} />
                       {s.status === "withdrawn" && (s.deregistered_at || s.deregistration_reason) && (
