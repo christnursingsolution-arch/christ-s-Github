@@ -8,7 +8,7 @@ export const isSupabaseConfigured = Boolean(url && anonKey);
 
 // When not configured, the app shows a setup screen instead of using this client.
 /** Message when Management tries to change something while looking at a learner's Student Portal. */
-export const PREVIEW_ONLY = "Preview only: Management is looking at another person's portal, so nothing can be changed or sent here. In the Facilitator Portal press “Test mode” in the yellow bar to try things out, or go back to Management to make changes.";
+export const PREVIEW_ONLY = "Preview only: Management is looking at another person's portal, so nothing can be changed or sent here. Go back to Management to make changes.";
 const CHANGING_RPC = /^(create|decide|give|place|set|submit|withdraw|record|update|delete|mark|send|request|approve|reject|cancel|add|remove|save|upsert|insert|link|unlink|claim|accept|register|enrol|book|pay|upload)_/;
 
 /**
@@ -22,7 +22,8 @@ async function previewGuardFetch(input: RequestInfo | URL, init?: RequestInit): 
   try {
     const p = JSON.parse(sessionStorage.getItem("cns-portal-preview") ?? "null") as { portal?: string; userId?: string; testing?: boolean } | null;
     previewing = p?.portal === "student" || p?.portal === "facilitator";
-    if (p?.portal === "facilitator" && p.userId) { asFacilitator = p.userId; testing = Boolean(p.testing); }
+    // Facilitator Portal: Management sees and works exactly like that facilitator (changes are real).
+    if (p?.portal === "facilitator" && p.userId) { asFacilitator = p.userId; testing = true; }
   } catch { /* no preview */ }
   if (previewing) {
     const u = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
@@ -33,8 +34,7 @@ async function previewGuardFetch(input: RequestInfo | URL, init?: RequestInit): 
       headers.set("x-client-info", `${headers.get("x-client-info") ?? "supabase-js-web"} preview-as=${asFacilitator}`);
       init = { ...init, headers };
     }
-    // Test mode: changes in the Facilitator Portal are allowed (they are real); emails and SMS are never sent.
-    if (testing && !u.pathname.startsWith("/functions/v1/")) return fetch(input, init);
+    if (testing) return fetch(input, init);
     const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
     const path = u.pathname;
     let blocked = false;

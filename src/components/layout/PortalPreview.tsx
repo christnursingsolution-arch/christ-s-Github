@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Eye, FlaskConical, X } from "lucide-react";
+import { ChevronDown, Eye, X } from "lucide-react";
 import { Button, Input } from "@/components/ui";
 import { useAuth, type Preview } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
@@ -54,7 +54,7 @@ export function PortalPreviewMenu() {
           <MenuItem active={!preview} onClick={() => go(null)} title="Management Portal" about="Your own portal." />
           <MenuItem active={preview?.portal === "admin"} onClick={() => go({ portal: "admin" })} title="Admin Portal" about="What administrators see. You keep your Management rights." />
           <MenuItem active={preview?.portal === "facilitator"} onClick={() => { setPickingFac(true); setPicking(false); }} title="Facilitator Portal…"
-            about={preview?.portal === "facilitator" ? `Now: ${preview.name}` : "Choose a facilitator and see exactly what they see – only their learners and classes. Test mode lets you try things."} />
+            about={preview?.portal === "facilitator" ? `Now: ${preview.name}` : "Choose a facilitator: see and work exactly like them – only their learners and classes."} />
           {pickingFac && (
             <div className="mt-1 max-h-64 space-y-1 overflow-y-auto border-t border-slate-100 p-2">
               {facilitators.isLoading ? <p className="px-1 text-xs text-slate-500">Loading…</p>
@@ -104,28 +104,16 @@ export function PortalPreviewBanner() {
   const queryClient = useQueryClient();
   if (!preview) return null;
   return (
-    <div className={"flex flex-wrap items-center justify-between gap-2 px-4 " + (preview.portal === "facilitator" && preview.testing ? "bg-red-200" : "bg-gold-400") + " py-2 text-sm font-medium text-brand-950 print:hidden sm:px-6"}>
+    <div className={"flex flex-wrap items-center justify-between gap-2 px-4 " + "bg-gold-400" + " py-2 text-sm font-medium text-brand-950 print:hidden sm:px-6"}>
       <span className="flex items-center gap-2">
         <Eye className="h-4 w-4" />
         {preview.portal === "admin"
           ? "You are viewing the Admin Portal (as Management – everything you do still counts)."
           : preview.portal === "facilitator"
-            ? preview.testing
-              ? `TEST MODE in the Facilitator Portal of ${preview.name}: what you change here is real (saved under your name). Emails and SMS are not sent.`
-              : `You are viewing the Facilitator Portal of ${preview.name} – exactly what they see. Look only.`
+            ? `You are in the Facilitator Portal of ${preview.name} – you see and can do exactly what they can. Changes are real and saved under your name.`
             : `You are viewing the Student Portal of ${preview.studentName}. Look only – nothing can be changed or sent here.`}
       </span>
       <div className="flex flex-wrap gap-2">
-      {preview.portal === "facilitator" && (
-        <button className={"flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-semibold " + (preview.testing ? "bg-white text-brand-900 hover:bg-gold-50" : "bg-red-600 text-white hover:bg-red-700")}
-          onClick={() => {
-            if (!preview.testing && !confirm(`Test mode: you can try things in ${preview.name}'s portal, e.g. mark a register or enter marks.\n\nWhat you change is REAL and is saved under your name. Emails and SMS are not sent.\n\nSwitch test mode on?`)) return;
-            setPreview({ ...preview, testing: !preview.testing });
-            void queryClient.invalidateQueries();
-          }}>
-          <FlaskConical className="h-3 w-3" /> {preview.testing ? "Stop testing (look only)" : "Test mode"}
-        </button>
-      )}
       <button className="flex items-center gap-1 rounded-lg bg-brand-900 px-3 py-1 text-xs font-semibold text-white hover:bg-brand-800"
         onClick={() => { setPreview(null); void queryClient.invalidateQueries(); navigate("/"); }}>
         <X className="h-3 w-3" /> Back to Management

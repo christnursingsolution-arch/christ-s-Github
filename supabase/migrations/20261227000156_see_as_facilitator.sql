@@ -29,6 +29,13 @@ begin
     return null;
   end;
   if t is null or t = auth.uid() then return null; end if;
+  -- Saving straight into a table (add / change / delete): Management's own rights, so every
+  -- change the facilitator could make also works here (it is saved under Management's name).
+  -- Reading, and the functions (rpc) the portal calls, are checked as the facilitator.
+  if upper(coalesce(current_setting('request.method', true), 'GET')) not in ('GET', 'HEAD')
+     and coalesce(current_setting('request.path', true), '') not like '%/rpc/%' then
+    return null;
+  end if;
   if not exists (select 1 from public.user_roles where user_id = auth.uid() and role = 'super_admin') then return null; end if;
   if not exists (select 1 from public.user_roles where user_id = t and role = 'facilitator') then return null; end if;
   return t;
