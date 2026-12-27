@@ -42,9 +42,6 @@ export default function StudentForm() {
   const [pausedTouched, setPausedTouched] = useState(false);
   // Student number: blank on a new learner = created automatically.
   const [studentNumber, setStudentNumber] = useState("");
-  // Same person, second course (update 145): their other learner file(s), and the academy bursary tick.
-  const [otherFiles, setOtherFiles] = useState<{ id: string; student_number: string; first_names: string; surname: string; qualification_id: string | null }[]>([]);
-  const [academyPays, setAcademyPays] = useState(false);
   const [error, setError] = useState("");
   // Existing learner: their own monthly fee and what they already paid before the system.
   const isManagement = useAuth().hasRole("super_admin");
@@ -97,13 +94,6 @@ export default function StudentForm() {
   }, [values.qualification_id, values.group_id, values.registration_date, quals.data, groups.data, isEdit, feesTouched]);
 
   function onIdNumberBlur() {
-    const idn = values.id_number.replace(/[\s-]/g, "").toUpperCase();
-    if (!isEdit && idn.length >= 6) {
-      void supabase.from("students").select("id, student_number, first_names, surname, qualification_id, id_number")
-        .ilike("id_number", `%${idn.slice(-6)}%`).limit(20)
-        .then(({ data }) => setOtherFiles(((data ?? []) as (typeof otherFiles[number] & { id_number: string | null })[])
-          .filter((x) => String(x.id_number ?? "").replace(/[\s-]/g, "").toUpperCase() === idn)));
-    } else setOtherFiles([]);
     const { dob, gender, nationality } = fromSaId(values.id_number.trim());
     setValues((v) => ({ ...v, date_of_birth: v.date_of_birth || dob || "", gender: v.gender || gender || "", nationality: v.nationality || nationality || "" }));
   }
@@ -143,10 +133,6 @@ export default function StudentForm() {
         : supabase.from("students").insert(payload as never).select("id").single();
       const { data, error } = await query;
       if (error) throw error;
-      if (!isEdit && academyPays) {
-        const { error: ae } = await supabase.from("students").update({ academy_funded: true, academy_funded_note: otherFiles.length ? "Second course – paid by the academy" : "Paid by the academy", academy_funded_since: today() } as never).eq("id", data.id);
-        if (ae) window.alert(`The learner was registered, but the academy bursary could not be marked (${/academy_funded/.test(ae.message) ? "run update 144 first" : friendlyError(ae)}). Mark it on their file under Tuition fees.`);
-      }
       if (withFees) {
         // The learner is saved; now their fees. A problem here is shown, but the learner stays registered.
         const notes: string[] = [];
@@ -311,29 +297,6 @@ export default function StudentForm() {
               </Select>
             </Field>
             <Field label="Notes" className="sm:col-span-2 lg:col-span-3"><Textarea value={values.notes} onChange={set("notes")} /></Field>
-            {!isEdit && otherFiles.length > 0 && (
-              <div className="rounded-xl border border-gold-400 bg-gold-50 p-4 text-sm sm:col-span-2 lg:col-span-3">
-                <div className="font-semibold text-brand-900">This person already has a learner file:</div>
-                <ul className="mt-1 list-disc pl-5">
-                  {otherFiles.map((f) => (
-                    <li key={f.id}>{f.first_names} {f.surname} ({f.student_number}) – {quals.data?.find((q) => q.id === f.qualification_id)?.title ?? "no course"}</li>
-                  ))}
-                </ul>
-                <p className="mt-1 text-slate-700">You can register them again <strong>for a different course</strong> (e.g. two courses at once). The same course twice is not possible.</p>
-                {otherFiles.some((f) => f.qualification_id && f.qualification_id === values.qualification_id) && (
-                  <p className="mt-1 font-semibold text-red-700">They already have a file for this course – choose the other course.</p>
-                )}
-              </div>
-            )}
-            {!isEdit && (
-              <label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 text-sm sm:col-span-2 lg:col-span-3 ${academyPays ? "border-green-400 bg-green-50" : "border-slate-200"}`}>
-                <input type="checkbox" checked={academyPays} onChange={(e) => setAcademyPays(e.target.checked)} className="mt-0.5 h-5 w-5 rounded accent-brand-700" />
-                <span>
-                  <span className="block font-semibold text-brand-900">Academy bursary – the academy pays the school fees for this course</span>
-                  <span className="text-slate-600">Their school fees are not counted in fees expected, outstanding, arrears or money received, and they get no payment reminders.</span>
-                </span>
-              </label>
-            )}
             {!isEdit && (
               <label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 text-sm sm:col-span-2 lg:col-span-3 ${paused ? "border-gold-400 bg-gold-50" : "border-slate-200"}`}>
                 <input type="checkbox" checked={paused} onChange={(e) => { setPausedTouched(true); setPaused(e.target.checked); }} className="mt-0.5 h-5 w-5 rounded accent-brand-700" />
