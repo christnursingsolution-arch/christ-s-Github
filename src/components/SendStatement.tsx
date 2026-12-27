@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Mail } from "lucide-react";
 import { Alert, Button, Textarea } from "@/components/ui";
 import { EMAIL_FUNCTION, supabase } from "@/lib/supabase";
@@ -8,6 +9,7 @@ export const DEFAULT_MESSAGE = "This is a friendly reminder regarding your schoo
 
 /** "Email outstanding fees": sends the learner their school fees statement again (email + PDF statement with payments received). */
 export function SendStatementButton({ studentId, size = "sm" }: { studentId: string; size?: "sm" | "md" }) {
+  const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState(DEFAULT_MESSAGE);
   const [busy, setBusy] = useState(false);
@@ -21,8 +23,10 @@ export function SendStatementButton({ studentId, size = "sm" }: { studentId: str
     if (error) return setResult({ ok: false, text: friendlyError(error) });
     const d = data as { sent?: string; message?: string; details?: string[]; error?: string };
     if (d?.error) return setResult({ ok: false, text: d.error });
+    // The email (sent or failed) is saved in "Emails sent" at the bottom of the learner's file: show it there now.
+    qc.invalidateQueries({ queryKey: ["email_log_student", studentId] });
     const why = d?.details?.length ? ` ${d.details.join(" · ")}` : "";
-    setResult({ ok: Boolean(d?.sent), text: d?.sent ? "The email with the outstanding fees statement was sent to the learner." : `Not sent.${why}` });
+    setResult({ ok: Boolean(d?.sent), text: d?.sent ? "The email with the outstanding fees statement was sent to the learner. You can see it under “Emails sent” at the bottom of their file." : `Not sent.${why}` });
     if (d?.sent) setOpen(false);
   }
 
