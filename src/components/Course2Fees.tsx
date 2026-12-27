@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Trash2 } from "lucide-react";
 import { Alert, Badge, Button, Field, Input, Select } from "@/components/ui";
 import { useStudentCourses } from "@/components/CoursesPanel";
 import { useQualifications } from "@/hooks/useReferenceData";
@@ -54,6 +55,16 @@ export function Course2PlanForm({ course, name, onDone }: { course: Course2; nam
     onDone();
   }
 
+  async function removePlan() {
+    if (!confirm(`Remove the payment plan of course 2 (${name})? Nothing will be owed for course 2 until you set up a new plan. Payments already captured are kept.`)) return;
+    setSaving(true);
+    const { error: e } = await supabase.from("student_courses").update({ fee_plan: null, total_amount: null, monthly_amount: null, months: null, first_month: null, academy_funded: false, funding_note: null } as never).eq("id", course.id);
+    setSaving(false);
+    if (e) return setError(friendlyError(e));
+    qc.invalidateQueries({ queryKey: ["student-courses", course.student_id] });
+    onDone();
+  }
+
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <Field label={`Payment plan for course 2: ${name}`} required className="sm:col-span-2">
@@ -83,6 +94,9 @@ export function Course2PlanForm({ course, name, onDone }: { course: Course2; nam
       <div className="flex gap-2 sm:col-span-2">
         <Button variant="gold" loading={saving} onClick={save}>Save plan</Button>
         <Button variant="outline" onClick={onDone}>Cancel</Button>
+        {(course.fee_plan || course.academy_funded) && (
+          <Button variant="outline" className="ml-auto border-red-300 text-red-700 hover:bg-red-50" disabled={saving} onClick={removePlan}><Trash2 className="h-4 w-4" /> Remove plan</Button>
+        )}
       </div>
     </div>
   );

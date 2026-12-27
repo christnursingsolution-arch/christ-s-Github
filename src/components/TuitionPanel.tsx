@@ -3,7 +3,7 @@ import { AcademyBursaryBox } from "@/components/AcademyBursary";
 import { useAcademyFunded } from "@/hooks/useAcademyFunded";
 import { Course2PlanForm, Course2Summary, useCourse2 } from "@/components/Course2Fees";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Wallet } from "lucide-react";
+import { Pencil, Trash2, Wallet } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, Select, Spinner, type BadgeTone } from "@/components/ui";
 import { useGroups, useInstitutionSettings, useQualifications } from "@/hooks/useReferenceData";
 import { classFees } from "@/lib/classFees";
@@ -101,6 +101,18 @@ function PlanForm({ student, plan, onDone }: { student: Student; plan: StudentFe
     onDone();
   }
 
+  // Remove the plan: the learner then has no payment plan (payments already captured stay on their file).
+  async function removePlan() {
+    if (!confirm("Remove this payment plan? The learner will have no payment plan and owe nothing until you set up a new one. Payments already captured are kept.")) return;
+    setSaving(true);
+    setError("");
+    const { error } = await supabase.from("student_fee_plans").delete().eq("student_id", student.id);
+    setSaving(false);
+    if (error) return setError(friendlyError(error));
+    ["fee_schedule", "fee_accounts", "no-payment-plan", "today-stats", "expected-fees-month"].forEach((k) => queryClient.invalidateQueries({ queryKey: [k] }));
+    onDone();
+  }
+
   return (
     <form onSubmit={save} className="grid gap-4 p-5 sm:grid-cols-2">
       <Field label="Payment plan" required className="sm:col-span-2">
@@ -132,6 +144,7 @@ function PlanForm({ student, plan, onDone }: { student: Student; plan: StudentFe
       <div className="flex gap-2 sm:col-span-2">
         <Button type="submit" variant="gold" loading={saving}>Save plan</Button>
         <Button type="button" variant="outline" onClick={onDone}>Cancel</Button>
+        {plan && <Button type="button" variant="outline" className="ml-auto border-red-300 text-red-700 hover:bg-red-50" disabled={saving} onClick={removePlan}><Trash2 className="h-4 w-4" /> Remove plan</Button>}
       </div>
     </form>
   );
