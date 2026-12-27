@@ -4,6 +4,10 @@
 -- outstanding, overdue or in arrears anywhere (learner file, Finance, invoices, reminders).
 -- Run ONCE in Supabase after updates 144, 145 and 146: SQL Editor -> New query -> paste -> Run
 -- =====================================================================
+-- Safe even if update 146 was not run yet: the course column it uses.
+alter table public.students add column if not exists academy_funded boolean not null default false;
+alter table public.payments add column if not exists student_course_id uuid references public.student_courses (id) on delete set null;
+
 create or replace function public.student_fee_schedule_detail(_student_id uuid)
 returns table (
   instalment   integer,
