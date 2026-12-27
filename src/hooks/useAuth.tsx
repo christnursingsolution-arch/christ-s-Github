@@ -25,7 +25,7 @@ interface AuthState {
 
 export type Preview = { portal: "admin" }
   | { portal: "student"; studentId: string; studentName: string }
-  | { portal: "facilitator"; userId: string; name: string };
+  | { portal: "facilitator"; userId: string; name: string; testing?: boolean };
 const PREVIEW_KEY = "cns-portal-preview";
 function readPreview(): Preview | null {
   try { return JSON.parse(sessionStorage.getItem(PREVIEW_KEY) ?? "null") as Preview | null; } catch { return null; }

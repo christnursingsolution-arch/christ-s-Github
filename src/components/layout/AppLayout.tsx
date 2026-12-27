@@ -14,7 +14,7 @@ import { useIsOnlineLearner } from "@/lib/portal";
 import { usePresenceList } from "@/hooks/usePresence";
 
 export function AppLayout() {
-  const { profile, primaryRole, hasRole, signOut, session } = useAuth();
+  const { profile, primaryRole, hasRole, signOut, session, preview } = useAuth();
   useQualifications(); // so CPD units are labelled Theory / Practical everywhere
   const online = useIsOnlineLearner();
   // "My Online Portal" only for online learners.
@@ -187,7 +187,8 @@ export function AppLayout() {
           <div className="flex shrink-0 items-center gap-1 sm:gap-3">
             <div className="hidden sm:block"><OnlinePill /></div>
             <PortalPreviewMenu />
-            <NotificationBell />
+            {/* Previewing another portal: not Management's own notifications. */}
+            {!preview || preview.portal === "admin" ? <NotificationBell /> : null}
             <div className="hidden text-right sm:block">
               <div className="text-sm font-medium text-slate-800">{name}</div>
               <div className="text-xs text-slate-500">{primaryRole ? ROLE_LABELS[primaryRole] : ""}</div>
