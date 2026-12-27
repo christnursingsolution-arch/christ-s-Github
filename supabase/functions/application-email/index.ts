@@ -927,8 +927,10 @@ function paymentReminderHtml(o: {
       ${SHOW_ACCOUNT_BUTTON && o.siteUrl ? button(`${o.siteUrl}/login`, "View my account") : ""}`, o.footer);
 }
 
-async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, siteUrl: string, logoUrl: string | null, today: string) {
-  const out = { checked: 0, sent: 0, failed: 0, details: [] as string[] };
+async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, siteUrl: string, logoUrl: string | null, today: string, stopAt = Infinity) {
+  // stopAt: the function may only run for a limited time. When time is nearly up, stop – "more" is set and the
+  // next run carries on (learners who already got today's reminder are skipped).
+  const out = { checked: 0, sent: 0, failed: 0, details: [] as string[], more: false };
   const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
   if (settings && settings.payment_reminders_enabled === false) return out;
   const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
@@ -940,6 +942,7 @@ async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, s
   const notDue = await feesNotDue(db);
   const funded = await academyFunded(db);
   for (const plan of plans ?? []) {
+    if (Date.now() > stopAt) { out.more = true; break; }
     const st = plan.students;
     if (!st || !["pending", "active"].includes(st.status)) continue;
     if (paused.has(st.id) || notDue.has(st.id) || funded.has(st.id)) continue;
@@ -1539,8 +1542,23 @@ const LIVE_SITE = "christ-s-github.vercel.app";
 /** Your own domain: students., admin. and management. in front of it are CNS-IMS portals. */
 const OWN_DOMAIN = "christnursingsolution.co.za";
 
+/** Start a new run of this function for the rest of today's payment reminders (it runs on its own). */
+async function carryOn(req: Request, secret: string) {
+  try {
+    const name = new URL(req.url).pathname.split("/").filter(Boolean).pop() ?? "Application-email";
+    const base = Deno.env.get("SUPABASE_URL");
+    await fetch(base ? `${base}/functions/v1/${name}` : req.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-cron-secret": secret, Authorization: req.headers.get("Authorization") ?? "" },
+      body: JSON.stringify({ run: "reminders-payments" }),
+      signal: AbortSignal.timeout(3000),   // only start it – do not wait for it to finish
+    });
+  } catch { /* the new run keeps going */ }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  const startedAt = Date.now();
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
@@ -2507,6 +2525,18 @@ Deno.serve(async (req) => {
     // ------------------------------------------------------------------
     // Daily reminders for signed onboarding documents
     // ------------------------------------------------------------------
+    // The rest of today's automatic payment reminders (when the daily run ran out of time),
+    // or the office pressing "Send today's reminders to the rest" on the Payment reminders page.
+    if (run === "reminders-payments") {
+      const secret = Deno.env.get("REMINDER_SECRET");
+      const okCron = Boolean(secret) && req.headers.get("x-cron-secret") === secret;
+      if (!okCron && !(await callerIsAdmin())) return json({ error: "Not allowed" }, 403);
+      const today = new Date(Date.now() + 2 * 3600 * 1000).toISOString().slice(0, 10);
+      const payments = await sendPaymentReminders(db, apiKey, fromEmail, portalSite("students"), logoUrl, today, startedAt + 100_000);
+      if (payments.more && okCron) await carryOn(req, secret!);
+      return json({ payments });
+    }
+
     if (run === "reminders") {
       const secret = Deno.env.get("REMINDER_SECRET");
       const okCron = Boolean(secret) && req.headers.get("x-cron-secret") === secret;
@@ -2560,7 +2590,9 @@ Deno.serve(async (req) => {
       }
       // Scheduled greeting emails first, so they arrive right at 08:00.
       const greetings = await sendScheduledGreetings(db, apiKey, fromEmail, logoUrl, today).catch((e) => [String(e)]);
-      const payments = await sendPaymentReminders(db, apiKey, fromEmail, portalSite("students"), logoUrl, today);
+      const payments = await sendPaymentReminders(db, apiKey, fromEmail, portalSite("students"), logoUrl, today, startedAt + 100_000);
+      // Out of time: start a new run for the rest of the payment reminders.
+      if (payments.more && okCron) await carryOn(req, secret!);
       const compliance = await sendComplianceAlerts(db, apiKey, fromEmail, portalSite("management"), logoUrl, today);
       const birthdays = await sendBirthdayWishes(db, apiKey, fromEmail, logoUrl, today);
       return json({ greetings, documents: result, payments, compliance, birthdays });

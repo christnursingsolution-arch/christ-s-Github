@@ -59,11 +59,53 @@ export default function PaymentReminders() {
           <button key={v} onClick={() => setTab(v)} className={`rounded-lg px-4 py-1.5 text-sm font-medium ${tab === v ? "bg-brand-800 text-white" : "text-slate-600 hover:bg-brand-50"}`}>{label}</button>
         ))}
       </div>
+      <FinishToday />
       {tab === "history" && <History />}
       {tab === "send" && <SendReminder onSent={() => setTab("history")} />}
       {tab === "paid" && <PaidThisMonth />}
       {tab === "notdue" && <NotDueYet />}
       {tab === "wording" && <Wording />}
+    </div>
+  );
+}
+
+/**
+ * Today's automatic reminders (the day a payment window opens, and the last day to pay): send them to everyone
+ * who should get one today and has not had it yet – e.g. when the 08:00 run stopped early. Nobody gets it twice.
+ */
+function FinishToday() {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  async function go() {
+    if (!confirm("Send today's automatic payment reminder to every learner who should get one today and has not received it yet?\n\nLearners who already got it today are skipped.")) return;
+    setBusy(true); setMsg(null);
+    let sent = 0, failed = 0, checked = 0;
+    try {
+      for (let round = 0; round < 15; round++) {
+        setMsg({ ok: true, text: `Sending… ${sent} sent so far. Please keep this page open.` });
+        const { data, error } = await supabase.functions.invoke(EMAIL_FUNCTION, { body: { run: "reminders-payments" } });
+        if (error) throw error;
+        const p = (data as { payments?: { sent: number; failed: number; checked: number; more: boolean } }).payments;
+        sent += p?.sent ?? 0; failed += p?.failed ?? 0; checked += p?.checked ?? 0;
+        if (!p?.more) break;
+      }
+      setMsg({ ok: failed === 0, text: sent || failed ? `Done: ${sent} reminder${sent === 1 ? "" : "s"} sent${failed ? `, ${failed} could not be sent (see History)` : ""}.` : "Everyone who should get today's reminder already has it." });
+    } catch (e) {
+      setMsg({ ok: false, text: friendlyError(e) });
+    }
+    setBusy(false);
+    void qc.invalidateQueries({ queryKey: ["payment-reminder-log"] });
+    void checked;
+  }
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-gold-300 bg-gold-50 p-3 text-sm">
+      <div className="flex-1">
+        <strong>Today's automatic reminders</strong> go out at 08:00 to learners whose payment window opens today or whose last day to pay is today.
+        If not everyone got one, press the button – only those who have not received it today get it.
+      </div>
+      <Button size="sm" variant="gold" disabled={busy} onClick={go}><Send className="h-4 w-4" /> {busy ? "Sending…" : "Send today's reminders to the rest"}</Button>
+      {msg && <div className="w-full"><Alert tone={msg.ok ? "green" : "red"}>{msg.text}</Alert></div>}
     </div>
   );
 }
