@@ -48,7 +48,7 @@ export default function Register() {
   const [form, setForm] = useState({
     group_id: params.get("group") ?? "", module_id: params.get("module") ?? "", facilitator_id: "", session_date: today(),
     start_time: params.get("start") || "08:00", end_time: params.get("end") || "16:00", venue: params.get("venue") ?? "", content_covered: "",
-    session_type: "", second_module_id: "",
+    session_type: "", second_module_id: "", file_required: false, file_note: "",
   });
   const [topicIds, setTopicIds] = useState<string[]>([]);
   const [marks, setMarks] = useState<Record<string, Mark>>({});
@@ -76,6 +76,7 @@ export default function Register() {
       group_id: s.group_id, module_id: s.module_id ?? "", facilitator_id: s.facilitator_id ?? "", session_date: s.session_date,
       start_time: shortTime(s.start_time), end_time: shortTime(s.end_time), venue: s.venue ?? "", content_covered: s.content_covered ?? "",
       session_type: s.session_type ?? "", second_module_id: s.second_module_id ?? "",
+      file_required: Boolean((s as { file_required?: boolean }).file_required), file_note: (s as { file_note?: string | null }).file_note ?? "",
     });
     setTopicIds(existing.data.topics);
     setMarks(Object.fromEntries(existing.data.attendance.map((a) => [a.student_id, {
@@ -222,6 +223,11 @@ export default function Register() {
         if (no119(error)) ({ error } = await supabase.from("class_sessions").update(oldPayload).eq("id", id!));
         if (error) throw error;
       }
+      // Update 161: learners must file this class in their class file (portal).
+      {
+        const { error: fe } = await supabase.from("class_sessions").update({ file_required: form.file_required, file_note: form.file_required ? form.file_note.trim() || null : null } as never).eq("id", sessionId!);
+        if (fe && form.file_required && /file_required|file_note/.test(fe.message)) throw new Error("Run database update 161 in Supabase first to ask learners to file this class.");
+      }
       const rows = roster.map((l) => {
         const m = marks[l.id];
         const present = m.status === "present" || m.status === "late";
@@ -323,6 +329,16 @@ export default function Register() {
               <Textarea rows={3} value={form.content_covered} onChange={set("content_covered")}
                 placeholder={form.module_id ? "e.g. Pages 4–8: the heart and its valves. Group activity on blood flow." : "e.g. KM-01 Anatomy – the cardiovascular system, pages 4–8, or Infant CPR practical"} />
             </Field>
+            <div className="space-y-2 rounded-lg border border-gold-200 bg-gold-50/60 p-3 sm:col-span-2">
+              <label className="flex items-start gap-2 text-sm text-slate-800">
+                <input type="checkbox" className="mt-0.5 h-5 w-5 accent-brand-700" checked={form.file_required}
+                  onChange={(e) => setForm((f) => ({ ...f, file_required: e.target.checked }))} />
+                <span><strong>Learners must file this in their class file</strong> – each learner adds a photo or file of their page in their portal (My Class File). You see who is up to date.</span>
+              </label>
+              {form.file_required && (
+                <Input value={form.file_note} onChange={set("file_note")} placeholder="What must be filed? e.g. Notes on vital signs + worksheet 3" />
+              )}
+            </div>
             <Field label="Date" required><Input type="date" value={form.session_date} onChange={set("session_date")} required /></Field>
             <Field label="Venue"><Input value={form.venue} onChange={set("venue")} placeholder="e.g. Classroom 1 / Online" /></Field>
             <Field label="Start time" required><Input type="time" value={form.start_time} onChange={set("start_time")} required /></Field>

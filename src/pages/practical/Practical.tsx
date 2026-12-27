@@ -322,6 +322,11 @@ function PlacementsTab({ isAdmin }: { isAdmin: boolean }) {
     if (search && !`${s ? fullName(s) : ""} ${s?.student_number ?? ""} ${p.supervisor_name ?? ""}`.toLowerCase().includes(search.toLowerCase())) return false;
     return true;
   }), [placements.data, studentMap, status, groupId, workplaceId, search]);
+  // Lecturers: also their learners who have no placement yet, so they see all their learners here.
+  const unplaced = useMemo(() => (students.data ?? []).filter((s) =>
+    ["active", "pending"].includes(s.status) && !(placements.data ?? []).some((p) => p.student_id === s.id)
+    && (!groupId || s.group_id === groupId) && !workplaceId && (status === "open" || status === "")
+    && (!search || `${fullName(s)} ${s.student_number ?? ""}`.toLowerCase().includes(search.toLowerCase()))), [students.data, placements.data, groupId, workplaceId, status, search]);
 
   return (
     <Card>
@@ -347,7 +352,7 @@ function PlacementsTab({ isAdmin }: { isAdmin: boolean }) {
           {workplaces.data?.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
         </Select>
       </div>
-      {placements.isLoading ? <Spinner /> : placements.error ? <div className="p-4"><Alert>{practicalError(placements.error)}</Alert></div> : !rows.length ? (
+      {placements.isLoading ? <Spinner /> : placements.error ? <div className="p-4"><Alert>{practicalError(placements.error)}</Alert></div> : !rows.length && !unplaced.length ? (
         <EmptyState icon={<HeartPulse className="h-6 w-6" />} title="No placements" description={isAdmin ? "Add your workplaces first (Workplaces tab), then click “Place learners”." : "No placements for your learners yet."} />
       ) : (
         <div className="overflow-x-auto">
@@ -379,6 +384,16 @@ function PlacementsTab({ isAdmin }: { isAdmin: boolean }) {
                   </tr>
                 );
               })}
+              {unplaced.map((s) => (
+                <tr key={s.id} className="align-top bg-slate-50/50">
+                  <td className="px-4 py-3">
+                    <Link to={`/students/${s.id}`} className="font-semibold text-brand-800 hover:underline">{fullName(s)}</Link>
+                    <div className="text-xs text-slate-500">{s.student_number}{s.group_id ? ` · ${groups.data?.find((g) => g.id === s.group_id)?.name ?? ""}` : ""}</div>
+                  </td>
+                  <td className="px-4 py-3 text-slate-400" colSpan={3}>{isAdmin ? "Not placed yet – use “Place learners”." : "Not placed yet – Management places learners at a workplace."}</td>
+                  <td className="px-4 py-3"><Badge tone="slate">Not placed</Badge></td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
