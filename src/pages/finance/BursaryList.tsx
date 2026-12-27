@@ -5,6 +5,7 @@ import { FileText, HandCoins } from "lucide-react";
 import { Alert, Badge, EmptyState, Spinner } from "@/components/ui";
 import { COVER_LABELS } from "@/components/BursaryPanel";
 import { supabase } from "@/lib/supabase";
+import { useQualifications } from "@/hooks/useReferenceData";
 import { cn, formatRand, friendlyError } from "@/lib/utils";
 import { personOf, type BursaryRow } from "./NewInvoice";
 
@@ -16,6 +17,7 @@ const STATUS = {
 
 /** Every learner / applicant with a bursary, with a quick way to invoice or quote the sponsor. */
 export function BursaryList({ search, showTotals }: { search: string; showTotals: boolean }) {
+  const quals = useQualifications();
   const [status, setStatus] = useState<"all" | keyof typeof STATUS>("all");
   const q = useQuery({
     queryKey: ["bursaries", "list"],
@@ -51,7 +53,7 @@ export function BursaryList({ search, showTotals }: { search: string; showTotals
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-brand-50 text-xs uppercase tracking-wide text-brand-800">
-              <tr><th className="px-4 py-3">Learner / applicant</th><th className="px-4 py-3">Sponsor</th><th className="hidden px-4 py-3 md:table-cell">Pays for</th>
+              <tr><th className="px-4 py-3">Learner / applicant</th><th className="px-4 py-3">Sponsor</th><th className="hidden px-4 py-3 md:table-cell">Course</th><th className="hidden px-4 py-3 md:table-cell">Pays for</th>
                 <th className="px-4 py-3 text-right">Amount</th><th className="px-4 py-3">Status</th><th className="px-4 py-3" /></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -66,6 +68,7 @@ export function BursaryList({ search, showTotals }: { search: string; showTotals
                     <div className="font-medium">{b.provider}</div>
                     <div className="text-xs text-slate-500">{[b.reference && `ref. ${b.reference}`, b.contact_name, b.contact_phone, b.contact_email].filter(Boolean).join(" · ")}</div>
                   </td>
+                  <td className="hidden px-4 py-3 text-slate-600 md:table-cell">{quals.data?.find((q) => q.id === (b as { qualification_id?: string | null }).qualification_id)?.title ?? "—"}</td>
                   <td className="hidden px-4 py-3 text-slate-600 md:table-cell">{b.covers.map((c) => COVER_LABELS[c] ?? c).join(", ") || "—"}</td>
                   <td className="whitespace-nowrap px-4 py-3 text-right">{b.amount != null ? formatRand(b.amount) : "—"}</td>
                   <td className="px-4 py-3"><Badge tone={STATUS[b.status].tone}>{STATUS[b.status].label}</Badge></td>

@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, FileText, HandCoins, Paperclip, Pencil, Plus, XCircle } from "lucide-react";
-import { Alert, Badge, Button, Card, CardHeader, Field, Input, Textarea } from "@/components/ui";
+import { Alert, Badge, Button, Card, CardHeader, Field, Input, Select, Textarea } from "@/components/ui";
+import { useQualifications } from "@/hooks/useReferenceData";
+import { useStudentCourses } from "@/components/CoursesPanel";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import { cn, formatDate, formatRand, friendlyError } from "@/lib/utils";
@@ -10,6 +12,7 @@ export interface Bursary {
   id: string; application_id: string | null; student_id: string | null; provider: string;
   contact_name: string | null; contact_phone: string | null; contact_email: string | null; reference: string | null;
   covers: string[]; amount: number | null; notes: string | null;
+  qualification_id?: string | null; // update 148: the course the bursary pays for
   status: "not_checked" | "confirmed" | "declined"; checked_by: string | null; checked_at: string | null; created_at: string;
 }
 export const COVER_LABELS: Record<string, string> = {
@@ -72,6 +75,7 @@ export function BursaryPanel({ applicationId, studentId }: { applicationId?: str
   const qc = useQueryClient();
   const q = useBursary({ applicationId, studentId });
   const files = useBursaryFiles(q.data);
+  const quals = useQualifications();
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -123,6 +127,7 @@ export function BursaryPanel({ applicationId, studentId }: { applicationId?: str
               <Badge tone={STATUS[b.status].tone}>{STATUS[b.status].label}</Badge>
             </div>
             <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+              <Item label="For which course" value={b.qualification_id ? quals.data?.find((x) => x.id === b.qualification_id)?.title : null} />
               <Item label="Pays for" value={b.covers.length ? b.covers.map((c) => COVER_LABELS[c] ?? c).join(", ") : "Not said"} />
               <Item label="Amount" value={b.amount != null ? formatRand(b.amount) : null} />
               <Item label="Reference" value={b.reference} />
@@ -184,6 +189,22 @@ function BursaryForm({ bursary, applicationId, studentId, onDone }: { bursary: B
     contact_email: bursary?.contact_email ?? "", reference: bursary?.reference ?? "", amount: bursary?.amount != null ? String(bursary.amount) : "", notes: bursary?.notes ?? "",
   });
   const [covers, setCovers] = useState<string[]>(bursary?.covers ?? ["tuition"]);
+  // Which course the bursary pays for: the learner's courses first (course 1, course 2), then all courses.
+  const quals = useQualifications();
+  const courses = useStudentCourses(studentId ?? undefined);
+  const main = useQuery({
+    queryKey: ["bursary-main-course", studentId ?? null, applicationId ?? null],
+    queryFn: async () => {
+      const { data } = studentId
+        ? await supabase.from("students").select("qualification_id").eq("id", studentId).maybeSingle()
+        : applicationId ? await supabase.from("applications").select("qualification_id").eq("id", applicationId).maybeSingle() : { data: null };
+      return ((data as { qualification_id: string | null } | null)?.qualification_id) ?? null;
+    },
+  });
+  const course2 = courses.data?.find((c) => c.status === "active")?.qualification_id ?? null;
+  const [course, setCourse] = useState<string | null>(bursary?.qualification_id ?? null);
+  const courseValue = course ?? main.data ?? "";
+  const title = (id: string | null) => quals.data?.find((x) => x.id === id)?.title ?? "";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [k]: e.target.value }));
@@ -196,18 +217,29 @@ function BursaryForm({ bursary, applicationId, studentId, onDone }: { bursary: B
     const row = {
       provider: v.provider.trim(), contact_name: v.contact_name.trim() || null, contact_phone: v.contact_phone.trim() || null,
       contact_email: v.contact_email.trim().toLowerCase() || null, reference: v.reference.trim() || null, amount, notes: v.notes.trim() || null, covers,
+      qualification_id: courseValue || null,
     };
     const { error: err } = bursary
       ? await supabase.from("bursaries").update(row as never).eq("id", bursary.id)
       : await supabase.from("bursaries").insert({ ...row, application_id: studentId ? null : applicationId ?? null, student_id: studentId ?? null } as never);
     setBusy(false);
-    if (err) setError(friendlyError(err)); else onDone();
+    if (err) setError(/qualification_id/.test(err.message) ? "Run database update 148 in Supabase first (it adds the course to bursaries)." : friendlyError(err)); else onDone();
   }
 
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       {error && <div className="sm:col-span-2"><Alert>{error}</Alert></div>}
       <Field label="Bursary or sponsor" required className="sm:col-span-2"><Input value={v.provider} onChange={set("provider")} maxLength={200} /></Field>
+      <Field label="For which course?" required className="sm:col-span-2">
+        <Select value={courseValue} onChange={(e) => setCourse(e.target.value)}>
+          <option value="">Select…</option>
+          {main.data && <option value={main.data}>Course 1: {title(main.data)}</option>}
+          {course2 && <option value={course2}>Course 2: {title(course2)}</option>}
+          <optgroup label="Other courses">
+            {quals.data?.filter((x) => x.id !== main.data && x.id !== course2).map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
+          </optgroup>
+        </Select>
+      </Field>
       <Field label="Contact person"><Input value={v.contact_name} onChange={set("contact_name")} capitalize /></Field>
       <Field label="Phone"><Input value={v.contact_phone} onChange={set("contact_phone")} /></Field>
       <Field label="Email"><Input type="email" value={v.contact_email} onChange={set("contact_email")} /></Field>
