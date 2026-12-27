@@ -1,3 +1,4 @@
+import { ClassStartedControl, NotStartedBadge } from "@/components/CourseStarted";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
@@ -172,7 +173,7 @@ export default function Groups() {
             {groups.data.map((g) => (
               <li key={g.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
                 <div>
-                  <div className="font-medium text-slate-800">{g.name}</div>
+                  <div className="flex flex-wrap items-center gap-2 font-medium text-slate-800">{g.name} <NotStartedBadge group={g} /></div>
                   <div className="mt-1 flex flex-wrap gap-1.5 text-xs">
                     <Badge tone="green">{qualMap.get(g.qualification_id ?? "")?.title ?? "No qualification"}</Badge>
                     <Badge>{MODE_LABELS[g.learning_mode]}</Badge>
@@ -187,6 +188,7 @@ export default function Groups() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {isManagement && <Button size="sm" variant="outline" onClick={() => setFeesFor(feesFor?.id === g.id ? null : g)}><Users className="h-3.5 w-3.5" /> Learners &amp; fees</Button>}
+                  <ClassStartedControl group={g} />
                   <Button size="sm" variant="outline" onClick={() => open(g)}><Pencil className="h-3.5 w-3.5" /> Edit</Button>
                 </div>
                 {feesFor?.id === g.id && <div className="w-full"><ClassLearnerFees group={g} courseName={qualMap.get(g.qualification_id ?? "")?.title ?? ""} onClose={() => setFeesFor(null)} /></div>}

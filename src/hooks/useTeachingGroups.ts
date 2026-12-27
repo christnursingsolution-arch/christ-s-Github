@@ -9,6 +9,6 @@ export function useTeachingGroups() {
   const me = actingUserId;
   const data = isAdmin
     ? groups.data
-    : groups.data?.filter((g) => g.facilitator_id === me || allocations.data?.some((a) => a.group_id === g.id && a.facilitator_id === me));
+    : groups.data?.filter((g) => !(g as { not_started?: boolean }).not_started).filter((g) => g.facilitator_id === me || allocations.data?.some((a) => a.group_id === g.id && a.facilitator_id === me));
   return { data, isLoading: groups.isLoading || allocations.isLoading, allocations: allocations.data };
 }

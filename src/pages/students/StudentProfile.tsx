@@ -1,3 +1,4 @@
+import { LearnerStartedBar } from "@/components/CourseStarted";
 import { ReregistrationBanner } from "@/components/Reregistration";
 import { applicationLink } from "@/lib/portalHost";
 import { fileNameOf, logActivity } from "@/lib/activity";
@@ -432,6 +433,7 @@ export default function StudentProfile() {
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
       {notice && <div className="mb-4"><Alert tone="gold">{notice}</Alert></div>}
       <ReregistrationBanner student={s} editable={isAdmin} />
+      {isAdmin && <LearnerStartedBar student={s} />}
       {isAdmin && s.messages_paused !== undefined && (s.messages_paused ? (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-gold-300 bg-gold-50 px-4 py-3 text-sm text-brand-900">
           <BellOff className="h-5 w-5 shrink-0 text-gold-700" />
