@@ -66,7 +66,7 @@ export function CoursePicker({ staffId, value, onChange }: { staffId: string | n
   }
   return (
     <Card>
-      <CardHeader title="Which course do they teach?" description="Tick one or more. They will see only the learners of these courses, and those learners will see them." />
+      <CardHeader title="Which course do they teach?" description="Tick one or more (for their staff record). In the Facilitator Portal they see only the learners allocated to them: the learner's Facilitator on the learner file, or a class they are the facilitator of (Settings → Classes & intakes)." />
       <div className="p-5">
         {saved.error && <div className="mb-3"><Alert tone="gold">{(saved.error as Error).message}</Alert></div>}
         {err && <div className="mb-3"><Alert tone="red">{err}</Alert></div>}
