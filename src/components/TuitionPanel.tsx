@@ -241,7 +241,8 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
   const [oldPayments, setOldPayments] = useState(false);
   const [notice, setNotice] = useState("");
   const reminders = usePaymentReminders(student.id, editable && Boolean(plan.data));
-  const rows = schedule.data ?? [];
+  // Academy bursary: every month is covered by the academy – nothing owed, no penalties (update 147 does the same in the database).
+  const rows = (schedule.data ?? []).map((r) => academy ? { ...r, penalty: 0, total_due: r.amount, paid: r.amount, balance: 0, status: "paid" as const } : r);
   const outstanding = rows.reduce((s, r) => s + Number(r.balance), 0);
   const overdue = rows.filter((r) => r.status === "overdue").reduce((s, r) => s + Number(r.balance), 0);
   const penalties = rows.reduce((s, r) => s + Number(r.penalty), 0);
@@ -281,9 +282,9 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
           <div className="grid gap-3 border-b border-slate-100 p-5 sm:grid-cols-3">
             <div className="rounded-xl bg-brand-50 p-3">
               <div className="text-xs text-slate-500">To pay now</div>
-              <div className="text-lg font-bold text-brand-900">{toPay > 0 ? formatRand(toPay) : "Fully paid"}</div>
+              <div className="text-lg font-bold text-brand-900">{academy ? "Nothing to pay" : toPay > 0 ? formatRand(toPay) : "Fully paid"}</div>
               <div className="text-xs text-slate-600">
-                {toPay === 0 ? "All school fees are paid"
+                {academy ? "Funded by the academy (bursary)" : toPay === 0 ? "All school fees are paid"
                   : overdue > 0 ? `Outstanding ${formatRand(overdue)} (late, incl. late fees)${next ? ` + ${next.status === "open" ? "this month" : "next school fees"} ${formatRand(next.balance)}` : ""}`
                   : next?.status === "open" ? `This month's school fees · pay by ${formatDate(next.due_date)}`
                   : next ? `Next school fees · pay ${formatDate(next.window_opens)} – ${formatDate(next.due_date)}` : ""}
@@ -309,7 +310,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
                   <span className="font-semibold text-slate-800">{feeMonth(r.window_opens)} <span className="text-xs font-normal text-slate-500">(month {r.instalment})</span></span>
                   {r.status === "open" && Number(r.paid) > 0
                     ? <Badge tone="gold">Partly paid</Badge>
-                    : <Badge tone={INSTALMENT_STATUS[r.status].tone}>{INSTALMENT_STATUS[r.status].label}</Badge>}
+                    : academy ? <Badge tone="green">Paid by the academy</Badge> : <Badge tone={INSTALMENT_STATUS[r.status].tone}>{INSTALMENT_STATUS[r.status].label}</Badge>}
                 </div>
                 <div className="text-xs text-slate-500">Pay {formatDate(r.window_opens)} – {formatDate(r.due_date)}</div>
                 <div className="mt-1 grid grid-cols-3 gap-2">
@@ -350,7 +351,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
                     <td className="whitespace-nowrap px-4 py-2">
                       {r.status === "open" && Number(r.paid) > 0
                         ? <Badge tone="gold">Partly paid – rest due {formatDate(r.due_date)}</Badge>
-                        : <Badge tone={INSTALMENT_STATUS[r.status].tone}>{INSTALMENT_STATUS[r.status].label}</Badge>}
+                        : academy ? <Badge tone="green">Paid by the academy</Badge> : <Badge tone={INSTALMENT_STATUS[r.status].tone}>{INSTALMENT_STATUS[r.status].label}</Badge>}
                     </td>
                   </tr>
                 ))}

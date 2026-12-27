@@ -42,6 +42,8 @@ export default function StudentForm() {
   const [pausedTouched, setPausedTouched] = useState(false);
   // Student number: blank on a new learner = created automatically.
   const [studentNumber, setStudentNumber] = useState("");
+  // Who pays the school fees: the learner, or the academy (academy bursary, update 144).
+  const [academyPays, setAcademyPays] = useState(false);
   const [error, setError] = useState("");
   // Existing learner: their own monthly fee and what they already paid before the system.
   const isManagement = useAuth().hasRole("super_admin");
@@ -133,6 +135,10 @@ export default function StudentForm() {
         : supabase.from("students").insert(payload as never).select("id").single();
       const { data, error } = await query;
       if (error) throw error;
+      if (!isEdit && academyPays) {
+        const { error: ae } = await supabase.from("students").update({ academy_funded: true, academy_funded_note: "Funded by the academy", academy_funded_since: today() } as never).eq("id", data.id);
+        if (ae) window.alert(`The learner was registered, but "funded by the academy" could not be saved (${/academy_funded/.test(ae.message) ? "run update 144 first" : friendlyError(ae)}). Choose it on their file under Tuition fees.`);
+      }
       if (withFees) {
         // The learner is saved; now their fees. A problem here is shown, but the learner stays registered.
         const notes: string[] = [];
@@ -297,6 +303,15 @@ export default function StudentForm() {
               </Select>
             </Field>
             <Field label="Notes" className="sm:col-span-2 lg:col-span-3"><Textarea value={values.notes} onChange={set("notes")} /></Field>
+            {!isEdit && (
+              <Field label="Who pays the school fees?" required className="sm:col-span-2 lg:col-span-3">
+                <Select value={academyPays ? "academy" : "learner"} onChange={(e) => setAcademyPays(e.target.value === "academy")}>
+                  <option value="learner">The learner (or their family / sponsor) pays</option>
+                  <option value="academy">Funded by the academy (bursary – the academy pays)</option>
+                </Select>
+                {academyPays && <span className="mt-1 block text-xs text-green-700">Nothing is owed: not counted in fees expected, outstanding, arrears or money received, and no payment reminders.</span>}
+              </Field>
+            )}
             {!isEdit && (
               <label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 text-sm sm:col-span-2 lg:col-span-3 ${paused ? "border-gold-400 bg-gold-50" : "border-slate-200"}`}>
                 <input type="checkbox" checked={paused} onChange={(e) => { setPausedTouched(true); setPaused(e.target.checked); }} className="mt-0.5 h-5 w-5 rounded accent-brand-700" />
