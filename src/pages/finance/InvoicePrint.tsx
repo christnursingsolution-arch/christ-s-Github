@@ -223,6 +223,8 @@ export default function InvoicePrint() {
           )}
         </table>
 
+        {!isQuote && inv.student_id && <PaymentsOnInvoice studentId={inv.student_id} upTo={inv.issue_date} monthly={sn.plan === "monthly"} />}
+
         {isQuote && (quoteDue || quoteValid) && (
           <p className="mt-4 font-medium text-brand-900">
             {quoteDue && <>Payment due by <strong>{formatDate(quoteDue)}</strong>. </>}
@@ -264,6 +266,92 @@ export default function InvoicePrint() {
           <strong>No refunds:</strong> once a payment has been made, it is not refundable, unless a refund has been arranged or approved otherwise by the academy in writing.
         </div>
         <p className="mt-8 text-center text-xs text-slate-400">{kind === "student" ? "Thank you for studying with" : "Thank you for choosing"} {st?.institution_name || "Christ Nursing Solution Academy"}.</p>
+      </div>
+    </div>
+  );
+}
+
+type Alloc = { payment_id: string; payment_date: string; payment_amount: number; reference: string | null; instalment: number | null; month_start: string | null; allocated: number; month_left: number };
+type Sched = { instalment: number; window_opens: string; due_date: string; amount: number; penalty: number; paid: number; balance: number; status: string };
+const monthShort = (iso: string | null) => iso ? new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-ZA", { month: "short", year: "numeric" }) : "";
+
+/** On a learner's invoice: every school fees payment with the date paid and the months it went to, and what is still owing. */
+function PaymentsOnInvoice({ studentId, upTo, monthly }: { studentId: string; upTo: string; monthly: boolean }) {
+  const q = useQuery({
+    queryKey: ["invoice-payments", studentId],
+    queryFn: async () => {
+      const [a, sc] = await Promise.all([
+        supabase.rpc("student_payment_allocation", { _student_id: studentId }),
+        supabase.rpc("student_fee_schedule", { _student_id: studentId }),
+      ]);
+      let alloc = (a.error ? null : a.data) as Alloc[] | null;
+      if (!alloc) {
+        const p = await supabase.from("payments").select("id, payment_date, amount, reference").eq("student_id", studentId).eq("category", "tuition").order("payment_date");
+        alloc = ((p.data ?? []) as { id: string; payment_date: string; amount: number; reference: string | null }[])
+          .map((x) => ({ payment_id: x.id, payment_date: x.payment_date, payment_amount: x.amount, reference: x.reference, instalment: null, month_start: null, allocated: 0, month_left: 0 }));
+      }
+      return { alloc, sched: ((sc.error ? [] : sc.data) ?? []) as Sched[] };
+    },
+  });
+  if (!q.data) return null;
+  const due = new Map(q.data.sched.map((x) => [x.instalment, String(x.due_date).slice(0, 10)]));
+  const pays = new Map<string, { date: string; amount: number; ref: string | null; parts: { label: string; amount: number; late: boolean | null }[] }>();
+  for (const a of q.data.alloc) {
+    if (String(a.payment_date).slice(0, 10) > upTo) continue;
+    const p = pays.get(a.payment_id) ?? { date: String(a.payment_date).slice(0, 10), amount: Number(a.payment_amount), ref: a.reference, parts: [] };
+    if (Number(a.allocated) > 0) {
+      const d = a.instalment != null ? due.get(a.instalment) : undefined;
+      p.parts.push({
+        label: a.instalment == null ? "In credit" : monthly ? `Month ${a.instalment} (${monthShort(a.month_start)})` : "Tuition fee",
+        amount: Number(a.allocated), late: d ? p.date > d : null,
+      });
+    }
+    pays.set(a.payment_id, p);
+  }
+  const list = [...pays.values()].sort((x, y) => x.date.localeCompare(y.date));
+  const owing = q.data.sched.filter((x) => Number(x.balance) > 0 && String(x.window_opens).slice(0, 10) <= upTo);
+  if (!list.length && !owing.length) return null;
+  return (
+    <div className="mt-6 grid gap-4 sm:grid-cols-2 print:grid-cols-2">
+      <div>
+        <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-brand-700">School fees paid already</div>
+        {!list.length ? <p className="text-slate-500">No school fees paid yet.</p> : (
+          <table className="w-full border-collapse text-xs">
+            <thead><tr className="bg-brand-50 text-left"><th className="px-2 py-1">Date paid</th><th className="px-2 py-1 text-right">Amount</th><th className="px-2 py-1">Paid for</th></tr></thead>
+            <tbody>
+              {list.map((p, i) => (
+                <tr key={i} className="border-b border-slate-200 align-top">
+                  <td className="whitespace-nowrap px-2 py-1">{formatDate(p.date)}{p.ref && <div className="text-[10px] text-slate-500">{p.ref}</div>}</td>
+                  <td className="whitespace-nowrap px-2 py-1 text-right font-semibold">{formatRand(p.amount)}</td>
+                  <td className="px-2 py-1">{p.parts.map((x, j) => (
+                    <div key={j} className={x.late ? "text-red-700" : ""}>{x.label} {formatRand(x.amount)}{x.late === null ? "" : x.late ? " – paid late" : " – on time"}</div>
+                  ))}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot><tr><td className="px-2 py-1 font-semibold">Total paid</td><td className="whitespace-nowrap px-2 py-1 text-right font-bold">{formatRand(list.reduce((n, p) => n + p.amount, 0))}</td><td /></tr></tfoot>
+          </table>
+        )}
+      </div>
+      <div>
+        <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-red-700">School fees still outstanding</div>
+        {!owing.length ? <p className="text-green-700">Nothing outstanding – thank you.</p> : (
+          <table className="w-full border-collapse text-xs">
+            <thead><tr className="bg-red-50 text-left"><th className="px-2 py-1">Month</th><th className="px-2 py-1 text-right">Fee</th><th className="px-2 py-1 text-right">Late fee</th><th className="px-2 py-1 text-right">Paid</th><th className="px-2 py-1 text-right">Still owing</th></tr></thead>
+            <tbody>
+              {owing.map((x) => (
+                <tr key={x.instalment} className="border-b border-slate-200">
+                  <td className="px-2 py-1">{monthly ? `Month ${x.instalment} (${monthShort(x.window_opens)})` : "Tuition fee"}<div className="text-[10px] text-slate-500">{x.status === "overdue" ? `was due ${formatDate(x.due_date)} – late` : `pay by ${formatDate(x.due_date)}`}</div></td>
+                  <td className="whitespace-nowrap px-2 py-1 text-right">{formatRand(x.amount)}</td>
+                  <td className="whitespace-nowrap px-2 py-1 text-right">{Number(x.penalty) > 0 ? formatRand(x.penalty) : "–"}</td>
+                  <td className="whitespace-nowrap px-2 py-1 text-right">{Number(x.paid) > 0 ? formatRand(x.paid) : "–"}</td>
+                  <td className="whitespace-nowrap px-2 py-1 text-right font-semibold text-red-700">{formatRand(x.balance)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot><tr><td className="px-2 py-1 font-semibold" colSpan={4}>Total outstanding</td><td className="whitespace-nowrap px-2 py-1 text-right font-bold text-red-700">{formatRand(owing.reduce((n, x) => n + Number(x.balance), 0))}</td></tr></tfoot>
+          </table>
+        )}
       </div>
     </div>
   );

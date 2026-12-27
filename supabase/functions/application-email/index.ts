@@ -683,17 +683,56 @@ async function notStartedYet(db: Db, st: { group_id?: string | null }) {
   return !!start && String(start).slice(0, 10) > new Date().toISOString().slice(0, 10);
 }
 
+/** Every school fees payment with the date paid and the months it went to (update 140), newest last. */
+type PayHist = { date: string; amount: number; reference: string | null; months: { instalment: number | null; month_start: string | null; allocated: number; due: string | null; onTime: boolean | null }[] };
+async function paymentHistory(db: Db, studentId: string, schedule: any[]): Promise<PayHist[]> {
+  const dueOf = new Map(schedule.map((x) => [Number(x.instalment), String(x.due_date ?? "").slice(0, 10)]));
+  const { data, error } = await db.rpc("student_payment_allocation", { _student_id: studentId });
+  if (!error && data) {
+    const by = new Map<string, PayHist>();
+    for (const a of data as any[]) {
+      const k = String(a.payment_id);
+      const h = by.get(k) ?? { date: String(a.payment_date).slice(0, 10), amount: Number(a.payment_amount), reference: a.reference ?? null, months: [] };
+      const due = a.instalment != null ? dueOf.get(Number(a.instalment)) ?? null : null;
+      h.months.push({ instalment: a.instalment ?? null, month_start: a.month_start ?? null, allocated: Number(a.allocated), due, onTime: due ? h.date <= due : null });
+      by.set(k, h);
+    }
+    return [...by.values()].sort((a, b) => a.date.localeCompare(b.date));
+  }
+  // Update 140 not run yet: just the payments.
+  const { data: pays } = await db.from("payments").select("payment_date, amount, reference").eq("student_id", studentId).eq("category", "tuition").order("payment_date");
+  return ((pays ?? []) as any[]).map((p) => ({ date: String(p.payment_date).slice(0, 10), amount: Number(p.amount), reference: p.reference ?? null, months: [] }));
+}
+const monthWord = (iso: string | null) => iso ? new Date(String(iso).slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" }) : "";
+/** "Month 2 (Aug 2026) R 400,00 – on time" for each month a payment went to. */
+function histFor(h: PayHist, monthly: boolean) {
+  if (!h.months.length) return "";
+  return h.months.map((m) => m.instalment == null ? `${rand(m.allocated)} in credit`
+    : `${monthly ? `Month ${m.instalment} (${monthWord(m.month_start)})` : "Tuition fee"} ${rand(m.allocated)}${m.onTime === null ? "" : m.onTime ? " – on time" : " – paid late"}`).join("; ");
+}
+function historyHtml(hist: PayHist[], monthly: boolean) {
+  if (!hist.length) return "";
+  const td = 'style="padding:6px 8px;border-bottom:1px solid #e2e8f0;font-size:13px;vertical-align:top"';
+  const tdr = 'style="padding:6px 8px;border-bottom:1px solid #e2e8f0;font-size:13px;text-align:right;white-space:nowrap;vertical-align:top"';
+  return `<h3 style="margin:22px 0 6px;color:#0A4502;font-size:16px">Payments we received from you</h3>
+    <table style="width:100%;border-collapse:collapse;border:1px solid #e2e8f0">
+      <tr style="background:#0A4502;color:#fff"><th align="left" style="padding:7px 8px;font-size:12px">Date paid</th><th align="right" style="padding:7px 8px;font-size:12px">Amount</th><th align="left" style="padding:7px 8px;font-size:12px">Paid for</th></tr>
+      ${hist.map((h) => `<tr><td ${td}>${esc(fmtDate(h.date))}${h.reference ? `<br><span style="color:#64748b;font-size:11px">${esc(h.reference)}</span>` : ""}</td><td ${tdr}><strong>${rand(h.amount)}</strong></td><td ${td}>${esc(histFor(h, monthly))}</td></tr>`).join("")}
+      <tr style="background:#f0fdf4"><td ${td}><strong>Total paid</strong></td><td ${tdr}><strong>${rand(hist.reduce((n, h) => n + h.amount, 0))}</strong></td><td ${td}></td></tr>
+    </table>`;
+}
+
 /**
  * School fees statement as a PDF (attached to payment reminders). Made with pdf-lib; if the library
  * cannot be loaded the reminder email still goes, just without the PDF.
  */
-async function statementPdf(o: { institution: string; logoUrl: string | null; settings: any; st: any; schedule: any[]; overdue: number; total: number; next: any; monthly: boolean }) {
+async function statementPdf(o: { institution: string; logoUrl: string | null; settings: any; st: any; schedule: any[]; overdue: number; total: number; next: any; monthly: boolean; history?: PayHist[] }) {
   try {
     const { PDFDocument, StandardFonts, rgb } = await import("npm:pdf-lib@1.17.1");
     const doc = await PDFDocument.create();
     const font = await doc.embedFont(StandardFonts.Helvetica);
     const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-    const page = doc.addPage([595.28, 841.89]); // A4
+    let page = doc.addPage([595.28, 841.89]); // A4
     const W = 595.28, M = 40;
     const green = rgb(10 / 255, 69 / 255, 2 / 255), gold = rgb(224 / 255, 194 / 255, 0), grey = rgb(0.4, 0.45, 0.5), red = rgb(0.72, 0.11, 0.11), black = rgb(0.1, 0.1, 0.12);
     // Only characters the standard PDF font can draw.
@@ -758,6 +797,32 @@ async function statementPdf(o: { institution: string; logoUrl: string | null; se
     text("TOTAL TO PAY NOW", M + 6, y, 11, bold, green); right(rand(o.total), cols[4] - 6, y, 11, bold, green);
     y -= 40;
 
+    // Payments received: the date of each payment and the months it went to.
+    const hist = o.history ?? [];
+    if (hist.length) {
+      if (y < 160) { page = doc.addPage([595.28, 841.89]); y = 790; }
+      text("PAYMENTS RECEIVED", M, y, 11, bold, green); y -= 20;
+      page.drawRectangle({ x: M, y: y - 6, width: W - 2 * M, height: 20, color: green });
+      text("Date paid", M + 6, y, 9.5, bold, white); right("Amount", 200, y, 9.5, bold, white); text("Paid for", 215, y, 9.5, bold, white);
+      y -= 22;
+      for (const h of hist) {
+        const parts = histFor(h, o.monthly).split("; ").filter(Boolean);
+        const need = Math.max(1, parts.length) * 12 + 8;
+        if (y - need < 60) { page = doc.addPage([595.28, 841.89]); y = 790; }
+        text(short(h.date), M + 6, y, 9.5);
+        if (h.reference) text(String(h.reference).slice(0, 28), M + 6, y - 11, 7.5, font, grey);
+        right(rand(h.amount), 200, y, 9.5, bold);
+        let yy = y;
+        for (const p of parts.length ? parts : [""]) { text(p.slice(0, 70), 215, yy, 8.5, font, /paid late/.test(p) ? red : black); yy -= 12; }
+        const bottom = Math.min(yy + 12, y - (h.reference ? 13 : 0)) - 6;   // under the last line of this payment
+        page.drawLine({ start: { x: M, y: bottom }, end: { x: W - M, y: bottom }, thickness: 0.5, color: rgb(0.85, 0.87, 0.9) });
+        y = bottom - 14;
+      }
+      text("Total paid", M + 6, y - 4, 10, bold); right(rand(hist.reduce((n, h) => n + h.amount, 0)), 200, y - 4, 10, bold, green);
+      y -= 30;
+      if (y < 140) { page = doc.addPage([595.28, 841.89]); y = 790; }
+    }
+
     // Bank details
     if (o.settings?.account_number) {
       text("Bank details", M, y, 11, bold, green); y -= 16;
@@ -810,7 +875,7 @@ async function paymentWhatsApp(db: Db, st: any, schedule: any[], overdue: number
 
 function paymentReminderHtml(o: {
   institution: string; logoUrl: string | null; siteUrl: string; settings: any; st: any; monthly: boolean; pct: number;
-  row: any; overdue: number; total: number; words: string; footer: string; schedule?: any[];
+  row: any; overdue: number; total: number; words: string; footer: string; schedule?: any[]; history?: PayHist[];
 }) {
   const { settings, st, row } = o;
   // Outstanding fees: a school fees statement with every unpaid month, its late fee and what is still owing.
@@ -848,6 +913,7 @@ function paymentReminderHtml(o: {
         ["Outstanding from earlier months", o.overdue > 0 ? rand(o.overdue) : null],
         ["Pay between", `${fmtDate(row.window_opens)} and ${fmtDate(due)}`],
       ]]]) : ""}
+      ${historyHtml(o.history ?? [], o.monthly)}
       ${bank}
       ${row ? `<p>Please note: <strong>${esc(fmtDate(due))}</strong> is the last day to pay to keep your school fees up to date.</p>` : ""}
       ${/proof of payment/i.test(o.words) ? "" : `<p><strong>Already paid?</strong> Please send your proof of payment – reply to this email with the proof attached, or hand it in at the admin desk – so that we can capture it. Thank you.</p>`}
@@ -914,13 +980,14 @@ async function sendPaymentReminders(db: Db, apiKey: string, fromEmail: string, s
       : kind === "open" ? `Payment due: ${rand(total)} by ${fmtDate(due)}` : `Reminder: payment of ${rand(total)} from ${fmtDate(row.window_opens)}`;
     const words = custom.text?.trim() ? textToHtml(fillReminder(custom.text, vars))
       : `<p><strong>${esc(headline)}.</strong> ${kind === "upcoming" ? "This is a friendly reminder so that you can plan ahead." : ""}</p>`;
-    const html = paymentReminderHtml({ institution, logoUrl, siteUrl, settings, st, monthly, pct, row, overdue, total, words, schedule,
+    const history = await paymentHistory(db, st.id, schedule);
+    const html = paymentReminderHtml({ institution, logoUrl, siteUrl, settings, st, monthly, pct, row, overdue, total, words, schedule, history,
       footer: `${esc(institution)} · automatic payment reminder for student ${esc(st.student_number)}` });
 
     let ok = false;
     let err: string | null = "No email address";
     if (st.email) {
-      const pdf = await statementPdf({ institution, logoUrl, settings, st, schedule, overdue, total, next: Number(row.balance) > 0 ? row : null, monthly });
+      const pdf = await statementPdf({ institution, logoUrl, settings, st, schedule, overdue, total, next: Number(row.balance) > 0 ? row : null, monthly, history });
       const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
         { email: st.email, name: `${st.first_names} ${st.surname}` }, settings?.contact_email ?? null, subject, html, pdf ? { attachment: [pdf] } : {});
       ok = r.ok;
@@ -1787,11 +1854,12 @@ Deno.serve(async (req) => {
         const subject = subjectT ? fillReminder(subjectT, vars)
           : overdue > 0 ? `School fees statement – ${rand(overdue)} outstanding, ${rand(total)} to pay now`
           : next ? `Payment reminder – ${rand(total)} school fees due by ${fmtDate(next.due_date)}` : "School fees reminder";
+        const history = await paymentHistory(db, st.id, schedule);
         const html = paymentReminderHtml({ institution, logoUrl, siteUrl: portalSite("students"), settings, st, monthly: plan?.plan === "monthly", pct,
-          row: next, overdue, total, words: textToHtml(fillReminder(messageT, vars)), schedule,
+          row: next, overdue, total, words: textToHtml(fillReminder(messageT, vars)), schedule, history,
           footer: `${esc(institution)} · payment reminder for student ${esc(st.student_number)}` });
         if (!st.email) { out.skipped++; out.details.push(`${st.first_names} ${st.surname}: no email address${inp.sms === true || inp.whatsapp === true ? " (SMS / WhatsApp only)" : ""}`); }
-        const pdf = st.email && (overdue > 0 || next) ? await statementPdf({ institution, logoUrl, settings, st, schedule, overdue, total, next, monthly: plan?.plan === "monthly" }) : null;
+        const pdf = st.email && (overdue > 0 || next) ? await statementPdf({ institution, logoUrl, settings, st, schedule, overdue, total, next, monthly: plan?.plan === "monthly", history }) : null;
         const r = st.email ? await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
           { email: st.email, name: `${st.first_names} ${st.surname}` }, settings?.contact_email ?? null, subject, html, pdf ? { attachment: [pdf] } : {}) : null;
         if (r) {
