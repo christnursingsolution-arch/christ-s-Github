@@ -304,6 +304,9 @@ export interface AppNotification {
   ref_id: string | null;
   created_at: string;
   read_at: string | null;
+  handled_at?: string | null;      // update 151: someone attended to it (it goes away for everyone)
+  handled_by?: string | null;
+  handled_by_name?: string | null;
 }
 
 export interface InstitutionSettings {

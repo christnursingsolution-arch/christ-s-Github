@@ -1,3 +1,4 @@
+import { ReregistrationSettings } from "@/components/Reregistration";
 import { useEffect, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, Card, CardHeader, Field, Input, Spinner, Textarea } from "@/components/ui";
@@ -147,6 +148,7 @@ export default function InstitutionSettingsTab() {
             <span className="text-slate-500">Recommended. Untick to allow enrolment with the fee still outstanding.</span></span>
         </label>
       </Card>
+      <ReregistrationSettings />
       <Card>
         <CardHeader title="Attendance & assessments" />
         <div className="grid gap-4 p-5 sm:grid-cols-3">

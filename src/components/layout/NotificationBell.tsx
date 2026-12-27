@@ -91,7 +91,11 @@ export function NotificationBell() {
     });
   }, [isAdmin, session, queryClient]);
   const box = useRef<HTMLDivElement>(null);
-  const items = list.data ?? [];
+  const all = list.data ?? [];
+  // Attended to by someone (update 151): gone from the list for everyone, kept in the history.
+  const items = all.filter((n) => !n.handled_at);
+  const done = all.filter((n) => n.handled_at);
+  const [showHistory, setShowHistory] = useState(false);
   const unread = items.filter((n) => !n.read_at).length;
 
   // Unread count in the browser tab, e.g. "(2) CNS-IMS".
@@ -116,8 +120,10 @@ export function NotificationBell() {
 
   async function openOne(n: AppNotification) {
     setOpen(false);
-    if (!n.read_at) {
-      await supabase.from("notifications").update({ read_at: new Date().toISOString() } as never).eq("id", n.id);
+    if (!n.handled_at) {
+      // Attended to: it goes away for everyone else who got the same notification, with who did it.
+      const { error } = await supabase.rpc("attend_notification" as never, { _id: n.id } as never);
+      if (error && !n.read_at) await supabase.from("notifications").update({ read_at: new Date().toISOString() } as never).eq("id", n.id);
       refresh();
     }
     if (n.link) navigate(n.link);
@@ -150,13 +156,29 @@ export function NotificationBell() {
               <div className="text-sm font-bold text-brand-900">Notifications</div>
               <div className="text-xs text-slate-500">{unread ? `${unread} waiting for your attention` : "You are all caught up"}</div>
             </div>
-            {unread > 0 && (
+            <button onClick={() => setShowHistory((h) => !h)} className="text-xs font-medium text-brand-700 hover:underline">
+              {showHistory ? "Back to waiting" : `History${done.length ? ` (${done.length})` : ""}`}
+            </button>
+            {unread > 0 && !showHistory && (
               <button onClick={readAll} className="flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline">
                 <CheckCheck className="h-3.5 w-3.5" /> Mark all as read
               </button>
             )}
           </div>
-          {!items.length ? (
+          {showHistory ? (
+            <ul className="max-h-[70vh] divide-y divide-slate-100 overflow-y-auto">
+              {!done.length && <li className="px-4 py-6 text-center text-sm text-slate-500">Nothing attended to yet.</li>}
+              {done.map((n) => (
+                <li key={n.id}>
+                  <button onClick={() => { setOpen(false); if (n.link) navigate(n.link); }} className="flex w-full flex-col px-4 py-3 text-left hover:bg-slate-50">
+                    <span className="text-sm text-slate-700">{n.title}</span>
+                    {n.body && <span className="block truncate text-xs text-slate-500">{n.body}</span>}
+                    <span className="mt-0.5 text-[11px] font-medium text-brand-700">✓ Attended to by {n.handled_by_name ?? "someone"} · {timeAgo(n.handled_at!)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : !items.length ? (
             <div className="flex flex-col items-center gap-2 px-4 py-10 text-sm text-slate-500">
               <Inbox className="h-8 w-8 text-slate-300" /> Nothing waiting for you.
             </div>
