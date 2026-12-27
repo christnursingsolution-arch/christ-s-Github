@@ -31,6 +31,12 @@ const GREETINGS: { label: string; theme: Exclude<Theme, "">; title: string; body
     body: "Cheers to a fresh start! 🥂✨ May the new year bring you health, happiness and success in your studies. 🎓💚 See you soon!" },
 ];
 
+/** Christmas / New Year greetings only show from 1 December 2027 to 7 January (each year after that). */
+function greetingSeason(d = new Date()) {
+  if (d < new Date("2027-12-01T00:00:00")) return false;
+  return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 7);
+}
+
 /** Communication centre → New: choose who first, then how (portal notice, email, message). */
 export default function Talk() {
   const { hasRole } = useAuth();
@@ -44,6 +50,7 @@ export default function Talk() {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [until, setUntil] = useState("");
+  const [postOn, setPostOn] = useState("");
   const [important, setImportant] = useState(false);
   const [busy, setBusy] = useState("");
   // Send emails from one of the academy's mailboxes (Settings → Institution → Mailboxes).
@@ -108,6 +115,8 @@ export default function Talk() {
     if (who === "learners" && !picked.length) return setResult({ tone: "red", lines: ["Search and pick at least one learner."] });
     if (!channels.length) return setResult({ tone: "red", lines: ["Tick at least one way to send it (portal notice, email or message)."] });
     if (until && until < todayIso()) return setResult({ tone: "red", lines: ["“Show until” has passed."] });
+    if (postOn && postOn <= todayIso()) return setResult({ tone: "red", lines: ["“Post on” must be a day from tomorrow – or leave it empty to post now."] });
+    if (postOn && channels.some((c) => c !== "notice")) return setResult({ tone: "red", lines: ["A notice posted later goes alone – untick Email and Message, or send those now separately."] });
     if (canSchedule && later) {
       if (!sendOn || sendOn <= todayIso()) return setResult({ tone: "red", lines: ["Choose a day from tomorrow onwards."] });
       if (channels.length > 1) return setResult({ tone: "red", lines: ["A scheduled send is for email only – untick Portal notice and Message, or send those now separately."] });
@@ -133,8 +142,9 @@ export default function Talk() {
 
       if (channels.includes("notice")) {
         setBusy("Posting the notice…");
-        const { error } = await supabase.from("notices").insert({ title: title.trim().slice(0, 150), body: body.trim(), group_id: who === "group" ? groupId : null, important, show_until: until || null });
-        if (error) { failed = true; lines.push(`Portal notice not posted: ${friendlyError(error)}`); }
+        const { error } = await supabase.from("notices").insert({ title: title.trim().slice(0, 150), body: body.trim(), group_id: who === "group" ? groupId : null, important, show_until: until || null, ...(postOn ? { publish_on: postOn } : {}) } as never);
+        if (error) { failed = true; lines.push(`Portal notice not posted: ${/publish_on/.test(error.message) ? "Run database update 162 in Supabase first to schedule a notice." : friendlyError(error)}`); }
+        else if (postOn) lines.push(`Notice scheduled – the learners see it (and get a notification) on ${formatDate(postOn)}.`);
         else lines.push(`Portal notice posted for ${who === "group" ? "the class" : "all learners"} – they see it on their portal and get a notification.`);
       }
 
@@ -165,7 +175,7 @@ export default function Talk() {
     }
     setBusy("");
     setResult({ tone: failed ? "gold" : "green", lines });
-    if (!failed) { setTitle(""); setBody(""); setUntil(""); setImportant(false); setPicked([]); }
+    if (!failed) { setTitle(""); setBody(""); setUntil(""); setPostOn(""); setImportant(false); setPicked([]); }
     void qc.invalidateQueries({ queryKey: ["sent-history"] });
     void qc.invalidateQueries({ queryKey: ["notices"] });
   }
@@ -207,7 +217,7 @@ export default function Talk() {
             {who === "learners" && <Field label="Learners"><StudentPicker picked={picked} setPicked={setPicked} /></Field>}
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="text-slate-500">Greeting emails (with a festive top):</span>
-              {GREETINGS.map((g) => (
+              {(greetingSeason() ? GREETINGS : []).map((g) => (
                 <Button key={g.label} type="button" size="sm" variant={theme === g.theme ? "gold" : "outline"} onClick={() => { setTitle(g.title); setBody(g.body); setTheme(g.theme); setHow((h) => ({ ...h, email: true })); }}>{g.label}</Button>
               ))}
             </div>
@@ -240,6 +250,7 @@ export default function Talk() {
             <div className="flex flex-wrap items-end justify-between gap-4">
               {noticeAllowed && how.notice ? (
                 <div className="flex flex-wrap items-end gap-4">
+                  <Field label="Post on (optional)" className="w-48" hint="A later day: learners see it from then."><Input type="date" value={postOn} min={tomorrowIso()} onChange={(e) => setPostOn(e.target.value)} /></Field>
                   <Field label="Show until (notice)" className="w-48"><Input type="date" value={until} min={todayIso()} onChange={(e) => setUntil(e.target.value)} /></Field>
                   <label className="mb-2.5 flex items-center gap-2 text-sm"><input type="checkbox" checked={important} onChange={(e) => setImportant(e.target.checked)} /> Mark as important</label>
                 </div>
@@ -277,19 +288,30 @@ type Sent = { channel: string; subject: string; to: string; date: string; import
 
 /** One list of what went out: notices, emails (written and automatic), applicant replies and SMS. */
 function SentHistory() {
-  const { hasRole } = useAuth();
+  const { hasRole, actingUserId } = useAuth();
   const isAdmin = hasRole("super_admin", "admin");
   const isMgmt = hasRole("super_admin");
   const groups = useGroups();
   const [filter, setFilter] = useState("All");
   const q = useQuery({
-    queryKey: ["sent-history", isAdmin, isMgmt],
+    queryKey: ["sent-history", isAdmin, isMgmt, actingUserId],
     queryFn: async () => {
       const out: Sent[] = [];
       const gname = new Map((groups.data ?? []).map((g) => [g.id, g.name]));
-      const n = await supabase.from("notices").select("title, group_id, important, created_at").order("created_at", { ascending: false }).limit(30);
-      for (const r of (n.data ?? []) as { title: string; group_id: string | null; important: boolean; created_at: string }[]) {
-        out.push({ channel: "Notice", subject: r.title, to: r.group_id ? gname.get(r.group_id) ?? "One class" : "All learners", date: r.created_at, important: r.important });
+      // Lecturers: only what they sent themselves (update 162 also hides Management's notices from them).
+      let nq = supabase.from("notices").select("*").order("created_at", { ascending: false }).limit(30);
+      if (!isAdmin && actingUserId) nq = nq.eq("created_by", actingUserId);
+      const n = await nq;
+      for (const r of (n.data ?? []) as { title: string; group_id: string | null; important: boolean; created_at: string; publish_on?: string | null }[]) {
+        const later = r.publish_on && r.publish_on > todayIso();
+        out.push({ channel: later ? "Scheduled notice" : "Notice", subject: r.title + (later ? ` (posts on ${formatDate(r.publish_on!)})` : ""), to: r.group_id ? gname.get(r.group_id) ?? "One class" : "All learners", date: r.created_at, important: r.important });
+      }
+      if (!isAdmin) {
+        // Emails from Management where this lecturer was CC'd.
+        const m = await supabase.from("inbox_messages" as never).select("subject, to_email, created_at").eq("direction", "out").not("cc", "is", null).order("created_at", { ascending: false }).limit(30);
+        for (const r of ((m.error ? [] : m.data) ?? []) as unknown as { subject: string | null; to_email: string | null; created_at: string }[]) {
+          out.push({ channel: "Email (you were CC'd)", subject: r.subject || "(no subject)", to: r.to_email ?? "", date: r.created_at });
+        }
       }
       if (isAdmin) {
         const m = await supabase.from("inbox_messages" as never).select("subject, to_email, application_id, via, created_at").eq("direction", "out").order("created_at", { ascending: false }).limit(30);
@@ -316,7 +338,8 @@ function SentHistory() {
   const tone = (c: string) => (c === "Notice" ? "green" : c === "SMS" ? "blue" : c === "Email failed" ? "red" : c === "Applicants" ? "gold" : "slate") as "green" | "blue" | "red" | "gold" | "slate";
   return (
     <Card>
-      <CardHeader title="Sent history · every channel in one list" />
+      <CardHeader title={isAdmin ? "Sent history · every channel in one list" : "My sent history"}
+        description={isAdmin ? undefined : "Only what you sent yourself, and emails from Management where you were CC'd."} />
       <div className="flex flex-wrap gap-1.5 px-5 pb-3">
         {kinds.map((k) => (
           <button key={k} onClick={() => setFilter(k)} className={cn("rounded-full px-3 py-1 text-xs font-medium", filter === k ? "bg-brand-800 text-white" : "bg-slate-100 text-slate-600 hover:bg-brand-50")}>{k}</button>

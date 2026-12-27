@@ -153,6 +153,8 @@ export function useNotices(enabled = true) {
     queryKey: ["notices"],
     enabled,
     queryFn: async () => {
+      // Scheduled notices whose day has come: send their notifications (update 162; ignored before it).
+      await supabase.rpc("release_due_notices" as never).then(() => undefined, () => undefined);
       const { data, error } = await supabase.from("notices").select("*").order("created_at", { ascending: false }).limit(100);
       if (error) {
         if (/notices/.test(error.message)) return null;
