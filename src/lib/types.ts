@@ -439,6 +439,7 @@ export interface StudentFeePlan {
   months: number | null;
   first_month: string;
   notes: string | null;
+  qualification_id?: string | null; // update 150: the course this plan is for (empty = main course)
 }
 
 export type InstalmentStatus = "paid" | "overdue" | "open" | "upcoming";

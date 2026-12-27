@@ -21,7 +21,7 @@ async function mark(ids: string[], on: boolean, note: string) {
 }
 
 /** On the learner's file (Tuition fees): mark or unmark an academy bursary. */
-export function AcademyBursaryBox({ studentId }: { studentId: string }) {
+export function AcademyBursaryBox({ studentId, courseName }: { studentId: string; courseName?: string }) {
   const funded = useAcademyFunded();
   const refresh = useRefresh();
   const row = funded.data?.rows.find((r) => r.id === studentId);
@@ -46,17 +46,19 @@ export function AcademyBursaryBox({ studentId }: { studentId: string }) {
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-green-50 p-3">
           <GraduationCap className="h-5 w-5 text-green-700" />
           <div className="flex-1">
-            <div className="font-semibold text-green-800">Academy bursary – the academy pays this learner's studies</div>
+            <div className="font-semibold text-green-800">Academy bursary – the academy pays {courseName ? <>course 1: {courseName}</> : "this learner's studies"}</div>
             <div className="text-xs text-slate-600">
               {row.academy_funded_since && <>Since {formatDate(row.academy_funded_since)}. </>}{row.academy_funded_note}
-              {" "}Not counted in fees expected, outstanding, arrears or money received, and no payment reminders.
+              {funded.data?.partIds.has(studentId)
+                ? " The learner pays their course 2 – its school fees, outstanding and monthly reminders are below."
+                : " Not counted in fees expected, outstanding, arrears or money received, and no payment reminders."}
             </div>
           </div>
           <Button size="sm" variant="outline" disabled={busy} onClick={() => save(false)}>Remove</Button>
         </div>
       ) : open ? (
         <div className="space-y-2 rounded-lg border border-slate-200 p-3">
-          <div className="font-medium">Mark as academy bursary (the academy pays this learner's studies)</div>
+          <div className="font-medium">Mark as academy bursary (the academy pays {courseName ? <>course 1: {courseName}</> : "this learner's studies"})</div>
           <Input placeholder="Note, e.g. full bursary from the academy 2026 (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
           <div className="flex gap-2">
             <Button size="sm" variant="gold" disabled={busy} onClick={() => save(true)}>Mark academy bursary</Button>

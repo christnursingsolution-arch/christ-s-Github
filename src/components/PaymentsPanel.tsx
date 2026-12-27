@@ -84,7 +84,7 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
   const quals = useQualifications();
   const course2 = courses.data?.find((c) => c.status === "active");
   const course2Name = course2 ? quals.data?.find((q) => q.id === course2.qualification_id)?.title ?? "Second course" : "";
-  const [payCourse, setPayCourse] = useState<string>("");
+  const [payCourseRaw, setPayCourse] = useState<string>("auto");
   const requests = usePaymentRequests({ applicationId, studentId });
   const who = useStaffNames();
   // How each recorded payment was accepted by Management.
@@ -130,6 +130,9 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
   const penaltyPct = Number(st?.late_penalty_percent ?? 33);
   const dueDay = st?.payment_due_day;
   const startDay = st?.payment_window_start_day;
+  // The learner's payment plan is for course 2 (the academy pays course 1, update 150): course 2 payments choose a month.
+  const planCourse2 = Boolean(course2 && plan.data?.qualification_id && plan.data.qualification_id === course2.qualification_id);
+  const payCourse = payCourseRaw === "auto" ? (planCourse2 && course2 ? course2.id : "") : payCourseRaw;
   const months = withPeriods(planMonths(plan.data?.first_month, plan.data?.plan === "monthly" ? plan.data?.months : 1), startDay, dueDay);
   const schedule = useFeeSchedule(studentId ?? "", Boolean(studentId && plan.data));
   const oldestUnpaid = () => {
@@ -180,7 +183,7 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
     if (!isManagement && onSite && !code) return setError(ON_SITE_NEEDS_CODE);
     if (pop && pop.size > MAX_POP_MB * 1024 * 1024) return setError(`The proof of payment must be smaller than ${MAX_POP_MB} MB.`);
     const forCourse2 = Boolean(course2 && payCourse === course2.id);
-    const withMonth = form.category === "tuition" && Boolean(studentId) && months.length > 0 && !forCourse2;
+    const withMonth = form.category === "tuition" && Boolean(studentId) && months.length > 0 && (!forCourse2 || planCourse2);
     if (withMonth && !forMonth) return setError("Choose the month this payment is for.");
     setSaving(true);
     let popPath: string | null = null;
@@ -349,7 +352,7 @@ export function PaymentsPanel({ applicationId, studentId, registrationFeeDue, de
           {form.method === "academy" && (
             <p className="rounded-lg bg-green-50 p-3 text-xs text-green-800 sm:col-span-2">Paid by the academy (bursary): the month is marked as paid on the learner's account, but this is not counted as money received.</p>
           )}
-          {studentId && form.category === "tuition" && !(course2 && payCourse === course2.id) && (
+          {studentId && form.category === "tuition" && (!(course2 && payCourse === course2.id) || planCourse2) && (
             <MonthChoice months={months} value={forMonth} onChange={(v) => { setForMonth(v); setMonthPicked(true); }} paidOn={form.payment_date} startDay={startDay} dueDay={dueDay} penaltyPct={penaltyPct} />
           )}
           <Field label="Proof of payment (POP)" required={!isManagement} hint="Bank slip, EFT confirmation or a photo of the receipt. PDF or picture, max 10 MB.">

@@ -512,10 +512,26 @@ async function feesNotDue(db: Db): Promise<Set<string>> {
   return new Set(error ? [] : ((data ?? []) as { id: string }[]).map((r) => r.id));
 }
 
-/** Academy bursary (update 144): the academy pays these learners' studies – no payment reminders. */
+/**
+ * Academy bursary (update 144): the academy pays these learners' studies – no payment reminders.
+ * Not when the learner's payment plan is for their OTHER course (update 150): the academy pays course 1,
+ * the learner pays course 2 monthly – they still get the reminders for course 2.
+ */
 async function academyFunded(db: Db): Promise<Set<string>> {
-  const { data, error } = await db.from("students").select("id").eq("academy_funded", true);
-  return new Set(error ? [] : ((data ?? []) as { id: string }[]).map((r) => r.id));
+  const { data, error } = await db.from("students").select("id, qualification_id").eq("academy_funded", true);
+  if (error) return new Set();
+  const rows = (data ?? []) as { id: string; qualification_id: string | null }[];
+  const other = await planForOtherCourse(db, rows);
+  return new Set(rows.filter((r) => !other.has(r.id)).map((r) => r.id));
+}
+/** Learners whose payment plan is for a course other than their main course (update 150). */
+async function planForOtherCourse(db: Db, rows: { id: string; qualification_id: string | null }[]): Promise<Set<string>> {
+  if (!rows.length) return new Set();
+  const { data, error } = await db.from("student_fee_plans").select("student_id, qualification_id").in("student_id", rows.map((r) => r.id));
+  if (error) return new Set(); // update 150 not run yet
+  const main = new Map(rows.map((r) => [r.id, r.qualification_id]));
+  return new Set(((data ?? []) as { student_id: string; qualification_id: string | null }[])
+    .filter((p) => p.qualification_id && p.qualification_id !== main.get(p.student_id)).map((p) => p.student_id));
 }
 
 async function sendBirthdayWishes(db: Db, apiKey: string, fromEmail: string, logoUrl: string | null, today: string) {
@@ -1861,7 +1877,7 @@ Deno.serve(async (req) => {
       for (const id of ids) {
         const { data: st } = await db.from("students").select("*").eq("id", id).maybeSingle();
         if (!st) { out.skipped++; continue; }
-        if (st.academy_funded) { out.skipped++; out.details.push(`${st.first_names} ${st.surname}: academy bursary – the academy pays, no reminder`); continue; }
+        if (st.academy_funded && !(await planForOtherCourse(db, [st])).has(st.id)) { out.skipped++; out.details.push(`${st.first_names} ${st.surname}: academy bursary – the academy pays, no reminder`); continue; }
         if (st.fees_not_due) { out.skipped++; out.details.push(`${st.first_names} ${st.surname}: school fees not due yet (on hold) – no reminder`); continue; }
         const { data: plan } = await db.from("student_fee_plans").select("plan, first_month").eq("student_id", id).maybeSingle();
         if (plan ? String(plan.first_month).slice(0, 7) > new Date().toISOString().slice(0, 7) : await notStartedYet(db, st)) {

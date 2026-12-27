@@ -53,15 +53,18 @@ export function useFeeSchedule(studentId: string, enabled = true) {
 
 const thisMonth = () => new Date().toISOString().slice(0, 7);
 
-function PlanForm({ student, plan, onDone }: { student: Student; plan: StudentFeePlan | null; onDone: () => void }) {
+function PlanForm({ student, plan, onDone, forCourse }: { student: Student; plan: StudentFeePlan | null; onDone: () => void;
+  /** The plan is for the learner's course 2 (the academy pays course 1, update 150). */
+  forCourse?: { qualification_id: string | null; name: string } }) {
   const quals = useQualifications();
   const groups = useGroups();
   // The learner's class fees if the class has them, otherwise the course's.
-  const qual = classFees(quals.data?.find((q) => q.id === student.qualification_id), groups.data?.find((g) => g.id === student.group_id));
+  const qual = forCourse ? quals.data?.find((q) => q.id === forCourse.qualification_id)
+    : classFees(quals.data?.find((q) => q.id === student.qualification_id), groups.data?.find((g) => g.id === student.group_id));
   const queryClient = useQueryClient();
   // "academy": the academy funds this learner (academy bursary, update 144) – no money expected from them.
   const fundedQ = useAcademyFunded();
-  const funded = Boolean(fundedQ.data?.ids.has(student.id));
+  const funded = !forCourse && Boolean(fundedQ.data?.ids.has(student.id));
   const [type, setType] = useState<FeePlanType | "academy">(funded ? "academy" : plan?.plan ?? (Number(qual?.monthly_fee) > 0 ? "monthly" : "full"));
   const [fundNote, setFundNote] = useState(fundedQ.data?.rows.find((x) => x.id === student.id)?.academy_funded_note ?? "");
   const [total, setTotal] = useState(String(plan?.total_amount ?? qual?.course_fee ?? ""));
@@ -93,8 +96,14 @@ function PlanForm({ student, plan, onDone }: { student: Student; plan: StudentFe
       monthly_amount: type === "monthly" ? Number(monthly || 0) : 0,
       months: type === "monthly" ? Number(months || 0) || null : null,
       first_month: `${first}-01`,
+      qualification_id: forCourse?.qualification_id ?? null, // update 150: which course this plan is for
     };
-    const { error } = await supabase.from("student_fee_plans").upsert(payload as never, { onConflict: "student_id" });
+    let { error } = await supabase.from("student_fee_plans").upsert(payload as never, { onConflict: "student_id" });
+    if (error && /qualification_id/.test(error.message)) {
+      if (forCourse) { setSaving(false); return setError("Run database update 150 in Supabase first (a payment plan for course 2)."); }
+      const { qualification_id: _q, ...older } = payload;
+      ({ error } = await supabase.from("student_fee_plans").upsert(older as never, { onConflict: "student_id" }));
+    }
     setSaving(false);
     if (error) return setError(friendlyError(error));
     refresh();
@@ -119,9 +128,10 @@ function PlanForm({ student, plan, onDone }: { student: Student; plan: StudentFe
         <Select value={type} onChange={(e) => setType(e.target.value as FeePlanType | "academy")}>
           <option value="monthly">Monthly payments</option>
           <option value="full">Full tuition fee</option>
-          <option value="academy">Funded by the academy (bursary – the academy pays)</option>
+          {!forCourse && <option value="academy">Funded by the academy (bursary – the academy pays)</option>}
         </Select>
       </Field>
+      {forCourse && <p className="text-xs text-brand-800 sm:col-span-2">This plan is for <strong>course 2: {forCourse.name}</strong>. The academy pays course 1. Outstanding fees, late fees and the monthly payment reminders work as usual for this course.</p>}
       {type === "academy" ? (
         <div className="space-y-2 sm:col-span-2">
           <Alert tone="green">The academy pays this learner's studies. Their school fees are not counted in fees expected, outstanding, arrears or money received, and they get no payment reminders.</Alert>
@@ -154,7 +164,11 @@ function PlanForm({ student, plan, onDone }: { student: Student; plan: StudentFe
 function PlanFor({ student, plan, onDone }: { student: Student; plan: StudentFeePlan | null; onDone: () => void }) {
   const quals = useQualifications();
   const { course, name } = useCourse2(student.id);
-  const [which, setWhich] = useState<"1" | "2">("1");
+  const fundedQ = useAcademyFunded();
+  // The academy pays course 1 (academy bursary): course 2's plan becomes the learner's real plan, with reminders.
+  const course1Funded = Boolean(fundedQ.data?.rows.some((r) => r.id === student.id));
+  const planIs2 = Boolean(plan?.qualification_id && plan.qualification_id !== student.qualification_id);
+  const [which, setWhich] = useState<"1" | "2">(planIs2 || (course1Funded && course) ? "2" : "1");
   return (
     <div>
       <div className="px-5 pt-5">
@@ -165,8 +179,11 @@ function PlanFor({ student, plan, onDone }: { student: Student; plan: StudentFee
           </Select>
         </Field>
       </div>
-      {which === "2" && course ? <div className="p-5"><Course2PlanForm course={course} name={name} onDone={onDone} /></div>
-        : <PlanForm student={student} plan={plan} onDone={onDone} />}
+      {which === "2" && course
+        ? (course1Funded
+          ? <PlanForm student={student} plan={planIs2 ? plan : null} onDone={onDone} forCourse={{ qualification_id: course.qualification_id, name }} />
+          : <div className="p-5"><Course2PlanForm course={course} name={name} onDone={onDone} /></div>)
+        : <PlanForm student={student} plan={planIs2 ? null : plan} onDone={onDone} />}
     </div>
   );
 }
@@ -271,6 +288,10 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
   const plan = useFeePlan(student.id);
   const academy = Boolean(useAcademyFunded().data?.ids.has(student.id));
   const c2 = useCourse2(student.id);
+  const quals = useQualifications();
+  const fundedAll = useAcademyFunded();
+  const rawFunded = Boolean(fundedAll.data?.rows.some((r) => r.id === student.id));
+  const planFor2 = Boolean(c2.course && plan.data?.qualification_id && plan.data.qualification_id !== student.qualification_id);
   const qcRemove = useQueryClient();
   // Remove the saved plan straight away (payments already captured stay on the file).
   async function removeSavedPlan() {
@@ -309,15 +330,16 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
           </div>
         )} />
       {notice && <div className="px-5 pt-3"><Alert tone="green">{notice}</Alert></div>}
-      {editable && <AcademyBursaryBox studentId={student.id} />}
+      {editable && <AcademyBursaryBox studentId={student.id} courseName={c2.course ? quals.data?.find((q) => q.id === student.qualification_id)?.title : undefined} />}
+      {planFor2 && !editing && <div className="px-5 pt-3"><Alert tone="gold">This payment plan is for <strong>course 2: {c2.name}</strong> – the learner pays it monthly and gets the payment reminders.{rawFunded ? " The academy pays course 1." : ""}</Alert></div>}
       {editable && oldPayments && <PaidBeforeForm studentId={student.id} months={planMonths(plan.data?.first_month, plan.data?.plan === "monthly" ? plan.data?.months : 1)} onDone={(m) => { setOldPayments(false); setNotice(m); }} />}
       {plan.isLoading ? <Spinner /> : editing ? (
         <PlanFor student={student} plan={plan.data ?? null} onDone={() => setEditing(false)} />
       ) : !plan.data ? (
         academy ? (
           <div className="p-5 text-sm">
-            <p className="text-slate-600">No payment plan needed – the academy funds this learner.</p>
-            {editable && <Button className="mt-2" size="sm" variant="outline" onClick={() => setEditing(true)}>Change: the learner pays (set up payment plan)</Button>}
+            <p className="text-slate-600">No payment plan needed{c2.course ? " for course 1" : ""} – the academy pays{c2.course ? ` course 1: ${quals.data?.find((q) => q.id === student.qualification_id)?.title ?? ""}` : " for this learner"}.</p>
+            {editable && <Button className="mt-2" size="sm" variant="outline" onClick={() => setEditing(true)}>{c2.course ? `Set up the monthly payment plan for course 2: ${c2.name}` : "Change: the learner pays (set up payment plan)"}</Button>}
           </div>
         ) :
         <EmptyState icon={<Wallet className="h-6 w-6" />} title="No payment plan yet"
@@ -422,7 +444,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
           )}
         </>
       )}
-      {c2.course && !editing && <Course2Summary course={c2.course} name={c2.name} editable={editable} />}
+      {c2.course && !editing && !planFor2 && <Course2Summary course={c2.course} name={c2.name} editable={editable} />}
     </Card>
   );
 }
