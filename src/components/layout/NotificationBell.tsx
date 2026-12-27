@@ -36,7 +36,8 @@ export function useNotifications() {
   const query = useQuery({
     queryKey: ["notifications", uid],
     enabled: Boolean(uid),
-    refetchInterval: 30_000,
+    refetchInterval: 20_000,
+    refetchOnWindowFocus: true,
     retry: false,
     queryFn: async () => {
       const { data, error } = await supabase.from("notifications").select("*").order("created_at", { ascending: false }).limit(40);
@@ -50,7 +51,7 @@ export function useNotifications() {
     if (!uid) return;
     const channel = supabase
       .channel(`notifications-${uid}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${uid}` }, () => {
+      .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${uid}` }, () => {
         queryClient.invalidateQueries({ queryKey: ["notifications", uid] });
         queryClient.invalidateQueries({ queryKey: ["approvals"] });
         queryClient.invalidateQueries({ queryKey: ["nav-badges"] });
