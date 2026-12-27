@@ -41,6 +41,7 @@ import Practical from "@/pages/practical/Practical";
 import PlacementDetail from "@/pages/practical/PlacementDetail";
 import MyPortal from "@/pages/staffportal/MyPortal";
 import LessonPlans from "@/pages/staffportal/LessonPlans";
+import Lecturers from "@/pages/staff/Lecturers";
 import StaffInbox from "@/pages/staffportal/StaffInbox";
 import { AwaitingAccess, SetupRequired, WrongPortal } from "@/pages/StatusScreens";
 import { CoursePage, PostPage, PublicHome, VisitorHome } from "@/pages/website/PublicSite";
@@ -224,6 +225,7 @@ export default function App() {
               <Route path="facilitators/new" element={<RequireRole roles={MGMT}><StaffProfile /></RequireRole>} />
               <Route path="facilitators/:id" element={<RequireRole roles={MGMT}><StaffProfile /></RequireRole>} />
               <Route path="timetables" element={<RequireRole roles={STAFF}><Timetable /></RequireRole>} />
+              <Route path="lecturers" element={<RequireRole roles={MGMT}><Lecturers /></RequireRole>} />
               <Route path="lesson-plans" element={<RequireRole roles={["super_admin", "facilitator"]}><LessonPlans /></RequireRole>} />
               <Route path="my-portal" element={<RequireRole roles={["admin", "facilitator", "staff"]}><MyPortal /></RequireRole>} />
               <Route path="staff-inbox" element={<RequireRole roles={MGMT}><StaffInbox /></RequireRole>} />

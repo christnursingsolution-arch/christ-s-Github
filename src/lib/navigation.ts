@@ -156,6 +156,8 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "staff-inbox", label: "Staff Inbox", path: "/staff-inbox", icon: MessagesSquare, roles: MGMT, phase: "live", section: "TALK",
     summary: "Messages from staff and work they uploaded.", planned: [] },
   // ACADEMY
+  { key: "lecturers", label: "Facilitators", path: "/lecturers", icon: UserRoundCheck, roles: MGMT, phase: "live", section: "ACADEMY",
+    summary: "Every facilitator with their classes and learners.", planned: [] },
   { key: "facilitators", label: "Staff", path: "/facilitators", icon: UserCheck, roles: MGMT, phase: "live", section: "ACADEMY",
     summary: "Staff profiles, contracts and allocations.",
     planned: ["Staff profiles and qualifications", "Employment contracts", "Module and group allocations", "Assessment responsibilities", "Staff attendance and performance records"] },
