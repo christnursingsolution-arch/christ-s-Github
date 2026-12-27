@@ -96,7 +96,8 @@ export default function MyAttendance() {
                     <div className="flex flex-wrap items-center gap-3">
                       <div className="w-32 shrink-0 text-sm">
                         <div className="font-medium text-slate-800">{s ? dayDate(s.session_date) : "—"}</div>
-                        <div className="text-xs text-slate-500">{s ? `${shortTime(s.start_time)}–${shortTime(s.end_time)}` : ""}</div>
+                        <div className="text-xs text-slate-500">{s ? `${shortTime(r.arrival_time ?? s.start_time)}–${shortTime(r.departure_time ?? s.end_time)}` : ""}</div>
+                        {r.departure_time && <div className="text-xs font-semibold text-gold-800">Left early at {shortTime(r.departure_time)}</div>}
                       </div>
                       <div className="min-w-0 flex-1 text-sm text-slate-700">
                         {s?.topic || (m ? `${m.code ? m.code + " · " : ""}${m.title}` : "Class")}

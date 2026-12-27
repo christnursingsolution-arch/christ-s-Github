@@ -73,6 +73,8 @@ export interface MyAttendanceRow {
   status: AttendanceStatus;
   hours: number;
   notes: string | null;
+  arrival_time?: string | null;
+  departure_time?: string | null;
   class_sessions: PortalSession | null;
 }
 
@@ -119,7 +121,7 @@ export function useMyAttendance(studentId: string | undefined) {
     queryKey: ["my-attendance", studentId],
     enabled: Boolean(studentId),
     queryFn: async () => {
-      const { data, error } = await supabase.from("attendance").select("id, session_id, status, hours, notes, class_sessions(*)")
+      const { data, error } = await supabase.from("attendance").select("id, session_id, status, hours, notes, arrival_time, departure_time, class_sessions(*)")
         .eq("student_id", studentId!).limit(1000);
       if (error) throw error;
       return (data as unknown as MyAttendanceRow[]).sort((a, b) =>

@@ -269,7 +269,7 @@ export default function Register() {
     <form onSubmit={save}>
       <PageHeader
         title={isNew ? "Take a register" : "Attendance register"}
-        description="Mark each learner. Hours are calculated automatically from the session or their arrival and departure times."
+        description="Set the class start and end time, then mark each learner. Present = attended the whole class, unless an early departure form was signed."
         actions={
           <>
             <Link to="/attendance"><Button type="button" variant="outline"><ArrowLeft className="h-4 w-4" /> Back</Button></Link>
@@ -447,19 +447,31 @@ export default function Register() {
                           </button>
                         ))}
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Input type="time" className="h-9 w-[7.5rem]" title="Arrival" value={m.arrival} disabled={!present} placeholder={form.start_time}
-                          onChange={(e) => mark(l.id, { arrival: e.target.value })} />
-                        <span className="text-slate-400">–</span>
-                        <Input type="time" className="h-9 w-[7.5rem]" title="Departure" value={m.departure} disabled={!present}
-                          onChange={(e) => mark(l.id, { departure: e.target.value })} />
-                      </div>
+                      {isAdmin ? (
+                        <div className="flex items-center gap-2">
+                          <Input type="time" className="h-9 w-[7.5rem]" title="Arrival (Management / Admin only)" value={m.arrival} disabled={!present} placeholder={form.start_time}
+                            onChange={(e) => mark(l.id, { arrival: e.target.value })} />
+                          <span className="text-slate-400">–</span>
+                          <Input type="time" className="h-9 w-[7.5rem]" title="Left early at (Management / Admin only)" value={m.departure} disabled={!present}
+                            onChange={(e) => mark(l.id, { departure: e.target.value })} />
+                        </div>
+                      ) : (
+                        <div className="text-xs text-slate-500 lg:w-40 lg:text-right">
+                          {present && m.departure ? <span className="font-semibold text-gold-800">Left early at {m.departure}</span>
+                            : present && m.arrival ? <span>Arrived {m.arrival}</span>
+                            : present ? <span>{form.start_time}–{form.end_time}</span> : null}
+                        </div>
+                      )}
                     </li>
                   );
                 })}
               </ul>
             )}
-            {roster.length > 0 && <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">Leave arrival and departure empty to use the session times ({form.start_time}–{form.end_time}).</p>}
+            {roster.length > 0 && <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
+              Everyone marked present attended the whole class ({form.start_time}–{form.end_time}). A learner who leaves early signs the
+              <strong> Early Departure form</strong> with Management or Admin (Forms &amp; signatures): the leaving time then shows here and on the learner's profile by itself.
+              {isAdmin && " Management / Admin can still correct a learner's times in the boxes above."}
+            </p>}
           </Card>
         )}
       </fieldset>

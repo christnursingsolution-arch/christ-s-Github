@@ -268,7 +268,9 @@ export function SignFormPage() {
     const q = lookup(quals.data).get(learner.qualification_id ?? ""), g = lookup(groups.data).get(learner.group_id ?? "");
     const { data, error } = await supabase.from("signed_forms").insert({
       student_id: learner.id, template_id: template.id, kind: template.kind, title: templateName(template), body: filled,
-      details: { learner: { name: fullName(learner), number: learner.student_number, course: q?.title ?? null, class: g?.name ?? null }, items: items() },
+      details: { learner: { name: fullName(learner), number: learner.student_number, course: q?.title ?? null, class: g?.name ?? null }, items: items(),
+        // Update 158: the leaving time goes on that day's register by itself.
+        ...(kind === "early_departure" && !fields.length ? { leave_date: d.date, leave_time: d.time } : {}) },
       signature: null, signed_with: witnessSig.via, witness_signature: witnessSig.dataUrl, witnessed_by: session?.user.id, witness_name: (saved?.full_name ? `${saved.full_name}${saved.job_title ? `, ${saved.job_title}` : ""}` : null) || profile?.full_name || session?.user.email || null,
     }).select("id").single();
     setSaving(false);
