@@ -233,7 +233,7 @@ export default function InvoicePrint() {
                           <strong>{formatDate(x.date)}</strong>
                           <span className={x.late ? "text-xs text-red-700" : "text-xs text-green-700"}> {formatRand(x.amount)}{x.late === null ? "" : x.late ? " – late" : " – on time"}</span>
                         </div>
-                      )) : <span className="text-slate-400">{!late && /tuition/i.test(l.description) ? "Not paid yet" : ""}</span>}
+                      )) : <span className="font-semibold text-red-700">{!late && /tuition/i.test(l.description) ? "Not paid yet" : ""}</span>}
                     </td>
                   )}
                   <td className={late ? "whitespace-nowrap px-3 py-2 text-right text-red-700" : "whitespace-nowrap px-3 py-2 text-right"}>{formatRand(l.amount)}</td>
