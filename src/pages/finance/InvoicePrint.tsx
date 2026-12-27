@@ -224,7 +224,8 @@ export default function InvoicePrint() {
               const paid = late ? [] : paidFor(l.description);
               return (
                 <tr key={i} className="border-b border-slate-200 align-top">
-                  <td className="px-2 py-2 text-center text-slate-600">{i + 1}</td>
+                  {/* A late fee belongs to its late month: no number of its own. */}
+                  <td className="px-2 py-2 text-center text-slate-600">{late ? "" : inv.lines.slice(0, i + 1).filter((x) => !x.description.startsWith("Late")).length}</td>
                   <td className={late ? "px-3 py-2 text-red-700" : "px-3 py-2"}>
                     {(() => { const x = lineText(l.description, lineMonths); return <>{x.title}{x.sub && <div className="text-xs text-slate-500">{x.sub}</div>}</>; })()}
                   </td>
