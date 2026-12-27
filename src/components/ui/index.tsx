@@ -1,3 +1,4 @@
+import { pasteKeepingBold } from "@/lib/pasteBold";
 import { forwardRef, useEffect, useRef, useState, type ButtonHTMLAttributes, type ChangeEvent, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { CalendarDays, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -149,8 +150,10 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
 ));
 Select.displayName = "Select";
 
-export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(({ className, ...props }, ref) => (
-  <textarea ref={ref} className={cn(fieldBase, width(className), "min-h-[88px] py-2", className)} {...props} />
+/** Text box. Pasted bold text stays bold (as **bold**; emails show it in bold). */
+export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(({ className, onPaste, ...props }, ref) => (
+  <textarea ref={ref} className={cn(fieldBase, width(className), "min-h-[88px] py-2", className)}
+    onPaste={(e) => { onPaste?.(e); if (!e.defaultPrevented) pasteKeepingBold(e); }} {...props} />
 ));
 Textarea.displayName = "Textarea";
 

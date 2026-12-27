@@ -279,7 +279,8 @@ function smsError(status: number, body: string) {
 
 // Optional automatic SMS. Only used when SMS_SENDER is set and the matching switch is on
 // (Communication -> SMS -> Automatic SMS).
-async function sendSms(db: Db, apiKey: string, app: Record<string, any>, type: string, text: string) {
+async function sendSms(db: Db, apiKey: string, app: Record<string, any>, type: string, textIn: string) {
+  const text = noBold(textIn);
   const sender = Deno.env.get("SMS_SENDER");
   const to = smsNumber(app.phone) ?? smsNumber(app.alternative_phone);
   if (!sender || !to) return;
@@ -474,7 +475,7 @@ async function sendScheduledGreetings(db: Db, apiKey: string, fromEmail: string,
         const top = greetingTop(String(job.theme ?? ""), first);
         const text = top ? String(job.body) : `Dear ${first}\n\n${job.body}`;
         const signoff = teamSignOff(institution, contact);
-        const html = layout(institution, logoUrl, `${top}<div style="white-space:pre-wrap">${esc(text)}</div>${signoff}`, esc(institution));
+        const html = layout(institution, logoUrl, `${top}<div style="white-space:pre-wrap">${boldHtml(esc(text))}</div>${signoff}`, esc(institution));
         const r = await sendEmail(apiKey, { email: sender, name: Deno.env.get("EMAIL_FROM_NAME") || institution }, { email: l.email, name: `${l.first_names ?? ""} ${l.surname ?? ""}`.trim() },
           sender !== fromEmail ? sender : (settings?.contact_email ?? null), job.subject, html, sender !== fromEmail ? { keepReplyTo: true } : {});
         await db.from("email_log").insert({ application_id: null, student_id: l.id, email_type: "greeting", to_email: l.email, subject: job.subject, success: r.ok, error: r.error });
@@ -567,7 +568,7 @@ async function sendBirthdayWishes(db: Db, apiKey: string, fromEmail: string, log
   for (const p of people) {
     out.people.push(`${p.first_names} ${p.surname} (${p.kind === "learner" ? "learner" : "staff"})`);
     const message = custom
-      ? esc(custom.replace(/\{name\}/g, p.first_names)).replace(/\n/g, "<br>")
+      ? boldHtml(esc(custom.replace(/\{name\}/g, p.first_names))).replace(/\n/g, "<br>")
       : p.kind === "learner"
         ? `Everyone at ${esc(institution)} wishes you a very happy birthday! We hope your day is filled with joy, and that the year ahead brings you health, happiness and success in your studies.`
         : `Everyone at ${esc(institution)} wishes you a very happy birthday! Thank you for all you do for our learners – we hope you have a wonderful day and a great year ahead.`;
@@ -694,7 +695,11 @@ type ReminderWords = { subject?: string; text?: string };
 function fillReminder(t: string, v: Record<string, string>) {
   return t.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
 }
-const textToHtml = (t: string) => t.trim().split(/\n{2,}/).map((para) => `<p>${esc(para).replace(/\n/g, "<br>")}</p>`).join("");
+/** Bold copied in (**like this**, from the paste in the office screens) stays bold in the email. Use AFTER esc(). */
+const boldHtml = (h: string) => h.replace(/\*\*(?=\S)([^*]*?\S)\*\*/g, "<strong>$1</strong>");
+/** Plain text (SMS, WhatsApp): no ** marks. */
+const noBold = (t: string) => t.replace(/\*\*(?=\S)([^*]*?\S)\*\*/g, "$1");
+const textToHtml = (t: string) => t.trim().split(/\n{2,}/).map((para) => `<p>${boldHtml(esc(para)).replace(/\n/g, "<br>")}</p>`).join("");
 
 /** The payment reminder email (automatic or sent by the office): own wording, the amounts table, bank details. */
 /** The learner's class has not started yet (start date in the future): no school fees are due, so no payment reminder. */
@@ -2047,7 +2052,7 @@ Deno.serve(async (req) => {
         const preview = String(m.body).length > 600 ? String(m.body).slice(0, 600) + "…" : String(m.body);
         const html = layout(institution, logoUrl, `<p>Dear ${esc(s.first_names || "colleague")},</p>
           <p>You have a new message from management:</p>
-          ${box(esc(preview).replace(/\n/g, "<br>"))}
+          ${box(boldHtml(esc(preview)).replace(/\n/g, "<br>"))}
           ${m.attachment_name ? `<p style="font-size:13px;color:#475569">Attachment: ${esc(m.attachment_name)} (open it in your staff portal)</p>` : ""}
           <p>Please log in to your staff portal to read and reply.</p>
           ${button(`${portalSite("admin")}/my-portal?tab=messages`, "Open my staff portal")}`,
@@ -2165,7 +2170,7 @@ Deno.serve(async (req) => {
         const typed = !r.student_id && typedEmails.includes(r.email);
         const html = layout(institution, logoUrl, `<p>Dear ${esc(r.name.split(" ")[0] || (r.student_id || typed ? "learner" : "colleague"))},</p>
           <p>Here is the timetable for <strong>${esc(group.name)}</strong> for the <strong>${esc(label)}</strong> (${esc(fmtDate(from))} – ${esc(fmtDate(to))}).</p>
-          ${message ? box(esc(message).replace(/\n/g, "<br>")) : ""}
+          ${message ? box(boldHtml(esc(message)).replace(/\n/g, "<br>")) : ""}
           ${table}
           <p>If anything changes we will let you know. Please contact the office if you have any questions.</p>
           ${typed ? "" : button(r.student_id ? `${portalSite("students")}/my-file` : `${portalSite("facilitator")}/timetables`, "Open CNS-IMS")}`,
@@ -2720,7 +2725,7 @@ Deno.serve(async (req) => {
       const theme = typeof inp.theme === "string" ? inp.theme : "";
       const who = typeof inp.name === "string" ? inp.name.trim().slice(0, 60) : "";
       const top = greetingTop(theme, who);
-      const html = layout(institution, logoUrl, `${top}<div style="white-space:pre-wrap">${esc(text)}</div>${top ? teamSignOff(institution, contact) : signOff(me.name, institution, contact)}`,
+      const html = layout(institution, logoUrl, `${top}<div style="white-space:pre-wrap">${boldHtml(esc(text))}</div>${top ? teamSignOff(institution, contact) : signOff(me.name, institution, contact)}`,
         esc(institution));
       const headers: Record<string, string> = inReplyTo ? { "In-Reply-To": inReplyTo, References: inReplyTo } : {};
       const r = await sendEmail(apiKey, { email: sender, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
@@ -2766,7 +2771,7 @@ Deno.serve(async (req) => {
       const track = ap?.tracking_token ? `${applySite}/applicationstatus?t=${ap.tracking_token}` : null;
       const me = await callerName();
       const html = layout(institution, logoUrl, `<p>Dear ${esc(person?.first_names || "applicant")},</p>
-        ${box(esc(text).replace(/\n/g, "<br>"))}
+        ${box(boldHtml(esc(text)).replace(/\n/g, "<br>"))}
         ${signOff(me.name, institution)}
         <p style="font-size:13px;color:#475569">You can answer by replying to this email${track ? " or on your application page" : ""}.</p>
         ${track ? button(track, "Open my application") : ""}`,
