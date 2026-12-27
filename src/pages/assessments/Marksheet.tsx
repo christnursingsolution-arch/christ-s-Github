@@ -187,7 +187,8 @@ export default function Marksheet() {
   if (data.isLoading) return <Spinner label="Opening mark sheet…" />;
   if (data.error || !data.data) return <Alert>{friendlyError(data.error ?? "Assessment not found")}</Alert>;
   const { assessment: a, learners, parent, results } = data.data;
-  const canEdit = isAdmin || (a.facilitator_id === actingUserId && !a.moderated);
+  // Update 159: every facilitator of the class may edit and mark it (not only the one who created it).
+  const canEdit = isAdmin || (!a.moderated && (a.facilitator_id === actingUserId || Boolean(groups.data?.some((g) => g.id === a.group_id))));
   const group = groups.data?.find((g) => g.id === a.group_id);
   const module = modules.data?.find((m) => m.id === a.module_id);
   const facMap = lookup(facilitators.data);
@@ -282,7 +283,7 @@ export default function Marksheet() {
       {error && <Alert>{error}</Alert>}
       {notice && <Alert tone="green">{notice}</Alert>}
       {a.moderated && !isAdmin && <Alert tone="gold"><Lock className="mr-1 inline h-4 w-4" /> This assessment has been moderated and is locked. Ask an administrator if something must change.</Alert>}
-      {!a.moderated && !canEdit && <Alert tone="gold">This assessment belongs to another facilitator, so you can view it but not change it.</Alert>}
+      {!a.moderated && !canEdit && <Alert tone="gold">This assessment is not for one of your classes, so you can view it but not change it.</Alert>}
 
       <Card>
         <CardHeader title="Assessment details"

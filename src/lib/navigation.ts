@@ -10,6 +10,7 @@ import {
   Target,
   Activity,
   Copy,
+  NotebookPen,
   BellRing,
   HandCoins,
 } from "lucide-react";
@@ -107,6 +108,8 @@ export const NAV_ITEMS: NavItem[] = [
     planned: ["Daily registers by class and group", "Arrival and departure times", "Automatic hour calculation", "Accumulated hours towards the 1,350 notional hours", "Facilitator attendance", "Monthly and absentee reports"] },
   { key: "online", label: "Online learning", path: "/online", icon: Laptop, roles: STAFF, phase: "live", section: "TEACHING",
     summary: "Put work online for a class – textbook, videos, links, notes, tasks – and mark what learners hand in.", planned: [] },
+  { key: "lesson-plans", label: "Lesson plans", path: "/lesson-plans", icon: NotebookPen, roles: ["super_admin", "facilitator"], phase: "live", section: "TEACHING",
+    summary: "Facilitators upload their lesson plans; Management sees and reviews them.", planned: [] },
   { key: "assessments", label: "Assessment", path: "/assessments", icon: ClipboardCheck, roles: MARKERS, phase: "live", section: "TEACHING",
     summary: "Marks, competence and moderation.",
     planned: ["Assessment schedules", "Facilitators capture marks directly", "Competent / Not Yet Competent results", "Assessment attempts and re-assessments", "Moderation status", "Management access to all records"] },

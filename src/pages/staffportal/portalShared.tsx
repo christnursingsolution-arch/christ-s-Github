@@ -188,7 +188,7 @@ export function useSubmissions(staffId?: string | null, status?: StaffSubmission
   });
 }
 
-export function SubmissionForm({ staffId, item, onDone }: { staffId: string; item: StaffSubmission | null; onDone: () => void }) {
+export function SubmissionForm({ staffId, item, onDone, lessonPlan = false }: { staffId: string; item: StaffSubmission | null; onDone: () => void; lessonPlan?: boolean }) {
   const queryClient = useQueryClient();
   const groups = useGroups();
   const [f, setF] = useState({ title: item?.title ?? "", category: item?.category ?? "lesson_plan", description: item?.description ?? "", group_id: item?.group_id ?? "", module_id: item?.module_id ?? "" });
@@ -225,9 +225,11 @@ export function SubmissionForm({ staffId, item, onDone }: { staffId: string; ite
   return (
     <form onSubmit={save} className="grid gap-4 border-b border-slate-100 bg-brand-50/40 p-5 sm:grid-cols-2">
       <Field label="Title" required><Input value={f.title} onChange={set("title")} required placeholder="e.g. Lesson plans week 3 – KM-01" /></Field>
-      <Field label="Type of work">
-        <Select value={f.category} onChange={set("category")}>{Object.entries(WORK_CATEGORIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
-      </Field>
+      {lessonPlan ? <Field label="Type of work"><Input value={WORK_CATEGORIES.lesson_plan} disabled /></Field> : (
+        <Field label="Type of work">
+          <Select value={f.category} onChange={set("category")}>{Object.entries(WORK_CATEGORIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
+        </Field>
+      )}
       <Field label="Class (optional)">
         <Select value={f.group_id} onChange={(e) => setF((x) => ({ ...x, group_id: e.target.value, module_id: "" }))}>
           <option value="">Not for a specific class</option>
@@ -244,7 +246,7 @@ export function SubmissionForm({ staffId, item, onDone }: { staffId: string; ite
       <div className="sm:col-span-2"><FilePick file={file} setFile={setFile} label={item?.file_name ? `Replace “${item.file_name}”` : "Choose the file (PDF, Word, Excel, photo …, max 20 MB)"} /></div>
       {error && <div className="sm:col-span-2"><Alert>{error}</Alert></div>}
       <div className="flex gap-2 sm:col-span-2">
-        <Button type="submit" variant="gold" loading={saving}>{item ? (item.status === "needs_changes" ? "Save and resubmit" : "Save") : "Submit work"}</Button>
+        <Button type="submit" variant="gold" loading={saving}>{item ? (item.status === "needs_changes" ? "Save and resubmit" : "Save") : lessonPlan ? "Upload lesson plan" : "Submit work"}</Button>
         <Button type="button" variant="outline" onClick={onDone}>Cancel</Button>
       </div>
     </form>
