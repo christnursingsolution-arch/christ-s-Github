@@ -1,0 +1,46 @@
+import { useState } from "react";
+import { Mail } from "lucide-react";
+import { Alert, Button, Textarea } from "@/components/ui";
+import { EMAIL_FUNCTION, supabase } from "@/lib/supabase";
+import { friendlyError } from "@/lib/utils";
+
+export const DEFAULT_MESSAGE = "This is a friendly reminder regarding your school fees. Please find the amount payable below.\n\nSchool fees are payable from the 25th of each month until the 7th of the following month. The 7th is the last day to pay to keep your school fees up to date.\n\nWhen making payment, please use your name and surname as the payment reference. If your school fees have already been paid, please send your proof of payment directly to our office.\n\nThank you for your prompt attention to this matter.";
+
+/** "Email outstanding fees": sends the learner their school fees statement again (email + PDF statement with payments received). */
+export function SendStatementButton({ studentId, size = "sm" }: { studentId: string; size?: "sm" | "md" }) {
+  const [open, setOpen] = useState(false);
+  const [message, setMessage] = useState(DEFAULT_MESSAGE);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function send() {
+    setBusy(true);
+    setResult(null);
+    const { data, error } = await supabase.functions.invoke(EMAIL_FUNCTION, { body: { run: "payment-reminder-send", student_ids: [studentId], message } });
+    setBusy(false);
+    if (error) return setResult({ ok: false, text: friendlyError(error) });
+    const d = data as { sent?: string; message?: string; details?: string[]; error?: string };
+    if (d?.error) return setResult({ ok: false, text: d.error });
+    const why = d?.details?.length ? ` ${d.details.join(" · ")}` : "";
+    setResult({ ok: Boolean(d?.sent), text: d?.sent ? "The email with the outstanding fees statement was sent to the learner." : `Not sent.${why}` });
+    if (d?.sent) setOpen(false);
+  }
+
+  return (
+    <div className="print:hidden">
+      <Button size={size} variant="outline" onClick={() => { setOpen((o) => !o); setResult(null); }}><Mail className="h-4 w-4" /> Email outstanding fees</Button>
+      {open && (
+        <div className="mt-2 w-full max-w-xl space-y-2 rounded-xl border border-brand-200 bg-brand-50/50 p-3 text-left">
+          <div className="text-sm font-semibold text-brand-900">Email the learner their outstanding school fees again</div>
+          <p className="text-xs text-slate-600">They get this message, the amount to pay now, what is outstanding month by month, the payments we received (with the dates), and a PDF statement.</p>
+          <Textarea rows={5} value={message} onChange={(e) => setMessage(e.target.value)} />
+          <div className="flex gap-2">
+            <Button size="sm" variant="gold" disabled={busy || !message.trim()} onClick={send}>{busy ? "Sending…" : "Send email now"}</Button>
+            <Button size="sm" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+          </div>
+        </div>
+      )}
+      {result && <div className="mt-2 max-w-xl"><Alert tone={result.ok ? "green" : "red"}>{result.text}</Alert></div>}
+    </div>
+  );
+}

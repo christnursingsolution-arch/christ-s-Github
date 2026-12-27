@@ -1,3 +1,4 @@
+import { SendStatementButton } from "@/components/SendStatement";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -118,6 +119,7 @@ export default function InvoicePrint() {
           <Button variant="gold" onClick={print}><Printer className="h-4 w-4" /> Print / save as PDF</Button>
         </div>
       </div>
+      {isAdmin && !isQuote && inv.student_id && <div className="mx-auto mb-4 flex max-w-[210mm] justify-end px-4 print:hidden"><SendStatementButton studentId={inv.student_id} size="md" /></div>}
       {error && <div className="mx-auto mb-4 max-w-[210mm] px-4 print:hidden"><Alert>{error}</Alert></div>}
       {info && <div className="mx-auto mb-4 max-w-[210mm] px-4 print:hidden"><Alert tone="green">{info}</Alert></div>}
       <ApprovalDialog

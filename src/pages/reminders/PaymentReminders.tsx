@@ -1,3 +1,4 @@
+import { DEFAULT_MESSAGE } from "@/components/SendStatement";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -232,7 +233,6 @@ function History() {
 }
 
 // ------------------------------------------------------------------ send our own
-const DEFAULT_MESSAGE = "This is a friendly reminder regarding your school fees. Please find the amount payable below.\n\nSchool fees are payable from the 25th of each month until the 7th of the following month. The 7th is the last day to pay to keep your school fees up to date.\n\nWhen making payment, please use your name and surname as the payment reference. If your school fees have already been paid, please send your proof of payment directly to our office.\n\nThank you for your prompt attention to this matter.";
 
 type Account = { student_id: string; plan: string; outstanding: number; overdue_balance: number; penalties: number; months_overdue: number; total_paid: number; next_due_date: string | null; next_due_amount: number | null };
 function useAccounts() {
