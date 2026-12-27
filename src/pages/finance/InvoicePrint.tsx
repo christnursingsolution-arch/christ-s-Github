@@ -171,7 +171,6 @@ export default function InvoicePrint() {
               <div className="text-xs font-semibold uppercase tracking-wide text-brand-700">{isQuote ? "Prepared for" : "Bill to"}</div>
               <div className="mt-1 font-semibold">{sn.first_names} {sn.surname}</div>
               <div>Student no: <span className="font-mono">{sn.student_number}</span></div>
-              {sn.id_number && <div>ID: {sn.id_number}</div>}
               {sn.address && <div>{sn.address}</div>}
               {sn.phone && <div>{sn.phone}</div>}
               {sn.email && <div>{sn.email}</div>}
@@ -195,7 +194,6 @@ export default function InvoicePrint() {
                 <div className="text-xs font-semibold uppercase tracking-wide text-brand-700">Learner</div>
                 <div className="mt-1 font-semibold">{sn.first_names} {sn.surname}</div>
                 {sn.student_number && <div>Student no: <span className="font-mono">{sn.student_number}</span></div>}
-                {sn.id_number && <div>ID: {sn.id_number}</div>}
               </div>
             )}
             {(hasLearner || sn.course || sn.duration) && (
