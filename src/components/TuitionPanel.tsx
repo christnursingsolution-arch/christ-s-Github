@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { AcademyBursaryBox } from "@/components/AcademyBursary";
 import { useAcademyFunded } from "@/hooks/useAcademyFunded";
+import { Course2PlanForm, Course2Summary, useCourse2 } from "@/components/Course2Fees";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Wallet } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, Select, Spinner, type BadgeTone } from "@/components/ui";
@@ -136,6 +137,27 @@ function PlanForm({ student, plan, onDone }: { student: Student; plan: StudentFe
   );
 }
 
+/** "For which course?" – course 1 (the main course) uses the full plan; course 2 its own plan (update 149). */
+function PlanFor({ student, plan, onDone }: { student: Student; plan: StudentFeePlan | null; onDone: () => void }) {
+  const quals = useQualifications();
+  const { course, name } = useCourse2(student.id);
+  const [which, setWhich] = useState<"1" | "2">("1");
+  return (
+    <div>
+      <div className="px-5 pt-5">
+        <Field label="For which course?" required>
+          <Select value={which} onChange={(e) => setWhich(e.target.value as "1" | "2")}>
+            <option value="1">Course 1: {quals.data?.find((q) => q.id === student.qualification_id)?.title ?? "main course"}</option>
+            {course && <option value="2">Course 2: {name}</option>}
+          </Select>
+        </Field>
+      </div>
+      {which === "2" && course ? <div className="p-5"><Course2PlanForm course={course} name={name} onDone={onDone} /></div>
+        : <PlanForm student={student} plan={plan} onDone={onDone} />}
+    </div>
+  );
+}
+
 /** Tuition plan and month-by-month schedule. Admins can set up / change the plan. */
 /** Payment reminders the daily job sent to this learner (only staff admins can read the log). */
 function usePaymentReminders(studentId: string, enabled: boolean) {
@@ -235,6 +257,7 @@ const feeMonth = (windowOpens: string) => new Date(String(windowOpens).slice(0, 
 export function TuitionPanel({ student, editable }: { student: Student; editable: boolean }) {
   const plan = useFeePlan(student.id);
   const academy = Boolean(useAcademyFunded().data?.ids.has(student.id));
+  const c2 = useCourse2(student.id);
   const schedule = useFeeSchedule(student.id, Boolean(plan.data));
   const settings = useInstitutionSettings();
   const [editing, setEditing] = useState(false);
@@ -266,7 +289,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
       {editable && <AcademyBursaryBox studentId={student.id} />}
       {editable && oldPayments && <PaidBeforeForm studentId={student.id} months={planMonths(plan.data?.first_month, plan.data?.plan === "monthly" ? plan.data?.months : 1)} onDone={(m) => { setOldPayments(false); setNotice(m); }} />}
       {plan.isLoading ? <Spinner /> : editing ? (
-        <PlanForm student={student} plan={plan.data ?? null} onDone={() => setEditing(false)} />
+        <PlanFor student={student} plan={plan.data ?? null} onDone={() => setEditing(false)} />
       ) : !plan.data ? (
         academy ? (
           <div className="p-5 text-sm">
@@ -376,6 +399,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
           )}
         </>
       )}
+      {c2.course && !editing && <Course2Summary course={c2.course} name={c2.name} />}
     </Card>
   );
 }
