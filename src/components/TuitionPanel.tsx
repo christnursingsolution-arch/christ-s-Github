@@ -191,7 +191,7 @@ function PaymentSplit({ studentId }: { studentId: string }) {
             <ul className="mt-1 space-y-0.5 text-xs text-slate-600">
               {p.parts.map((x, i) => (
                 <li key={i} className="flex flex-wrap justify-between gap-2">
-                  <span>→ {x.instalment ? <>Month {x.instalment} · {monthName(x.month_start!)}{Number(x.month_penalty) > 0 ? <span className="text-red-700"> (incl. late fee {formatRand(Number(x.month_penalty))})</span> : null}</> : "Extra (credit for later)"}</span>
+                  <span>→ {x.instalment ? <><strong>{monthName(x.month_start!)}</strong> (month {x.instalment}){Number(x.month_penalty) > 0 ? <span className="text-red-700"> (incl. late fee {formatRand(Number(x.month_penalty))})</span> : null}</> : "Extra (credit for later)"}</span>
                   <span>
                     <strong className="text-slate-800">{formatRand(Number(x.allocated))}</strong>
                     {x.instalment ? (Number(x.month_left) > 0 ? <span className="text-gold-700"> · {formatRand(Number(x.month_left))} still owing on this month</span> : <span className="text-brand-700"> · month paid</span>) : null}
@@ -205,6 +205,9 @@ function PaymentSplit({ studentId }: { studentId: string }) {
     </div>
   );
 }
+
+/** The month a learner pays for: the month in which the payment window opens (25 Jul – 7 Aug = July). */
+const feeMonth = (windowOpens: string) => new Date(String(windowOpens).slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-ZA", { month: "long", year: "numeric" });
 
 export function TuitionPanel({ student, editable }: { student: Student; editable: boolean }) {
   const plan = useFeePlan(student.id);
@@ -273,7 +276,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
             {rows.map((r) => (
               <li key={r.instalment} className={cn("px-4 py-3 text-sm", r.status === "overdue" && "bg-red-50")}>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-slate-800">Month {r.instalment}</span>
+                  <span className="font-semibold text-slate-800">{feeMonth(r.window_opens)} <span className="text-xs font-normal text-slate-500">(month {r.instalment})</span></span>
                   {r.status === "open" && Number(r.paid) > 0
                     ? <Badge tone="gold">Partly paid</Badge>
                     : <Badge tone={INSTALMENT_STATUS[r.status].tone}>{INSTALMENT_STATUS[r.status].label}</Badge>}
@@ -291,13 +294,13 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
           <div className="hidden overflow-x-auto sm:block">
             <table className="w-full text-left text-sm">
               <thead className="bg-brand-50 text-xs uppercase tracking-wide text-brand-800">
-                <tr><th className="px-4 py-2">#</th><th className="px-4 py-2">Pay between</th><th className="whitespace-nowrap px-4 py-2 text-right">Fee</th>
+                <tr><th className="px-4 py-2">Paying for</th><th className="px-4 py-2">Pay between</th><th className="whitespace-nowrap px-4 py-2 text-right">Fee</th>
                   <th className="whitespace-nowrap px-4 py-2 text-right">Penalty</th><th className="whitespace-nowrap px-4 py-2 text-right">Paid</th><th className="whitespace-nowrap px-4 py-2 text-right">Balance</th><th className="whitespace-nowrap px-4 py-2">Date paid</th><th className="px-4 py-2">Status</th></tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {rows.map((r) => (
                   <tr key={r.instalment} className={r.status === "overdue" ? "bg-red-50" : undefined}>
-                    <td className="px-4 py-2 text-slate-500">{r.instalment}</td>
+                    <td className="whitespace-nowrap px-4 py-2"><span className="font-semibold text-slate-800">{feeMonth(r.window_opens)}</span><div className="text-xs text-slate-500">month {r.instalment}</div></td>
                     <td className="whitespace-nowrap px-4 py-2">{formatDate(r.window_opens)} – {formatDate(r.due_date)}</td>
                     <td className="whitespace-nowrap px-4 py-2 text-right">{formatRand(r.amount)}</td>
                     <td className="whitespace-nowrap px-4 py-2 text-right">{Number(r.penalty) > 0 ? <span className="font-medium text-red-700">{formatRand(r.penalty)}</span> : <span className="text-slate-300">—</span>}</td>

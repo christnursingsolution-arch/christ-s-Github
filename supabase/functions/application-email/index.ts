@@ -709,12 +709,12 @@ async function paymentHistory(db: Db, studentId: string, schedule: any[]): Promi
   const { data: pays } = await db.from("payments").select("payment_date, amount, reference").eq("student_id", studentId).eq("category", "tuition").order("payment_date");
   return ((pays ?? []) as any[]).map((p) => ({ date: String(p.payment_date).slice(0, 10), amount: Number(p.amount), reference: p.reference ?? null, months: [] }));
 }
-const monthWord = (iso: string | null) => iso ? new Date(String(iso).slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" }) : "";
+const monthWord = (iso: string | null) => iso ? new Date(String(iso).slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }) : "";
 /** "Month 2 (Aug 2026) R 400,00 – on time" for each month a payment went to. */
 function histFor(h: PayHist, monthly: boolean) {
   if (!h.months.length) return "";
   return h.months.map((m) => m.instalment == null ? `${rand(m.allocated)} in credit`
-    : `${monthly ? `Month ${m.instalment} (${monthWord(m.month_start)})` : "Tuition fee"} ${rand(m.allocated)}${m.onTime === null ? "" : m.onTime ? " – on time" : " – paid late"}`).join("; ");
+    : `${monthly ? `${monthWord(m.month_start)} (month ${m.instalment})` : "Tuition fee"} ${rand(m.allocated)}${m.onTime === null ? "" : m.onTime ? " – on time" : " – paid late"}`).join("; ");
 }
 function historyHtml(hist: PayHist[], monthly: boolean) {
   if (!hist.length) return "";
@@ -783,7 +783,7 @@ async function statementPdf(o: { institution: string; logoUrl: string | null; se
     const late = o.schedule.filter((x) => x.status === "overdue" && Number(x.balance) > 0);
     const rows = [...late.map((x) => ({ x, now: false })), ...(o.next && !late.includes(o.next) ? [{ x: o.next, now: true }] : [])];
     for (const { x, now } of rows) {
-      text(o.monthly ? `Month ${x.instalment} - ${month(x.window_opens)}` : "Tuition fee", M + 6, y, 10);
+      text(o.monthly ? `School fees for ${month(x.window_opens)} (month ${x.instalment})` : "Tuition fee", M + 6, y, 10);
       text(now ? `Pay by ${short(x.due_date)}` : `Was due ${short(x.due_date)} - late`, M + 6, y - 12, 8.5, font, now ? grey : red);
       right(rand(Number(x.amount)), cols[1] + 20, y, 10);
       right(Number(x.penalty) > 0 ? rand(Number(x.penalty)) : "-", cols[2] + 20, y, 10, font, Number(x.penalty) > 0 ? red : black);
@@ -890,7 +890,7 @@ function paymentReminderHtml(o: {
   const tdr = 'style="padding:7px 8px;border-bottom:1px solid #e2e8f0;font-size:13px;text-align:right;white-space:nowrap"';
   const monthName = (iso: string) => new Date(String(iso).slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-ZA", { month: "long", year: "numeric", timeZone: "Africa/Johannesburg" });
   const line = (x: any, now: boolean) => `<tr>
-      <td ${td}>${o.monthly ? `Month ${x.instalment} – ${esc(monthName(x.window_opens))}` : "Tuition fee"}<br><span style="color:#64748b;font-size:12px">${now ? "Pay by" : "Was due"} ${esc(fmtDate(x.due_date))}${now ? "" : " – <strong style=\"color:#b91c1c\">late</strong>"}</span></td>
+      <td ${td}>${o.monthly ? `School fees for <strong>${esc(monthName(x.window_opens))}</strong> (month ${x.instalment})` : "Tuition fee"}<br><span style="color:#64748b;font-size:12px">${now ? "Pay by" : "Was due"} ${esc(fmtDate(x.due_date))}${now ? "" : " – <strong style=\"color:#b91c1c\">late</strong>"}</span></td>
       <td ${tdr}>${rand(Number(x.amount))}</td>
       <td ${tdr}>${Number(x.penalty) > 0 ? `<span style="color:#b91c1c">${rand(Number(x.penalty))}</span>` : "–"}</td>
       <td ${tdr}>${Number(x.paid) > 0 ? rand(Number(x.paid)) : "–"}</td>

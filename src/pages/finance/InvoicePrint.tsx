@@ -79,6 +79,12 @@ export default function InvoicePrint() {
   const word = isQuote ? "quotation" : "invoice";
   // For each tuition line ("… month 3 …" or "Full tuition fee"): the payments that went to it, with the date paid.
   const dueOf = new Map((payData.data?.sched ?? []).map((x) => [x.instalment, String(x.due_date).slice(0, 10)]));
+  // Month number → the month paid for (from the tuition lines), for the late fee lines.
+  const lineMonths = new Map<number, string>();
+  for (const l of inv.lines) {
+    const t = /^Tuition fee – month (\d+) \(pay \d{1,2} (\w+) (\d{4})/.exec(l.description);
+    if (t) lineMonths.set(Number(t[1]), `${(MON[t[2]] ?? t[2]).toUpperCase()} ${t[3]}`);
+  }
   const paidFor = (desc: string) => {
     if (!payData.data || isQuote) return [];
     const m = /month (\d+)/i.exec(desc);
@@ -219,7 +225,9 @@ export default function InvoicePrint() {
               const paid = late ? [] : paidFor(l.description);
               return (
                 <tr key={i} className="border-b border-slate-200 align-top">
-                  <td className={late ? "px-3 py-2 text-red-700" : "px-3 py-2"}>{l.description}</td>
+                  <td className={late ? "px-3 py-2 text-red-700" : "px-3 py-2"}>
+                    {(() => { const x = lineText(l.description, lineMonths); return <>{x.title}{x.sub && <div className="text-xs text-slate-500">{x.sub}</div>}</>; })()}
+                  </td>
                   {!isQuote && (
                     <td className="whitespace-nowrap px-3 py-2 text-sm">
                       {paid.length ? paid.map((x, j) => (
@@ -304,7 +312,19 @@ export default function InvoicePrint() {
 
 type Alloc = { payment_id: string; payment_date: string; payment_amount: number; reference: string | null; instalment: number | null; month_start: string | null; allocated: number; month_left: number };
 type Sched = { instalment: number; window_opens: string; due_date: string; amount: number; penalty: number; paid: number; balance: number; status: string };
-const monthShort = (iso: string | null) => iso ? new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-ZA", { month: "short", year: "numeric" }) : "";
+const monthLong = (iso: string | null) => iso ? new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-ZA", { month: "long", year: "numeric" }) : "";
+const MON: Record<string, string> = { Jan: "January", Feb: "February", Mar: "March", Apr: "April", May: "May", Jun: "June", Jul: "July", Aug: "August", Sep: "September", Sept: "September", Oct: "October", Nov: "November", Dec: "December" };
+/**
+ * Invoice lines name the month the learner pays for: the month in which the payment window opens
+ * ("Tuition fee – month 1 (pay 25 Jul 2026 – 07 Aug 2026)" → "School fees for JULY 2026 (month 1) …").
+ */
+function lineText(desc: string, months: Map<number, string>) {
+  const t = /^Tuition fee – month (\d+) \(pay \d{1,2} (\w+) (\d{4}) – (.+)\)$/.exec(desc);
+  if (t) return { title: `School fees for ${(MON[t[2]] ?? t[2]).toUpperCase()} ${t[3]} (month ${t[1]})`, sub: `Pay between ${desc.match(/\(pay (.+)\)$/)![1]}` };
+  const l = /^Late payment fee – month (\d+) (.*)$/.exec(desc);
+  if (l && months.has(Number(l[1]))) return { title: `Late payment fee – ${months.get(Number(l[1]))} (month ${l[1]})`, sub: l[2].replace(/^\(|\)$/g, "") };
+  return { title: desc, sub: "" };
+}
 
 /** A learner's school fees payments (date paid, months it went to) and the payment schedule. */
 function useInvoicePayments(studentId: string | null) {
@@ -336,7 +356,7 @@ function groupPayments(data: { alloc: Alloc[]; sched: Sched[] }, monthly: boolea
     if (Number(a.allocated) > 0) {
       const d = a.instalment != null ? due.get(a.instalment) : undefined;
       p.parts.push({
-        label: a.instalment == null ? "In credit" : monthly ? `Month ${a.instalment} (${monthShort(a.month_start)})` : "Tuition fee",
+        label: a.instalment == null ? "In credit" : monthly ? `${monthLong(a.month_start)} (month ${a.instalment})` : "Tuition fee",
         amount: Number(a.allocated), late: d ? p.date > d : null,
       });
     }
@@ -382,7 +402,7 @@ function PaymentsOnInvoice({ data, upTo, monthly }: { data: { alloc: Alloc[]; sc
             <tbody>
               {owing.map((x) => (
                 <tr key={x.instalment} className="border-b border-slate-200">
-                  <td className="px-2 py-1">{monthly ? `Month ${x.instalment} (${monthShort(x.window_opens)})` : "Tuition fee"}<div className="text-[10px] text-slate-500">{x.status === "overdue" ? `was due ${formatDate(x.due_date)} – late` : `pay by ${formatDate(x.due_date)}`}</div></td>
+                  <td className="px-2 py-1">{monthly ? `${monthLong(x.window_opens)} (month ${x.instalment})` : "Tuition fee"}<div className="text-[10px] text-slate-500">{x.status === "overdue" ? `was due ${formatDate(x.due_date)} – late` : `pay by ${formatDate(x.due_date)}`}</div></td>
                   <td className="whitespace-nowrap px-2 py-1 text-right">{formatRand(x.amount)}</td>
                   <td className="whitespace-nowrap px-2 py-1 text-right">{Number(x.penalty) > 0 ? formatRand(x.penalty) : "–"}</td>
                   <td className="whitespace-nowrap px-2 py-1 text-right">{Number(x.paid) > 0 ? formatRand(x.paid) : "–"}</td>
