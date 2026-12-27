@@ -1,12 +1,13 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Eye, Search, UserCheck } from "lucide-react";
-import { Alert, Badge, Button, Card, CardHeader, EmptyState, Input, PageHeader, Spinner } from "@/components/ui";
+import { ChevronDown, ChevronUp, Eye, Search, UserCheck } from "lucide-react";
+import { Alert, Badge, Button, Card, CardHeader, EmptyState, Input, PageHeader, Select, Spinner } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
 import { useFacilitators, useGroupModules, useGroups } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
 import { formatDate, friendlyError } from "@/lib/utils";
+import { complianceFor, ComplianceBadge, ComplianceDetail, useCompliance, type Period } from "./LecturerCompliance";
 
 type Lite = { id: string; group_id: string | null; facilitator_id: string | null; status: string; not_started?: boolean };
 
@@ -19,6 +20,10 @@ export default function Lecturers() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [find, setFind] = useState("");
+  const [period, setPeriod] = useState<Period>("30");
+  const [open, setOpen] = useState<string | null>(null);
+  const comp = useCompliance(period, groups.data);
+  const groupName = (id: string | null) => (id ? groups.data?.find((g) => g.id === id)?.name ?? "Class" : "No class");
   const learners = useQuery({
     queryKey: ["lecturers-learners"],
     queryFn: async () => {
@@ -48,8 +53,10 @@ export default function Lecturers() {
     const second = new Set((learners.data?.second ?? []).filter((c) => c.group_id && ids.has(c.group_id)).map((c) => c.student_id));
     const mine = students.filter((s) => s.facilitator_id === f.id || (s.group_id && ids.has(s.group_id)) || second.has(s.id));
     const visible = mine.filter((s) => !s.not_started && (s.facilitator_id === f.id || (s.group_id && started.has(s.group_id)) || second.has(s.id)));
-    return { f, classes, learners: mine.length, visible: visible.length, waiting: mine.length - visible.length, last: lastRegister.data?.get(f.id) };
-  }), [facilitators.data, groups.data, allocations.data, learners.data, lastRegister.data]);
+    const c = comp.data ? complianceFor(f.id, classes, comp.data) : null;
+    return { f, classes, learners: mine.length, visible: visible.length, waiting: mine.length - visible.length, last: lastRegister.data?.get(f.id), c };
+  }), [facilitators.data, groups.data, allocations.data, learners.data, lastRegister.data, comp.data]);
+  const attention = rows.filter((r) => r.c && !r.c.ok).length;
   const t = find.trim().toLowerCase();
   const shown = rows.filter((r) => !t || `${r.f.full_name} ${r.f.email ?? ""} ${r.classes.map((c) => c.name).join(" ")}`.toLowerCase().includes(t));
 
@@ -63,8 +70,14 @@ export default function Lecturers() {
     <div className="space-y-6">
       <PageHeader title="Facilitators" description="Every lecturer with the classes and learners allocated to them. Allocate classes under Settings → Classes & intakes, or a learner on their file (Facilitator)." />
       <Card>
-        <CardHeader title={`${rows.length} facilitator${rows.length === 1 ? "" : "s"}`} description="Learners = what the lecturer sees now. Waiting = allocated, but their course has not started yet (hidden from the lecturer)." />
-        <div className="border-b border-slate-100 px-5 py-3">
+        <CardHeader title={`${rows.length} facilitator${rows.length === 1 ? "" : "s"}${comp.data ? ` · ${attention} need${attention === 1 ? "s" : ""} attention` : ""}`}
+          description="Compliant = every timetable period has a register, at least one lesson plan was uploaded and assessments older than a week are marked. Press “Work” to see what they uploaded." />
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-5 py-3">
+          <Select className="w-44" value={period} onChange={(e) => setPeriod(e.target.value as Period)}>
+            <option value="7">Last 7 days</option>
+            <option value="30">Last 30 days</option>
+            <option value="90">Last 90 days</option>
+          </Select>
           <div className="relative max-w-sm">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <Input className="pl-9" placeholder="Search a facilitator or class…" value={find} onChange={(e) => setFind(e.target.value)} />
@@ -75,11 +88,12 @@ export default function Lecturers() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                <tr><th className="px-4 py-2">#</th><th className="px-4 py-2">Facilitator</th><th className="px-4 py-2">Classes</th><th className="px-4 py-2 text-right">Learners</th><th className="px-4 py-2">Last register</th><th className="px-4 py-2" /></tr>
+                <tr><th className="px-4 py-2">#</th><th className="px-4 py-2">Facilitator</th><th className="px-4 py-2">Classes</th><th className="px-4 py-2 text-right">Learners</th><th className="px-4 py-2">Last register</th><th className="px-4 py-2">Compliance</th><th className="px-4 py-2" /></tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {shown.map((r, i) => (
-                  <tr key={r.f.id} className="align-top">
+                  <Fragment key={r.f.id}>
+                  <tr className="align-top">
                     <td className="px-4 py-3 text-slate-400">{i + 1}</td>
                     <td className="px-4 py-3">
                       <div className="font-semibold text-brand-900">{r.f.full_name || r.f.email}</div>
@@ -99,12 +113,21 @@ export default function Lecturers() {
                       {r.waiting > 0 && <div className="text-xs text-red-700">+{r.waiting} waiting</div>}
                     </td>
                     <td className="px-4 py-3 text-slate-600">{r.last ? formatDate(r.last) : "—"}</td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-3">
+                      {!r.c ? <span className="text-xs text-slate-400">Checking…</span> : (
+                        <div><ComplianceBadge c={r.c} />{!r.c.ok && <div className="mt-1 text-xs text-red-700">{r.c.reasons.join(" · ")}</div>}
+                          <div className="mt-1 text-xs text-slate-500">{r.c.plans.length} lesson plan{r.c.plans.length === 1 ? "" : "s"} · {r.c.registers} register{r.c.registers === 1 ? "" : "s"}</div></div>
+                      )}
+                    </td>
+                    <td className="space-y-1 px-4 py-3 text-right">
+                      {r.c && <Button size="sm" variant="gold" onClick={() => setOpen(open === r.f.id ? null : r.f.id)}>{open === r.f.id ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />} Work</Button>}
                       <Button size="sm" variant="outline" onClick={() => openPortal(r.f.id, r.f.full_name || r.f.email || "Facilitator")} title="See and work in their portal exactly like them">
                         <Eye className="h-3.5 w-3.5" /> Open portal
                       </Button>
                     </td>
                   </tr>
+                  {open === r.f.id && r.c && <tr><td colSpan={7} className="p-0"><ComplianceDetail c={r.c} groupName={groupName} /></td></tr>}
+                  </Fragment>
                 ))}
               </tbody>
             </table>
