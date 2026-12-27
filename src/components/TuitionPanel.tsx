@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { AcademyBursaryBox } from "@/components/AcademyBursary";
+import { useAcademyFunded } from "@/hooks/useAcademyFunded";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Wallet } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, Select, Spinner, type BadgeTone } from "@/components/ui";
@@ -57,7 +58,11 @@ function PlanForm({ student, plan, onDone }: { student: Student; plan: StudentFe
   // The learner's class fees if the class has them, otherwise the course's.
   const qual = classFees(quals.data?.find((q) => q.id === student.qualification_id), groups.data?.find((g) => g.id === student.group_id));
   const queryClient = useQueryClient();
-  const [type, setType] = useState<FeePlanType>(plan?.plan ?? (Number(qual?.monthly_fee) > 0 ? "monthly" : "full"));
+  // "academy": the academy funds this learner (academy bursary, update 144) – no money expected from them.
+  const fundedQ = useAcademyFunded();
+  const funded = Boolean(fundedQ.data?.ids.has(student.id));
+  const [type, setType] = useState<FeePlanType | "academy">(funded ? "academy" : plan?.plan ?? (Number(qual?.monthly_fee) > 0 ? "monthly" : "full"));
+  const [fundNote, setFundNote] = useState(fundedQ.data?.rows.find((x) => x.id === student.id)?.academy_funded_note ?? "");
   const [total, setTotal] = useState(String(plan?.total_amount ?? qual?.course_fee ?? ""));
   const [monthly, setMonthly] = useState(String(plan?.monthly_amount ?? qual?.monthly_fee ?? ""));
   const [months, setMonths] = useState(String(plan?.months ?? qual?.monthly_payments ?? ""));
@@ -69,9 +74,20 @@ function PlanForm({ student, plan, onDone }: { student: Student; plan: StudentFe
     e.preventDefault();
     setSaving(true);
     setError("");
+    const refresh = () => ["fee_schedule", "fee_accounts", "academy-funded", "monthly-report", "expected-fees-month", "reminder-learners", "no-payment-plan", "today-stats"]
+      .forEach((k) => queryClient.invalidateQueries({ queryKey: [k] }));
+    // The academy funds the learner: mark the bursary (a payment plan, if any, stays for the record but is not counted).
+    if (type === "academy" || funded) {
+      const on = type === "academy";
+      const { error: fe } = await supabase.from("students").update((on
+        ? { academy_funded: true, academy_funded_note: fundNote.trim() || "Funded by the academy", academy_funded_since: new Date().toISOString().slice(0, 10) }
+        : { academy_funded: false, academy_funded_note: null, academy_funded_since: null }) as never).eq("id", student.id);
+      if (fe) { setSaving(false); return setError(friendlyError(fe) + (/academy_funded/.test(fe.message) ? " – run update 144 first." : "")); }
+      if (on) { setSaving(false); refresh(); return onDone(); }
+    }
     const payload = {
       student_id: student.id,
-      plan: type,
+      plan: type as FeePlanType,
       total_amount: Number(total || 0),
       monthly_amount: type === "monthly" ? Number(monthly || 0) : 0,
       months: type === "monthly" ? Number(months || 0) || null : null,
@@ -80,20 +96,25 @@ function PlanForm({ student, plan, onDone }: { student: Student; plan: StudentFe
     const { error } = await supabase.from("student_fee_plans").upsert(payload as never, { onConflict: "student_id" });
     setSaving(false);
     if (error) return setError(friendlyError(error));
-    queryClient.invalidateQueries({ queryKey: ["fee_schedule"] });
-    queryClient.invalidateQueries({ queryKey: ["fee_accounts"] });
+    refresh();
     onDone();
   }
 
   return (
     <form onSubmit={save} className="grid gap-4 p-5 sm:grid-cols-2">
       <Field label="Payment plan" required className="sm:col-span-2">
-        <Select value={type} onChange={(e) => setType(e.target.value as FeePlanType)}>
+        <Select value={type} onChange={(e) => setType(e.target.value as FeePlanType | "academy")}>
           <option value="monthly">Monthly payments</option>
           <option value="full">Full tuition fee</option>
+          <option value="academy">Funded by the academy (bursary – the academy pays)</option>
         </Select>
       </Field>
-      {type === "full" ? (
+      {type === "academy" ? (
+        <div className="space-y-2 sm:col-span-2">
+          <Alert tone="green">The academy pays this learner's studies. Their school fees are not counted in fees expected, outstanding, arrears or money received, and they get no payment reminders.</Alert>
+          <Field label="Note (optional)"><Input value={fundNote} onChange={(e) => setFundNote(e.target.value)} placeholder="e.g. Full bursary from the academy 2026" /></Field>
+        </div>
+      ) : type === "full" ? (
         <Field label="Full tuition fee (R)" required><Input type="number" min={0} step="0.01" value={total} onChange={(e) => setTotal(e.target.value)} required /></Field>
       ) : (
         <>
@@ -101,9 +122,11 @@ function PlanForm({ student, plan, onDone }: { student: Student; plan: StudentFe
           <Field label="Number of months" required><Input type="number" min={1} max={60} value={months} onChange={(e) => setMonths(e.target.value)} required /></Field>
         </>
       )}
-      <Field label="First payment month" required hint="The month in which the first payment window opens.">
-        <Input type="month" value={first} onChange={(e) => setFirst(e.target.value)} required />
-      </Field>
+      {type !== "academy" && (
+        <Field label="First payment month" required hint="The month in which the first payment window opens.">
+          <Input type="month" value={first} onChange={(e) => setFirst(e.target.value)} required />
+        </Field>
+      )}
       {error && <div className="sm:col-span-2"><Alert>{error}</Alert></div>}
       <div className="flex gap-2 sm:col-span-2">
         <Button type="submit" variant="gold" loading={saving}>Save plan</Button>
@@ -211,6 +234,7 @@ const feeMonth = (windowOpens: string) => new Date(String(windowOpens).slice(0, 
 
 export function TuitionPanel({ student, editable }: { student: Student; editable: boolean }) {
   const plan = useFeePlan(student.id);
+  const academy = Boolean(useAcademyFunded().data?.ids.has(student.id));
   const schedule = useFeeSchedule(student.id, Boolean(plan.data));
   const settings = useInstitutionSettings();
   const [editing, setEditing] = useState(false);
@@ -234,7 +258,7 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
         action={editable && plan.data && !editing && (
           <div className="flex flex-wrap gap-2">
             {!oldPayments && <Button size="sm" variant="outline" onClick={() => { setOldPayments(true); setNotice(""); }}>Payments before the system</Button>}
-            <Button size="sm" variant="outline" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" /> Change plan / monthly fee</Button>
+            <Button size="sm" variant="outline" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" /> Change plan / monthly fee / academy bursary</Button>
           </div>
         )} />
       {notice && <div className="px-5 pt-3"><Alert tone="green">{notice}</Alert></div>}
@@ -243,8 +267,14 @@ export function TuitionPanel({ student, editable }: { student: Student; editable
       {plan.isLoading ? <Spinner /> : editing ? (
         <PlanForm student={student} plan={plan.data ?? null} onDone={() => setEditing(false)} />
       ) : !plan.data ? (
+        academy ? (
+          <div className="p-5 text-sm">
+            <p className="text-slate-600">No payment plan needed – the academy funds this learner.</p>
+            {editable && <Button className="mt-2" size="sm" variant="outline" onClick={() => setEditing(true)}>Change: the learner pays (set up payment plan)</Button>}
+          </div>
+        ) :
         <EmptyState icon={<Wallet className="h-6 w-6" />} title="No payment plan yet"
-          description={editable ? "Choose full tuition or monthly payments for this learner. Tuition payments only show in Financial Management once a plan is set up." : "The office has not set up your payment plan yet."}
+          description={editable ? "Choose full tuition, monthly payments or funded by the academy for this learner. Tuition payments only show in Financial Management once a plan is set up." : "The office has not set up your payment plan yet."}
           action={editable && <Button variant="gold" size="sm" onClick={() => setEditing(true)}>Set up payment plan</Button>} />
       ) : schedule.isLoading ? <Spinner /> : schedule.error ? <div className="p-4"><Alert>{friendlyError(schedule.error)}</Alert></div> : (
         <>

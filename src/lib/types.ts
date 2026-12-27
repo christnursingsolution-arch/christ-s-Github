@@ -249,6 +249,8 @@ export interface StudentCourse {
   started_at: string;
   ended_at: string | null;
   end_reason: string | null;
+  academy_funded?: boolean;   // update 145: the academy funds this course
+  funding_note?: string | null;
 }
 
 /** Deregister / delete a learner: needs management approval. */
