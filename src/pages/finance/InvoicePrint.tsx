@@ -68,6 +68,7 @@ export default function InvoicePrint() {
     waiting.refetch();
   }
 
+  const payData = useInvoicePayments(invoice.data && invoice.data.doc_type !== "quotation" ? invoice.data.student_id : null);
   if (invoice.isLoading || settings.isLoading) return <Spinner />;
   if (invoice.error) return <div className="p-6"><Alert>{friendlyError(invoice.error)}</Alert></div>;
   const inv = invoice.data;
@@ -76,6 +77,21 @@ export default function InvoicePrint() {
   const sn = inv.student_snapshot;
   const isQuote = inv.doc_type === "quotation";
   const word = isQuote ? "quotation" : "invoice";
+  // For each tuition line ("… month 3 …" or "Full tuition fee"): the payments that went to it, with the date paid.
+  const dueOf = new Map((payData.data?.sched ?? []).map((x) => [x.instalment, String(x.due_date).slice(0, 10)]));
+  const paidFor = (desc: string) => {
+    if (!payData.data || isQuote) return [];
+    const m = /month (\d+)/i.exec(desc);
+    const inst = m ? Number(m[1]) : /tuition/i.test(desc) ? 1 : null;
+    if (inst === null) return [];
+    return payData.data.alloc
+      .filter((a) => a.instalment === inst && Number(a.allocated) > 0 && String(a.payment_date).slice(0, 10) <= inv.issue_date)
+      .map((a) => {
+        const date = String(a.payment_date).slice(0, 10);
+        const d = dueOf.get(inst);
+        return { amount: Number(a.allocated), date, late: d ? date > d : null };
+      });
+  };
   const kind = sn.kind ?? "student";
   const hasLearner = kind !== "customer" && Boolean(sn.student_number || sn.surname);
   // Since update 100 a quotation keeps its "valid until" date in the snapshot and pay_by_date is the payment due date.
@@ -199,7 +215,14 @@ export default function InvoicePrint() {
           <tbody>
             {inv.lines.map((l, i) => (
               <tr key={i} className="border-b border-slate-200">
-                <td className={l.description.startsWith("Late") ? "px-3 py-2 text-red-700" : "px-3 py-2"}>{l.description}</td>
+                <td className={l.description.startsWith("Late") ? "px-3 py-2 text-red-700" : "px-3 py-2"}>
+                  {l.description}
+                  {!l.description.startsWith("Late") && paidFor(l.description).map((x, j) => (
+                    <div key={j} className={x.late ? "text-xs text-red-700" : "text-xs text-green-700"}>
+                      Paid {formatRand(x.amount)} on <strong>{formatDate(x.date)}</strong>{x.late === null ? "" : x.late ? " – paid late" : " – on time"}
+                    </div>
+                  ))}
+                </td>
                 <td className={l.description.startsWith("Late") ? "whitespace-nowrap px-3 py-2 text-right text-red-700" : "whitespace-nowrap px-3 py-2 text-right"}>{formatRand(l.amount)}</td>
               </tr>
             ))}
@@ -214,6 +237,14 @@ export default function InvoicePrint() {
           ) : (
           <tfoot>
             <tr><td className="px-3 pt-3 text-right text-slate-600">Total charges</td><td className="whitespace-nowrap px-3 pt-3 text-right">{formatRand(inv.total_charges)}</td></tr>
+            {payData.data && groupPayments(payData.data, sn.plan === "monthly").filter((p) => p.date <= inv.issue_date).map((p, i) => (
+              <tr key={i} className="text-xs">
+                <td className="px-3 py-0.5 text-right text-slate-600">
+                  Paid on <strong className="text-slate-800">{formatDate(p.date)}</strong>{p.parts.length > 0 && <> – <span className={p.parts.some((x) => x.late) ? "text-red-700" : ""}>{partsText(p)}</span></>}
+                </td>
+                <td className="whitespace-nowrap px-3 py-0.5 text-right text-slate-600">{formatRand(p.amount)}</td>
+              </tr>
+            ))}
             <tr><td className="px-3 py-1 text-right text-slate-600">Less payments received</td><td className="whitespace-nowrap px-3 py-1 text-right">– {formatRand(inv.total_paid)}</td></tr>
             <tr>
               <td className="px-3 py-2 text-right font-bold text-brand-900">AMOUNT DUE</td>
@@ -223,7 +254,7 @@ export default function InvoicePrint() {
           )}
         </table>
 
-        {!isQuote && inv.student_id && <PaymentsOnInvoice studentId={inv.student_id} upTo={inv.issue_date} monthly={sn.plan === "monthly"} />}
+        {!isQuote && inv.student_id && <PaymentsOnInvoice data={payData.data} upTo={inv.issue_date} monthly={sn.plan === "monthly"} />}
 
         {isQuote && (quoteDue || quoteValid) && (
           <p className="mt-4 font-medium text-brand-900">
@@ -275,9 +306,10 @@ type Alloc = { payment_id: string; payment_date: string; payment_amount: number;
 type Sched = { instalment: number; window_opens: string; due_date: string; amount: number; penalty: number; paid: number; balance: number; status: string };
 const monthShort = (iso: string | null) => iso ? new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-ZA", { month: "short", year: "numeric" }) : "";
 
-/** On a learner's invoice: every school fees payment with the date paid and the months it went to, and what is still owing. */
-function PaymentsOnInvoice({ studentId, upTo, monthly }: { studentId: string; upTo: string; monthly: boolean }) {
-  const q = useQuery({
+/** A learner's school fees payments (date paid, months it went to) and the payment schedule. */
+function useInvoicePayments(studentId: string | null) {
+  return useQuery({
+    enabled: Boolean(studentId),
     queryKey: ["invoice-payments", studentId],
     queryFn: async () => {
       const [a, sc] = await Promise.all([
@@ -293,11 +325,13 @@ function PaymentsOnInvoice({ studentId, upTo, monthly }: { studentId: string; up
       return { alloc, sched: ((sc.error ? [] : sc.data) ?? []) as Sched[] };
     },
   });
-  if (!q.data) return null;
-  const due = new Map(q.data.sched.map((x) => [x.instalment, String(x.due_date).slice(0, 10)]));
-  const pays = new Map<string, { date: string; amount: number; ref: string | null; parts: { label: string; amount: number; late: boolean | null }[] }>();
-  for (const a of q.data.alloc) {
-    if (String(a.payment_date).slice(0, 10) > upTo) continue;
+}
+
+type PayRow = { date: string; amount: number; ref: string | null; parts: { label: string; amount: number; late: boolean | null }[] };
+function groupPayments(data: { alloc: Alloc[]; sched: Sched[] }, monthly: boolean): PayRow[] {
+  const due = new Map(data.sched.map((x) => [x.instalment, String(x.due_date).slice(0, 10)]));
+  const pays = new Map<string, PayRow>();
+  for (const a of data.alloc) {
     const p = pays.get(a.payment_id) ?? { date: String(a.payment_date).slice(0, 10), amount: Number(a.payment_amount), ref: a.reference, parts: [] };
     if (Number(a.allocated) > 0) {
       const d = a.instalment != null ? due.get(a.instalment) : undefined;
@@ -308,14 +342,22 @@ function PaymentsOnInvoice({ studentId, upTo, monthly }: { studentId: string; up
     }
     pays.set(a.payment_id, p);
   }
-  const list = [...pays.values()].sort((x, y) => x.date.localeCompare(y.date));
-  const owing = q.data.sched.filter((x) => Number(x.balance) > 0 && String(x.window_opens).slice(0, 10) <= upTo);
+  return [...pays.values()].sort((x, y) => x.date.localeCompare(y.date));
+}
+const partsText = (p: PayRow) => p.parts.map((x) => `${x.label} ${formatRand(x.amount)}${x.late === null ? "" : x.late ? " – paid late" : " – on time"}`).join("; ");
+
+/** On a learner's invoice: what is still owing, and payments made after the invoice date. */
+function PaymentsOnInvoice({ data, upTo, monthly }: { data: { alloc: Alloc[]; sched: Sched[] } | undefined; upTo: string; monthly: boolean }) {
+  if (!data) return null;
+  // Payments up to the invoice date are listed in the invoice itself (under "Less payments received").
+  const list = groupPayments(data, monthly).filter((p) => p.date > upTo);
+  const owing = data.sched.filter((x) => Number(x.balance) > 0 && String(x.window_opens).slice(0, 10) <= upTo);
   if (!list.length && !owing.length) return null;
   return (
     <div className="mt-6 grid gap-4 sm:grid-cols-2 print:grid-cols-2">
       <div>
-        <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-brand-700">School fees paid already</div>
-        {!list.length ? <p className="text-slate-500">No school fees paid yet.</p> : (
+        <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-brand-700">School fees paid after this invoice date</div>
+        {!list.length ? <p className="text-slate-500">None.</p> : (
           <table className="w-full border-collapse text-xs">
             <thead><tr className="bg-brand-50 text-left"><th className="px-2 py-1">Date paid</th><th className="px-2 py-1 text-right">Amount</th><th className="px-2 py-1">Paid for</th></tr></thead>
             <tbody>
