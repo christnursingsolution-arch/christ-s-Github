@@ -200,9 +200,9 @@ export default function App() {
               <Route path="my-learning" element={<RequireRole roles={["student"]}><OnlineCampus /></RequireRole>} />
               <Route path="online" element={<RequireRole roles={STAFF}><OnlineLearning /></RequireRole>} />
               <Route path="my-forms" element={<RequireRole roles={["student"]}><MySignedForms /></RequireRole>} />
-              <Route path="forms" element={<RequireRole roles={STAFF}><SignedFormsPage /></RequireRole>} />
-              <Route path="forms/new" element={<RequireRole roles={STAFF}><SignFormPage /></RequireRole>} />
-              <Route path="forms/:id" element={<RequireRole roles={[...STAFF, "student"]}><SignedFormView /></RequireRole>} />
+              <Route path="forms" element={<RequireRole roles={ADMIN}><SignedFormsPage /></RequireRole>} />
+              <Route path="forms/new" element={<RequireRole roles={ADMIN}><SignFormPage /></RequireRole>} />
+              <Route path="forms/:id" element={<RequireRole roles={[...ADMIN, "student"]}><SignedFormView /></RequireRole>} />
               <Route path="online-classes" element={<RequireRole roles={STAFF}><OnlineClasses /></RequireRole>} />
               <Route path="notices" element={<RequireRole roles={STAFF}><Notices /></RequireRole>} />
               <Route path="attendance/reasons" element={<RequireRole roles={STAFF}><AbsenceReasons /></RequireRole>} />

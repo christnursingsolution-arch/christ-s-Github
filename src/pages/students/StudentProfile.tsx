@@ -600,7 +600,7 @@ export default function StudentProfile() {
           <LearnerScoreCard studentId={s.id} staff />
           {isAdmin && <CouncilLicenceCard studentId={s.id} staff />}
           {documents.isLoading ? <Spinner /> : <DocumentChecklist studentId={s.id} documents={documents.data ?? []} editable={isAdmin} ownerName={`${fullName(s)} (${s.student_number})`} />}
-          <SignedFormsPanel studentId={s.id} canSign />
+          {isAdmin && <SignedFormsPanel studentId={s.id} canSign />}
           {isAdmin && <PaymentsPanel studentId={s.id} editable />}
           {isAdmin && <InvoicesPanel studentId={s.id} editable />}
           {isAdmin && <PortalAccess student={s} />}
