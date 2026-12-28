@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, FileUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
@@ -10,6 +10,8 @@ import type { EmploymentType, Profile, StaffMember } from "@/lib/types";
 import { formatDate, friendlyError, moduleLabel } from "@/lib/utils";
 import { ComplianceStatusBadge, openComplianceFile, uploadComplianceFile } from "@/pages/qcto/Compliance";
 import { StaffPayPanel, WorkRegisterCard } from "./StaffPayPanel";
+import { LecturerComplianceCard, StaffWorkCard } from "./LecturerWork";
+import { cn } from "@/lib/utils";
 import { PortalAccessCard } from "@/pages/staffportal/PortalAccessCard";
 import { CoursePicker, saveStaffCourses, useStaffCourses } from "./StaffCourses";
 import { documentStatus, EMPLOYMENT_LABELS, registrations, STAFF_DOC_CATEGORIES, STAFF_ROLE_LABELS, useStaff, useStaffDocuments } from "./staffShared";
@@ -373,6 +375,8 @@ export default function StaffProfile() {
   const warn = settings.data?.compliance_warning_days ?? 60;
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") ?? "overview";
 
   if (!id) {
     return (
@@ -407,9 +411,18 @@ export default function StaffProfile() {
           </>
         } />
       {error && <Alert>{error}</Alert>}
+      {!editing && (
+        <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1">
+          {[["overview", "Profile"], ["hours", "Hours & payslips"], ["work", "Submitted work & lesson plans"], ["teaching", "Teaching & compliance"], ["documents", "Documents"]]
+            .filter(([k]) => k !== "teaching" || s.user_id)
+            .map(([k, label]) => (
+              <button key={k} onClick={() => setParams({ tab: k })} className={cn("rounded-lg px-3 py-2 text-sm font-medium", tab === k ? "bg-brand-800 text-white" : "text-slate-600 hover:bg-brand-50")}>{label}</button>
+            ))}
+        </div>
+      )}
       {editing ? <StaffForm current={s} onDone={() => setEditing(false)} /> : (
         <>
-          <Card>
+          {tab === "overview" && <><Card>
             <CardHeader title="Details" />
             <div className="grid gap-4 p-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
               <Info label="Roles"><div className="flex flex-wrap gap-1">{s.staff_roles.map((r) => <Badge key={r} tone={STAFF_ROLE_LABELS[r] ? "green" : "slate"}>{STAFF_ROLE_LABELS[r] ?? r}</Badge>)}</div></Info>
@@ -440,11 +453,12 @@ export default function StaffProfile() {
               </ul>
             )}
           </Card>
-          <PortalAccessCard staff={s} />
-          <DocumentsCard staff={s} warnDays={warn} />
-          <WorkRegisterCard staff={s} />
-          {hasRole("super_admin") && <StaffPayPanel staff={s} />}
-          {s.user_id && <TeachingLoad userId={s.user_id} />}
+          <PortalAccessCard staff={s} /></>}
+          {tab === "documents" && <DocumentsCard staff={s} warnDays={warn} />}
+          {tab === "hours" && <><WorkRegisterCard staff={s} />
+          {hasRole("super_admin") ? <StaffPayPanel staff={s} /> : <Alert tone="gold">Pay and payslips are for Management only.</Alert>}</>}
+          {tab === "work" && <StaffWorkCard staffId={s.id} name={`${s.first_names} ${s.surname}`} />}
+          {tab === "teaching" && s.user_id && <><LecturerComplianceCard userId={s.user_id} /><TeachingLoad userId={s.user_id} /></>}
         </>
       )}
     </div>

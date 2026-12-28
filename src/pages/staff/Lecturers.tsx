@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, Eye, Search, UserCheck } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Input, PageHeader, Select, Spinner } from "@/components/ui";
@@ -34,6 +34,10 @@ export default function Lecturers() {
       if (s.error) throw s.error;
       return { students: (s.data ?? []) as Lite[], second: ((c.data ?? []) as { student_id: string; group_id: string | null }[]) };
     },
+  });
+  const staffFiles = useQuery({
+    queryKey: ["staff-files-by-login"],
+    queryFn: async () => new Map((((await supabase.from("staff_members").select("id, user_id")).data ?? []) as { id: string; user_id: string | null }[]).filter((x) => x.user_id).map((x) => [x.user_id!, x.id] as const)),
   });
   const lastRegister = useQuery({
     queryKey: ["lecturers-last-register"],
@@ -120,7 +124,10 @@ export default function Lecturers() {
                       )}
                     </td>
                     <td className="space-y-1 px-4 py-3 text-right">
-                      {r.c && <Button size="sm" variant="gold" onClick={() => setOpen(open === r.f.id ? null : r.f.id)}>{open === r.f.id ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />} Work</Button>}
+                      {staffFiles.data?.get(r.f.id)
+                        ? <Link to={`/facilitators/${staffFiles.data.get(r.f.id)}?tab=work`}><Button size="sm" variant="gold">Profile</Button></Link>
+                        : <Link to="/facilitators/new"><Button size="sm" variant="outline" title="This login has no staff file yet">Add staff file</Button></Link>}{" "}
+                      {r.c && <Button size="sm" variant="outline" onClick={() => setOpen(open === r.f.id ? null : r.f.id)}>{open === r.f.id ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />} Work</Button>}
                       <Button size="sm" variant="outline" onClick={() => openPortal(r.f.id, r.f.full_name || r.f.email || "Facilitator")} title="See and work in their portal exactly like them">
                         <Eye className="h-3.5 w-3.5" /> Open portal
                       </Button>
