@@ -11,6 +11,7 @@ import { formatDate, friendlyError, moduleLabel } from "@/lib/utils";
 import { ComplianceStatusBadge, openComplianceFile, uploadComplianceFile } from "@/pages/qcto/Compliance";
 import { StaffPayPanel, WorkRegisterCard } from "./StaffPayPanel";
 import { LecturerComplianceCard, StaffWorkCard } from "./LecturerWork";
+import { StaffLeaveClaimsCards } from "@/pages/staffportal/LeaveAndClaims";
 import { cn } from "@/lib/utils";
 import { PortalAccessCard } from "@/pages/staffportal/PortalAccessCard";
 import { CoursePicker, saveStaffCourses, useStaffCourses } from "./StaffCourses";
@@ -413,7 +414,7 @@ export default function StaffProfile() {
       {error && <Alert>{error}</Alert>}
       {!editing && (
         <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1">
-          {[["overview", "Profile"], ["hours", "Hours & payslips"], ["work", "Submitted work & lesson plans"], ["teaching", "Teaching & compliance"], ["documents", "Documents"]]
+          {[["overview", "Profile"], ["hours", "Hours, leave & payslips"], ["work", "Submitted work & lesson plans"], ["teaching", "Teaching & compliance"], ["documents", "Documents"]]
             .filter(([k]) => k !== "teaching" || s.user_id)
             .map(([k, label]) => (
               <button key={k} onClick={() => setParams({ tab: k })} className={cn("rounded-lg px-3 py-2 text-sm font-medium", tab === k ? "bg-brand-800 text-white" : "text-slate-600 hover:bg-brand-50")}>{label}</button>
@@ -456,7 +457,7 @@ export default function StaffProfile() {
           <PortalAccessCard staff={s} /></>}
           {tab === "documents" && <DocumentsCard staff={s} warnDays={warn} />}
           {tab === "hours" && <><WorkRegisterCard staff={s} />
-          {hasRole("super_admin") ? <StaffPayPanel staff={s} /> : <Alert tone="gold">Pay and payslips are for Management only.</Alert>}</>}
+          {hasRole("super_admin") ? <><StaffLeaveClaimsCards staffId={s.id} /><StaffPayPanel staff={s} /></> : <Alert tone="gold">Leave, claims, pay and payslips are for Management only.</Alert>}</>}
           {tab === "work" && <StaffWorkCard staffId={s.id} name={`${s.first_names} ${s.surname}`} />}
           {tab === "teaching" && s.user_id && <><LecturerComplianceCard userId={s.user_id} /><TeachingLoad userId={s.user_id} /></>}
         </>

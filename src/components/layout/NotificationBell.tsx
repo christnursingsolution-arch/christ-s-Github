@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, CheckCheck, HandCoins, NotebookPen, CheckCircle2, ClipboardCheck, FileCheck, FileText, Inbox, Megaphone, MessageCircle, UserPlus, Video } from "lucide-react";
+import { Bell, CalendarOff, CheckCheck, HandCoins, NotebookPen, CheckCircle2, ClipboardCheck, FileCheck, FileText, Inbox, Megaphone, MessageCircle, UserPlus, Video } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import type { AppNotification } from "@/lib/types";
@@ -28,6 +28,7 @@ const ICONS: Record<string, typeof Bell> = {
   notice: Megaphone,
   funding: HandCoins,
   lesson_plan: NotebookPen,
+  staff_request: CalendarOff,
 };
 
 export function useNotifications() {

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { BirthdaysCard } from "@/components/BirthdaysCard";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { BriefcaseBusiness, CalendarDays, Clock, FileText, MessagesSquare, Paperclip, Receipt, UserRound } from "lucide-react";
+import { BriefcaseBusiness, CalendarDays, Clock, FileText, MessagesSquare, Paperclip, Receipt, UserRound, CalendarOff } from "lucide-react";
 import { Alert, Badge, Card, CardHeader, EmptyState, PageHeader, Spinner } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
 import { lookup, useGroups, useInstitutionSettings, useModules } from "@/hooks/useReferenceData";
@@ -13,6 +13,7 @@ import { openComplianceFile } from "@/pages/qcto/Compliance";
 import { documentStatus, EMPLOYMENT_LABELS, STAFF_ROLE_LABELS, useStaffDocuments } from "@/pages/staff/staffShared";
 import { activeOn, DAY_NAMES, useTimetable } from "@/pages/timetables/Timetable";
 import { ComplianceStatusBadge } from "@/pages/qcto/Compliance";
+import { MyClaims, MyLeave } from "./LeaveAndClaims";
 import { MessageThread, NewWorkButton, portalError, SubmissionForm, SubmissionList, useStaffMessages, useSubmissions } from "./portalShared";
 
 const TABS = [
@@ -20,6 +21,8 @@ const TABS = [
   { key: "messages", label: "Messages", icon: MessagesSquare },
   { key: "work", label: "My work", icon: BriefcaseBusiness },
   { key: "register", label: "My register", icon: Clock },
+  { key: "leave", label: "Leave", icon: CalendarOff },
+  { key: "claims", label: "Hours claims", icon: Clock },
   { key: "payslips", label: "Payslips & documents", icon: Receipt },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
@@ -84,6 +87,8 @@ export default function MyPortal() {
       )}
       {tab === "work" && <MyWork staffId={s.id} />}
       {tab === "register" && <MyRegister staffId={s.id} />}
+      {tab === "leave" && <MyLeave staffId={s.id} />}
+      {tab === "claims" && <MyClaims staffId={s.id} />}
       {tab === "payslips" && <PayslipsAndDocs staffId={s.id} />}
     </div>
   );

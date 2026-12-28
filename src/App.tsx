@@ -42,6 +42,7 @@ import PlacementDetail from "@/pages/practical/PlacementDetail";
 import MyPortal from "@/pages/staffportal/MyPortal";
 import LessonPlans from "@/pages/staffportal/LessonPlans";
 import Lecturers from "@/pages/staff/Lecturers";
+import StaffRequests from "@/pages/staffportal/LeaveAndClaims";
 import ClassFiles from "@/pages/staff/ClassFiles";
 import MyClassFile from "@/pages/portal/MyClassFile";
 import StaffInbox from "@/pages/staffportal/StaffInbox";
@@ -229,6 +230,7 @@ export default function App() {
               <Route path="timetables" element={<RequireRole roles={STAFF}><Timetable /></RequireRole>} />
               <Route path="class-files" element={<RequireRole roles={["super_admin", "admin", "facilitator"]}><ClassFiles /></RequireRole>} />
               <Route path="my-class-file" element={<RequireRole roles={["student"]}><MyClassFile /></RequireRole>} />
+              <Route path="staff-requests" element={<RequireRole roles={MGMT}><StaffRequests /></RequireRole>} />
               <Route path="lecturers" element={<RequireRole roles={MGMT}><Lecturers /></RequireRole>} />
               <Route path="lesson-plans" element={<RequireRole roles={["super_admin", "admin", "facilitator"]}><LessonPlans /></RequireRole>} />
               <Route path="my-portal" element={<RequireRole roles={["admin", "facilitator", "staff"]}><MyPortal /></RequireRole>} />

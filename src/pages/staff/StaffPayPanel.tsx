@@ -159,7 +159,19 @@ function PayslipForm({ staff, pay, onCancel }: { staff: StaffMember; pay: StaffP
       return round2((data ?? []).reduce((s, r) => s + Number(r.hours), 0));
     },
   });
-  useEffect(() => { if (sheetHours.data !== undefined) setHoursText(String(sheetHours.data)); }, [sheetHours.data]);
+  // An approved monthly hours claim (update 168) wins over the staff register.
+  const claim = useQuery({
+    queryKey: ["staff_hour_claims", staff.id, month, "approved"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("staff_hour_claims" as never).select("total_hours").eq("staff_id", staff.id).eq("month", `${month}-01`).eq("status", "approved").maybeSingle();
+      if (error) return null;
+      return data ? Number((data as { total_hours: number }).total_hours) : null;
+    },
+  });
+  useEffect(() => {
+    if (claim.isLoading || sheetHours.data === undefined) return;
+    setHoursText(String(claim.data ?? sheetHours.data));
+  }, [sheetHours.data, claim.data, claim.isLoading]);
 
   const hourly = pay.pay_type === "hourly";
   const rate = Number(hourly ? pay.hourly_rate ?? 0 : pay.monthly_salary ?? 0);
@@ -207,7 +219,7 @@ function PayslipForm({ staff, pay, onCancel }: { staff: StaffMember; pay: StaffP
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Month" required><Input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} required /></Field>
         {hourly ? (
-          <Field label="Hours" hint={sheetHours.isLoading ? "Adding up the staff register…" : `From the staff register: ${sheetHours.data ?? 0} h. You can change it.`}>
+          <Field label="Hours" hint={sheetHours.isLoading || claim.isLoading ? "Adding up the hours…" : claim.data != null ? `From the approved hours claim: ${claim.data} h (staff register: ${sheetHours.data ?? 0} h). You can change it.` : `From the staff register: ${sheetHours.data ?? 0} h. No approved hours claim for this month. You can change it.`}>
             <Input type="number" min="0" step="0.25" value={hoursText} onChange={(e) => setHoursText(e.target.value)} />
           </Field>
         ) : <Field label="Monthly salary"><Input value={formatRand(rate)} disabled /></Field>}
