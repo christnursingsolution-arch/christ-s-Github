@@ -112,7 +112,7 @@ export const NAV_ITEMS: NavItem[] = [
     summary: "Put work online for a class – textbook, videos, links, notes, tasks – and mark what learners hand in.", planned: [] },
   { key: "class-files", label: "Learner class files", path: "/class-files", icon: FolderOpen, roles: ["super_admin", "admin", "facilitator"], phase: "live", section: "TEACHING",
     summary: "Who filed their class file and who is behind.", planned: [] },
-  { key: "lesson-plans", label: "Lesson plans", path: "/lesson-plans", icon: NotebookPen, roles: ["super_admin", "facilitator"], phase: "live", section: "TEACHING",
+  { key: "lesson-plans", label: "Lesson plans", path: "/lesson-plans", icon: NotebookPen, roles: ["super_admin", "admin", "facilitator"], phase: "live", section: "TEACHING",
     summary: "Facilitators upload their lesson plans; Management sees and reviews them.", planned: [] },
   { key: "assessments", label: "Assessment", path: "/assessments", icon: ClipboardCheck, roles: MARKERS, phase: "live", section: "TEACHING",
     summary: "Marks, competence and moderation.",

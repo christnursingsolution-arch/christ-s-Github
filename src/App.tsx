@@ -230,7 +230,7 @@ export default function App() {
               <Route path="class-files" element={<RequireRole roles={["super_admin", "admin", "facilitator"]}><ClassFiles /></RequireRole>} />
               <Route path="my-class-file" element={<RequireRole roles={["student"]}><MyClassFile /></RequireRole>} />
               <Route path="lecturers" element={<RequireRole roles={MGMT}><Lecturers /></RequireRole>} />
-              <Route path="lesson-plans" element={<RequireRole roles={["super_admin", "facilitator"]}><LessonPlans /></RequireRole>} />
+              <Route path="lesson-plans" element={<RequireRole roles={["super_admin", "admin", "facilitator"]}><LessonPlans /></RequireRole>} />
               <Route path="my-portal" element={<RequireRole roles={["admin", "facilitator", "staff"]}><MyPortal /></RequireRole>} />
               <Route path="staff-inbox" element={<RequireRole roles={MGMT}><StaffInbox /></RequireRole>} />
               <Route path="practical" element={<RequireRole roles={STAFF}><Practical /></RequireRole>} />

@@ -48,7 +48,11 @@ function FacilitatorView() {
     queryFn: async () => {
       const { data, error } = await supabase.from("staff_members").select("*").eq("user_id", actingUserId!).maybeSingle();
       if (error) throw error;
-      return data as StaffMember | null;
+      if (data) return data as StaffMember;
+      // No staff file linked yet: link / make it automatically (update 166).
+      const made = await supabase.rpc("ensure_my_staff_file" as never);
+      if (made.error) return null;
+      return { id: made.data as unknown as string } as StaffMember;
     },
   });
   const plans = useLessonPlans(me.data?.id ?? null, "", "");
@@ -56,7 +60,7 @@ function FacilitatorView() {
   const [viewing, setViewing] = useState<LessonPlanData | null>(null);
   const editingItem = editing && typeof editing === "object" ? (editing as StaffSubmission & { plan?: unknown }) : null;
   if (me.isLoading) return <Spinner />;
-  if (!me.data) return <Alert tone="gold">Your login is not linked to a staff file yet. Ask Management to link it (Staff → your file → Portal login), then you can upload lesson plans.</Alert>;
+  if (!me.data) return <Alert tone="gold">Lesson plans could not open your staff file. Management: run database update 166 in Supabase, then press Ctrl + F5.</Alert>;
   return (
     <Card>
       <CardHeader title="My lesson plans" description="Fill in the lesson plan on the system (the academy's layout), or upload a file."
