@@ -1,7 +1,7 @@
 import { fileNameOf, logActivity } from "@/lib/activity";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, FileUp, Paperclip, Pencil, Plus, Send, Trash2, X } from "lucide-react";
+import { Check, FileUp, Paperclip, Pencil, Plus, Send, Trash2, X, NotebookPen } from "lucide-react";
 import { Alert, Badge, Button, EmptyState, Field, Input, Select, Textarea, type BadgeTone } from "@/components/ui";
 import { lookup, useGroups, useModules } from "@/hooks/useReferenceData";
 import { invokeEmailFunction, supabase } from "@/lib/supabase";
@@ -254,7 +254,7 @@ export function SubmissionForm({ staffId, item, onDone, lessonPlan = false }: { 
 }
 
 /** List of submitted work. reviewer = management (can review); otherwise the staff member's own list. */
-export function SubmissionList({ items, reviewer, staffNames, onEdit }: { items: StaffSubmission[]; reviewer: boolean; staffNames?: Map<string, string>; onEdit?: (s: StaffSubmission) => void }) {
+export function SubmissionList({ items, reviewer, staffNames, onEdit, onOpenPlan }: { items: StaffSubmission[]; reviewer: boolean; staffNames?: Map<string, string>; onEdit?: (s: StaffSubmission) => void; onOpenPlan?: (s: StaffSubmission) => void }) {
   const queryClient = useQueryClient();
   const groups = useGroups();
   const modules = useModules();
@@ -301,6 +301,7 @@ export function SubmissionList({ items, reviewer, staffNames, onEdit }: { items:
                   {WORK_CATEGORIES[s.category] ?? s.category}{g ? ` · ${g.name}` : ""}{m ? ` · ${m.code ?? m.title}` : ""} · {formatDate(s.created_at)}
                 </div>
                 {s.description && <div className="mt-1 whitespace-pre-line text-sm text-slate-700">{s.description}</div>}
+                {onOpenPlan && (s as { plan?: unknown }).plan != null && <button onClick={() => onOpenPlan(s)} className="mr-3 mt-1 inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline"><NotebookPen className="h-4 w-4" /> Open lesson plan</button>}
                 {s.file_path && <button onClick={() => openStaffFile(s.file_path!, `${s.title}${staffNames ? ` – ${staffNames.get(s.staff_id) ?? "staff member"}` : ""}`)} className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline"><Paperclip className="h-4 w-4" /> {s.file_name || "Open file"}</button>}
                 {s.review_comment && <div className={cn("mt-1 text-sm", s.status === "needs_changes" ? "text-red-700" : "text-slate-600")}>Management: {s.review_comment}</div>}
               </div>

@@ -8,6 +8,8 @@ import { supabase } from "@/lib/supabase";
 import type { StaffMember, StaffSubmission, StaffSubmissionStatus } from "@/lib/types";
 import { useStaff } from "@/pages/staff/staffShared";
 import { portalError, SubmissionForm, SubmissionList, WORK_STATUS } from "./portalShared";
+import { LessonPlanForm, LessonPlanViewer, type LessonPlanData } from "./LessonPlanForm";
+import { Upload } from "lucide-react";
 
 function useLessonPlans(staffId: string | null | undefined, status: StaffSubmissionStatus | "", groupId: string) {
   return useQuery({
@@ -50,17 +52,25 @@ function FacilitatorView() {
     },
   });
   const plans = useLessonPlans(me.data?.id ?? null, "", "");
-  const [editing, setEditing] = useState<StaffSubmission | "new" | null>(null);
+  const [editing, setEditing] = useState<StaffSubmission | "new" | "upload" | null>(null);
+  const [viewing, setViewing] = useState<LessonPlanData | null>(null);
+  const editingItem = editing && typeof editing === "object" ? (editing as StaffSubmission & { plan?: unknown }) : null;
   if (me.isLoading) return <Spinner />;
   if (!me.data) return <Alert tone="gold">Your login is not linked to a staff file yet. Ask Management to link it (Staff → your file → Portal login), then you can upload lesson plans.</Alert>;
   return (
     <Card>
-      <CardHeader title="My lesson plans" description="Choose the class and module, attach the file and press “Upload lesson plan”."
-        action={!editing ? <Button size="sm" variant="gold" onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> Upload lesson plan</Button> : undefined} />
-      {editing && <SubmissionForm key={editing === "new" ? "new" : editing.id} staffId={me.data.id} item={editing === "new" ? null : editing} onDone={() => setEditing(null)} lessonPlan />}
+      <CardHeader title="My lesson plans" description="Fill in the lesson plan on the system (the academy's layout), or upload a file."
+        action={!editing ? <div className="flex gap-2">
+          <Button size="sm" variant="gold" onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New lesson plan</Button>
+          <Button size="sm" variant="outline" onClick={() => setEditing("upload")}><Upload className="h-4 w-4" /> Upload a file</Button></div> : undefined} />
+      {editing === "new" && <LessonPlanForm key="new" staffId={me.data.id} item={null} onDone={() => setEditing(null)} />}
+      {editingItem && editingItem.plan != null && <LessonPlanForm key={editingItem.id} staffId={me.data.id} item={editingItem} onDone={() => setEditing(null)} />}
+      {(editing === "upload" || (editingItem && editingItem.plan == null)) &&
+        <SubmissionForm key={editingItem?.id ?? "upload"} staffId={me.data.id} item={editingItem} onDone={() => setEditing(null)} lessonPlan />}
+      {viewing && <LessonPlanViewer plan={viewing} onClose={() => setViewing(null)} />}
       {plans.isLoading ? <Spinner /> : plans.error ? <div className="p-4"><Alert>{portalError(plans.error)}</Alert></div>
         : !(plans.data ?? []).length && !editing ? <EmptyState icon={<NotebookPen className="h-6 w-6" />} title="No lesson plans yet" description="Press “Upload lesson plan” to send your first one to Management." />
-        : <SubmissionList items={plans.data ?? []} reviewer={false} onEdit={(s) => setEditing(s)} />}
+        : <SubmissionList items={plans.data ?? []} reviewer={false} onEdit={(s) => setEditing(s)} onOpenPlan={(s) => setViewing((s as { plan?: LessonPlanData }).plan!)} />}
     </Card>
   );
 }
@@ -74,6 +84,7 @@ function ManagementView() {
   const plans = useLessonPlans(staffId || undefined, status, groupId);
   const names = useMemo(() => new Map((staff.data ?? []).map((s) => [s.id, `${s.first_names} ${s.surname}`])), [staff.data]);
   const waiting = (plans.data ?? []).filter((p) => p.status === "submitted").length;
+  const [viewing, setViewing] = useState<LessonPlanData | null>(null);
   return (
     <Card>
       <CardHeader title={`Lesson plans${waiting ? ` · ${waiting} to review` : ""}`} description="Newest first. You also get a notification in the bell when a facilitator uploads one." />
@@ -93,7 +104,8 @@ function ManagementView() {
       </div>
       {plans.isLoading ? <Spinner /> : plans.error ? <div className="p-4"><Alert>{portalError(plans.error)}</Alert></div>
         : !(plans.data ?? []).length ? <EmptyState icon={<NotebookPen className="h-6 w-6" />} title="No lesson plans" description="Lesson plans uploaded by facilitators show here." />
-        : <SubmissionList items={plans.data ?? []} reviewer staffNames={names} />}
+        : <SubmissionList items={plans.data ?? []} reviewer staffNames={names} onOpenPlan={(s) => setViewing((s as { plan?: LessonPlanData }).plan!)} />}
+      {viewing && <LessonPlanViewer plan={viewing} onClose={() => setViewing(null)} />}
     </Card>
   );
 }
