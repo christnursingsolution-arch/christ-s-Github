@@ -36,7 +36,8 @@ export default function Dashboard() {
   });
 
   const s = stats.data;
-  const actions = needsAction(s, approvals);
+  // Lecturers: no office to-do list (logins, photos, payment plans…) – only Management / Admin.
+  const actions = isAdmin ? needsAction(s, approvals) : [];
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const first = profile?.full_name?.split(" ")[0];
@@ -62,7 +63,7 @@ export default function Dashboard() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
         <Link to="/students"><StatTile tone="dark" label="Active learners" value={n(s?.active)} note={s?.total != null ? `of ${s.total} registered` : undefined} /></Link>
         {isAdmin && <Link to="/admissions"><StatTile tone="gold" label="Applications" value={s ? (s.provisional ?? 0) + (s.waiting ?? 0) : undefined} note={s ? `${s.provisional ?? 0} provisional · ${s.waiting ?? 0} new – need a decision` : undefined} /></Link>}
-        <Link to={isAdmin ? "/documents" : "/students"}><StatTile label="Documents outstanding" value={n(s?.docs)} note="across all learner files" /></Link>
+        {isAdmin && <Link to="/documents"><StatTile label="Documents outstanding" value={n(s?.docs)} note="across all learner files" /></Link>}
         {isMgmt && <Link to="/finance"><StatTile tone={s?.tuition?.overdue ? "red" : "plain"} label="Tuition outstanding" value={s?.tuition ? formatRand(s.tuition.outstanding) : s ? "—" : undefined} note={s?.tuition ? `${formatRand(s.tuition.overdue)} overdue` : undefined} /></Link>}
         {isMgmt && <Link to="/qcto"><StatTile label="QCTO readiness" value={qcto.loading ? undefined : `${qcto.pct}%`} note={qcto.loading ? undefined : `${qcto.counts.missing} item${qcto.counts.missing === 1 ? "" : "s"} missing`} /></Link>}
         <Link to="/timetables"><StatTile label="Classes this week" value={week.data ? classes.filter((c) => c.kind !== "no_class").length : undefined}
@@ -71,7 +72,7 @@ export default function Dashboard() {
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
-          <Card>
+          {isAdmin && <Card>
             <CardHeader title="Needs action" description="Everything waiting for someone, from every part of the system. Open a row to do it." />
             {stats.isLoading ? <Spinner /> : !actions.length ? (
               <p className="flex items-center gap-2 px-5 py-6 text-sm text-brand-700"><CheckCircle2 className="h-5 w-5" /> Nothing waiting. Well done!</p>
@@ -91,7 +92,7 @@ export default function Dashboard() {
                 </tbody>
               </table>
             )}
-          </Card>
+          </Card>}
 
           <Card>
             <CardHeader title="This week on the calendar"
@@ -118,7 +119,7 @@ export default function Dashboard() {
             )}
           </Card>
 
-          <Card>
+          {isAdmin && <Card>
             <CardHeader
               title="Recently enrolled"
               action={<Link to="/students" className="flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline">Learner files <ArrowRight className="h-4 w-4" /></Link>}
@@ -142,7 +143,7 @@ export default function Dashboard() {
                 ))}
               </ul>
             )}
-          </Card>
+          </Card>}
         </div>
 
         <div className="space-y-6">

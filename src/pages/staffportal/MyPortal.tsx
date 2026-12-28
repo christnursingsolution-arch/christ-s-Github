@@ -31,7 +31,12 @@ function useMyStaffFile(userId?: string) {
     queryFn: async () => {
       const { data, error } = await supabase.from("staff_members").select("*").eq("user_id", userId!).maybeSingle();
       if (error) throw error;
-      return data as StaffMember | null;
+      if (data) return data as StaffMember;
+      // Not linked yet: link the staff file with the same email, or make one (update 166).
+      const made = await supabase.rpc("ensure_my_staff_file" as never);
+      if (made.error) return null;
+      const again = await supabase.from("staff_members").select("*").eq("user_id", userId!).maybeSingle();
+      return (again.data ?? { id: made.data as unknown as string, first_names: "", surname: "" }) as StaffMember;
     },
   });
 }

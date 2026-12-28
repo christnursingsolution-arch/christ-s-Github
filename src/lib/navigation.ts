@@ -3,6 +3,7 @@ import {
   FolderOpen, GraduationCap, HeartPulse, Mail, History, House, LayoutDashboard, Megaphone, Video, Wallet as WalletIcon, CalendarRange, UserRoundCheck, ScanLine, Settings, ShieldCheck, UserCheck, UserPlus, Users, Wallet,
   type LucideIcon,
   FileSignature,
+  Receipt,
   Laptop,
   Gauge,
   Landmark,
@@ -76,6 +77,8 @@ export const NAV_ITEMS: NavItem[] = [
     summary: "Your textbook, videos, links, notes and tasks to hand in.", planned: [] },
   { key: "my-forms", label: "My Signed Forms", path: "/my-forms", icon: FileSignature, roles: ["student"], phase: "live", inHub: "home", notOnline: true,
     summary: "Forms you signed: early departures, warnings, code of conduct, terms and conditions.", planned: [] },
+  { key: "my-payslips", label: "My payslips", path: "/my-portal?tab=payslips", icon: Receipt, roles: ["admin", "facilitator", "staff"], phase: "live", section: "TEACHING",
+    summary: "Your payslips: open, print or save them as PDF.", planned: [] },
   { key: "my-portal", label: "My Staff Portal", path: "/my-portal", icon: BriefcaseBusiness, roles: ["admin", "facilitator", "staff"], phase: "live", inHub: "home",
     summary: "Your own staff portal: messages, work, register and payslips.", planned: [] },
   // LEARNERS
