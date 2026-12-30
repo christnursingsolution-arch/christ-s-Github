@@ -81,7 +81,7 @@ export function SendUpToDateButton({ studentId, size = "sm" }: { studentId: stri
       {open && (
         <div className="mt-2 w-full max-w-xl space-y-2 rounded-xl border border-brand-200 bg-brand-50/50 p-3 text-left">
           <div className="text-sm font-semibold text-brand-900">Thank the learner: their school fees are up to date</div>
-          <p className="text-xs text-slate-600">They get “✓ Your school fees are up to date”, this message, the total paid, the payments we received (with dates), the next payment and a PDF statement. It is not sent if something is still outstanding.</p>
+          <p className="text-xs text-slate-600">Up to date means nothing is late – not that the course is fully paid. The email says “up to date”, “paid up to June 2027 – 6 months in advance” or “fully paid”, whichever is true. It includes their invoice (every month: Paid / Paid in advance / Next payment), the payments received with dates, the next payment, and the invoice as a PDF. It is not sent if something is still outstanding.</p>
           <Textarea rows={4} value={message} onChange={(e) => setMessage(e.target.value)} />
           <div className="flex gap-2">
             <Button size="sm" variant="gold" disabled={busy} onClick={send}>{busy ? "Sending…" : "Send email now"}</Button>

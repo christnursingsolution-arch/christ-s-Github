@@ -753,7 +753,8 @@ function historyHtml(hist: PayHist[], monthly: boolean) {
  * School fees statement as a PDF (attached to payment reminders). Made with pdf-lib; if the library
  * cannot be loaded the reminder email still goes, just without the PDF.
  */
-async function statementPdf(o: { institution: string; logoUrl: string | null; settings: any; st: any; schedule: any[]; overdue: number; total: number; next: any; monthly: boolean; history?: PayHist[] }) {
+async function statementPdf(o: { institution: string; logoUrl: string | null; settings: any; st: any; schedule: any[]; overdue: number; total: number; next: any; monthly: boolean; history?: PayHist[];
+  /** "Fees up to date" invoice: every month with Paid / Paid in advance / Next payment, outstanding R 0. */ paid?: { invoiceNo?: string | null } }) {
   try {
     const { PDFDocument, StandardFonts, rgb } = await import("npm:pdf-lib@1.17.1");
     const doc = await PDFDocument.create();
@@ -787,7 +788,8 @@ async function statementPdf(o: { institution: string; logoUrl: string | null; se
     if (o.settings?.physical_address) text(String(o.settings.physical_address).replace(/\s*\n\s*/g, ", "), x0, 756, 9, font, grey);
     page.drawRectangle({ x: M, y: 735, width: W - 2 * M, height: 1.5, color: green });
 
-    text("SCHOOL FEES STATEMENT", M, 708, 14, bold, green);
+    text(o.paid ? "INVOICE - SCHOOL FEES UP TO DATE" : "SCHOOL FEES STATEMENT", M, 708, 14, bold, green);
+    if (o.paid?.invoiceNo) right(`Invoice ${o.paid.invoiceNo}`, W - M, 692, 9, font, grey);
     right(`Date: ${short(new Date().toISOString())}`, W - M, 708, 10);
     text(`${o.st.first_names ?? ""} ${o.st.surname ?? ""}`, M, 688, 11, bold);
     text(`Student number: ${o.st.student_number ?? ""}    Payment reference: ${payRef(o.st)}`, M, 673, 10, font, grey);
@@ -802,9 +804,18 @@ async function statementPdf(o: { institution: string; logoUrl: string | null; se
     right("Paid", cols[3] + 20, y, 10, bold, white); right("Still owing", cols[4] - 6, y, 10, bold, white);
     y -= 26;
     const late = o.schedule.filter((x) => x.status === "overdue" && Number(x.balance) > 0);
-    const rows = [...late.map((x) => ({ x, now: false })), ...(o.next && !late.includes(o.next) ? [{ x: o.next, now: true }] : [])];
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const rows = o.paid ? o.schedule.map((x) => ({ x, now: x === o.next }))
+      : [...late.map((x) => ({ x, now: false })), ...(o.next && !late.includes(o.next) ? [{ x: o.next, now: true }] : [])];
     for (const { x, now } of rows) {
+      if (o.paid && y < 120) { page = doc.addPage([595.28, 841.89]); y = 790; }
       text(o.monthly ? `School fees for ${month(x.window_opens)} (month ${x.instalment})` : "Tuition fee", M + 6, y, 10);
+      if (o.paid) {
+        const done = Number(x.balance) <= 0;
+        const ahead = done && String(x.window_opens).slice(0, 10) > todayIso;
+        text(done ? (ahead ? "Paid in advance - thank you" : "Paid - thank you") : now ? `Next payment - pay ${short(x.window_opens)} to ${short(x.due_date)}` : "Not due yet",
+          M + 6, y - 12, 8.5, done ? bold : font, done ? green : grey);
+      } else
       text(now ? `Pay by ${short(x.due_date)}` : `Was due ${short(x.due_date)} - late`, M + 6, y - 12, 8.5, font, now ? grey : red);
       right(rand(Number(x.amount)), cols[1] + 20, y, 10);
       right(Number(x.penalty) > 0 ? rand(Number(x.penalty)) : "-", cols[2] + 20, y, 10, font, Number(x.penalty) > 0 ? red : black);
@@ -812,7 +823,7 @@ async function statementPdf(o: { institution: string; logoUrl: string | null; se
       right(rand(Number(x.balance)), cols[4] - 6, y, 10, bold);
       page.drawLine({ start: { x: M, y: y - 18 }, end: { x: W - M, y: y - 18 }, thickness: 0.5, color: rgb(0.85, 0.87, 0.9) });
       y -= 32;
-      if (y < 200) break;
+      if (!o.paid && y < 200) break;
     }
     const lateFees = late.reduce((n, x) => n + Number(x.penalty), 0);
     y -= 4;
@@ -820,8 +831,14 @@ async function statementPdf(o: { institution: string; logoUrl: string | null; se
       text("Outstanding (late months, incl. late fees)", M + 6, y, 10, bold); right(rand(o.overdue), cols[4] - 6, y, 10, bold, red); y -= 16;
       if (lateFees > 0) { text("Of which late fees", M + 6, y, 9.5, font, grey); right(rand(lateFees), cols[4] - 6, y, 9.5, font, grey); y -= 16; }
     }
+    if (o.paid && y < 200) { page = doc.addPage([595.28, 841.89]); y = 790; }
     page.drawRectangle({ x: M, y: y - 7, width: W - 2 * M, height: 22, color: rgb(0.93, 0.99, 0.95) });
+    if (o.paid) {
+      text("OUTSTANDING TODAY", M + 6, y, 11, bold, green); right(rand(0), cols[4] - 6, y, 11, bold, green);
+      if (o.next) { y -= 18; text(`Next payment: ${rand(Number(o.next.balance))} - pay ${short(o.next.window_opens)} to ${short(o.next.due_date)}`, M + 6, y, 10); }
+    } else {
     text("TOTAL TO PAY NOW", M + 6, y, 11, bold, green); right(rand(o.total), cols[4] - 6, y, 11, bold, green);
+    }
     y -= 40;
 
     // Payments received: the date of each payment and the months it went to.
@@ -868,7 +885,7 @@ async function statementPdf(o: { institution: string; logoUrl: string | null; se
     const bytes = await doc.save();
     let bin = "";
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    const name = `School fees statement ${String(o.st.student_number ?? "")} ${payRef(o.st)}.pdf`.replace(/[^\w.\- ]+/g, "_");
+    const name = `${o.paid ? "Invoice - school fees up to date" : "School fees statement"} ${String(o.st.student_number ?? "")} ${payRef(o.st)}.pdf`.replace(/[^\w.\- ]+/g, "_");
     return { name, content: btoa(bin) };
   } catch (e) {
     console.error("statement PDF failed", e);
@@ -1885,34 +1902,60 @@ Deno.serve(async (req) => {
       const schedule = (rows ?? []) as any[];
       const overdue = Math.round(schedule.filter((x) => x.status === "overdue").reduce((n, x) => n + Number(x.balance), 0) * 100) / 100;
       if (overdue > 0) return json({ error: `Not sent: ${st.first_names} still has ${rand(overdue)} outstanding. Use “Email outstanding fees” instead.` }, 400);
-      const next = schedule.find((x) => (x.status === "open" || x.status === "upcoming") && Number(x.balance) > 0) ?? null;
+      const next = schedule.find((x) => Number(x.balance) > 0) ?? null;
       const history = await paymentHistory(db, st.id, schedule);
       const paid = Math.round(history.reduce((n, h) => n + Number(h.amount), 0) * 100) / 100;
       const left = Math.round(schedule.reduce((n, x) => n + Math.max(0, Number(x.balance)), 0) * 100) / 100;
+      const monthly = plan.plan === "monthly";
+      // Up to date ≠ fully paid: paid up to the last month in a row that has nothing left, maybe months in advance.
+      const todayIso = new Date().toISOString().slice(0, 10);
+      let upTo: any = null;
+      for (const x of schedule) { if (Number(x.balance) > 0) break; upTo = x; }
+      const ahead = schedule.filter((x) => Number(x.balance) <= 0 && String(x.window_opens).slice(0, 10) > todayIso).length;
+      const upToWord = upTo ? monthWord(upTo.window_opens) : "";
+      const headline = left <= 0 ? "Your school fees are fully paid"
+        : ahead > 0 && monthly ? `Your school fees are paid up to ${upToWord} – ${ahead} month${ahead === 1 ? "" : "s"} in advance`
+        : "Your school fees are up to date";
+      const subline = left <= 0 ? "Thank you! Your course fees are paid in full. Nothing is outstanding."
+        : ahead > 0 && monthly ? `Thank you for paying ahead. Nothing is outstanding, and you don't need to pay again until ${next ? fmtDate(next.window_opens) : "your next month"}.`
+        : `Thank you for paying on time. Nothing is outstanding on your account today${upToWord && monthly ? ` – you are paid up to ${upToWord}` : ""}.`;
+      // The learner's latest invoice (not a quotation, not cancelled).
+      const { data: invs } = await db.from("invoices").select("*").eq("student_id", st.id).eq("cancelled", false).order("issue_date", { ascending: false }).limit(5);
+      const inv = ((invs ?? []) as any[]).find((x) => x.doc_type !== "quotation") ?? null;
       const me = await callerName();
       const contact = [settings?.contact_phone, settings?.contact_email].filter(Boolean).map((x: string) => esc(x)).join(" · ");
       const cell = "padding:6px 10px;border-bottom:1px solid #e2e8f0";
+      const status = (x: any) => Number(x.balance) <= 0
+        ? `<span style="color:#065f46;font-weight:bold">${String(x.window_opens).slice(0, 10) > todayIso ? "Paid in advance ✓" : "Paid ✓"}</span>`
+        : x === next ? `Next payment – pay ${fmtDate(x.window_opens)} to ${fmtDate(x.due_date)}` : `<span style="color:#64748b">Not due yet</span>`;
+      const invRows = schedule.map((x) => `<tr><td style="${cell}">${monthly ? `${esc(monthWord(x.window_opens))} (month ${x.instalment})` : "Tuition fee"}</td>
+        <td style="${cell};text-align:right">${rand(Number(x.total_due ?? x.amount))}</td><td style="${cell};text-align:right">${Number(x.paid) > 0 ? rand(Number(x.paid)) : "–"}</td>
+        <td style="${cell};text-align:right">${rand(Math.max(0, Number(x.balance)))}</td><td style="${cell}">${status(x)}</td></tr>`).join("");
       const histRows = history.slice(-12).map((h) => `<tr><td style="${cell}">${fmtDate(h.date)}</td><td style="${cell};text-align:right">${rand(Number(h.amount))}</td><td style="${cell}">${esc(h.reference ?? "")}</td></tr>`).join("");
       const words = messageT ? textToHtml(messageT.replace(/\{name\}/g, String(st.first_names ?? ""))) : "";
       const inner = `<p>Dear ${esc(st.first_names)},</p>
         <div style="margin:14px 0;padding:14px 16px;border-radius:10px;background:#ecfdf5;border:1px solid #a7f3d0">
-          <div style="font-size:18px;font-weight:bold;color:#065f46">✓ Your school fees are up to date</div>
-          <div style="color:#065f46">Thank you for paying on time. Nothing is outstanding on your account today (${fmtDate(new Date().toISOString())}).</div>
+          <div style="font-size:18px;font-weight:bold;color:#065f46">✓ ${esc(headline)}</div>
+          <div style="color:#065f46">${esc(subline)}</div>
         </div>
         ${words}
         <table style="border-collapse:collapse;margin:10px 0;font-size:14px">
           <tr><td style="${cell}">Student number</td><td style="${cell};font-weight:bold">${esc(st.student_number ?? "")}</td></tr>
+          ${upToWord && monthly ? `<tr><td style="${cell}">Paid up to</td><td style="${cell};font-weight:bold;color:#065f46">${esc(upToWord)}${ahead ? ` (${ahead} month${ahead === 1 ? "" : "s"} in advance)` : ""}</td></tr>` : ""}
           <tr><td style="${cell}">Total paid so far</td><td style="${cell};font-weight:bold">${rand(paid)}</td></tr>
-          <tr><td style="${cell}">Outstanding today</td><td style="${cell};font-weight:bold;color:#065f46">R 0.00</td></tr>
+          <tr><td style="${cell}">Outstanding today</td><td style="${cell};font-weight:bold;color:#065f46">${rand(0)}</td></tr>
           ${next ? `<tr><td style="${cell}">Next payment</td><td style="${cell};font-weight:bold">${rand(Number(next.balance))} – pay between ${fmtDate(next.window_opens)} and ${fmtDate(next.due_date)}</td></tr>` : ""}
-          ${left > 0 ? `<tr><td style="${cell}">Still to pay for the course</td><td style="${cell}">${rand(left)}</td></tr>` : `<tr><td style="${cell}">Course fees</td><td style="${cell};font-weight:bold;color:#065f46">Fully paid ✓</td></tr>`}
+          <tr><td style="${cell}">${left > 0 ? "Still to pay for the course (later months)" : "Course fees"}</td><td style="${cell};font-weight:bold${left > 0 ? "" : ";color:#065f46"}">${left > 0 ? rand(left) : "Fully paid ✓"}</td></tr>
         </table>
+        <p style="margin:16px 0 4px;font-weight:bold">Your invoice – school fees${inv ? ` (invoice ${esc(inv.invoice_number)})` : ""}</p>
+        <table style="border-collapse:collapse;font-size:13px"><tr><th style="${cell};text-align:left">Month</th><th style="${cell};text-align:right">Fee</th><th style="${cell};text-align:right">Paid</th><th style="${cell};text-align:right">Still owing</th><th style="${cell};text-align:left">Status</th></tr>${invRows}</table>
         ${histRows ? `<p style="margin:16px 0 4px;font-weight:bold">Payments we received${history.length > 12 ? " (last 12)" : ""}</p>
           <table style="border-collapse:collapse;font-size:14px"><tr><th style="${cell};text-align:left">Date</th><th style="${cell};text-align:right">Amount</th><th style="${cell};text-align:left">Reference</th></tr>${histRows}</table>` : ""}
-        <p>Your statement is attached as a PDF. Please keep it for your records.</p>`;
-      const html = layout(institution, logoUrl, inner + signOff(me.name, institution, contact), `${esc(institution)} · school fees statement for student ${esc(st.student_number)}`);
-      const subject = left > 0 ? `Thank you – your school fees are up to date` : `Thank you – your school fees are fully paid`;
-      const pdf = await statementPdf({ institution, logoUrl, settings, st, schedule, overdue: 0, total: Number(next?.balance ?? 0), next, monthly: plan.plan === "monthly", history });
+        <p>Your up-to-date invoice is attached as a PDF. Please keep it for your records.</p>`;
+      const html = layout(institution, logoUrl, inner + signOff(me.name, institution, contact), `${esc(institution)} · school fees invoice for student ${esc(st.student_number)}`);
+      const subject = left <= 0 ? "Thank you – your school fees are fully paid"
+        : ahead > 0 && monthly ? `Thank you – school fees paid up to ${upToWord}` : "Thank you – your school fees are up to date";
+      const pdf = await statementPdf({ institution, logoUrl, settings, st, schedule, overdue: 0, total: 0, next, monthly, history, paid: { invoiceNo: inv?.invoice_number ?? null } });
       const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
         { email: st.email, name: `${st.first_names} ${st.surname}` }, settings?.contact_email ?? null, subject, html, pdf ? { attachment: [pdf] } : {});
       const logRow = { application_id: null, student_id: st.id, email_type: "fees-up-to-date", to_email: st.email, subject, success: r.ok, error: r.error,
