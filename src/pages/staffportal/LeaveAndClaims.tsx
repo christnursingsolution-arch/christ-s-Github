@@ -75,8 +75,18 @@ function LeaveBalance({ staffId }: { staffId: string }) {
       return new Map(((data ?? []) as unknown as { leave_type: string; days: number }[]).map((r) => [r.leave_type, Number(r.days)]));
     },
   });
+  // Annual leave is earned: 1 day for every 16 days worked (update 170).
+  const earned = useQuery({
+    queryKey: ["leave_earned", staffId, year],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("leave_earned" as never, { _staff_id: staffId, _year: year } as never);
+      if (error) return null;
+      const r = ((data ?? []) as unknown as { days_worked: number; auto_days: number; manual_days: number; every_days: number; earned: number }[])[0];
+      return r ? { worked: Number(r.days_worked), auto: Number(r.auto_days), manual: Number(r.manual_days), every: Number(r.every_days), earned: Number(r.earned) } : null;
+    },
+  });
   const s = settings.data as { annual_leave_days?: number; sick_leave_days?: number; family_leave_days?: number } | null | undefined;
-  const rows: [string, number][] = [["annual", Number(s?.annual_leave_days ?? 15)], ["sick", Number(s?.sick_leave_days ?? 10)], ["family", Number(s?.family_leave_days ?? 3)]];
+  const rows: [string, number][] = [["annual", earned.data ? earned.data.earned : Number(s?.annual_leave_days ?? 15)], ["sick", Number(s?.sick_leave_days ?? 10)], ["family", Number(s?.family_leave_days ?? 3)]];
   return (
     <div className="grid gap-3 p-5 sm:grid-cols-3">
       {rows.map(([k, allowed]) => {
@@ -86,7 +96,8 @@ function LeaveBalance({ staffId }: { staffId: string }) {
           <div key={k} className="rounded-xl border border-slate-200 p-3">
             <div className="text-xs font-semibold uppercase text-slate-500">{LEAVE_TYPES[k]} {year}</div>
             <div className={`text-2xl font-bold ${left <= 0 ? "text-red-700" : "text-brand-900"}`}>{left} <span className="text-sm font-normal text-slate-500">days left</span></div>
-            <div className="text-xs text-slate-500">{used} taken of {allowed}</div>
+            <div className="text-xs text-slate-500">{used} taken of {allowed}{k === "annual" ? (earned.data ? ` earned` : " (run update 170)") : ""}</div>
+            {k === "annual" && earned.data && <div className="text-xs text-slate-500">{earned.data.worked} days worked{earned.data.manual ? ` (${earned.data.auto} from registers + ${earned.data.manual} added by Management)` : ""} ÷ {earned.data.every} = {earned.data.earned} day{earned.data.earned === 1 ? "" : "s"} · next day after {Math.ceil((earned.data.earned + 1) * earned.data.every - earned.data.worked)} more days worked</div>}
           </div>
         );
       })}
@@ -143,7 +154,7 @@ function Decide({ table, id }: { table: "staff_leave" | "staff_hour_claims"; id:
     setBusy(false);
     if (error) return alert(err168(error));
     void qc.invalidateQueries({ queryKey: [table] });
-    void qc.invalidateQueries({ queryKey: ["leave_taken"] });
+    void qc.invalidateQueries({ queryKey: ["leave_taken"] }); void qc.invalidateQueries({ queryKey: ["leave_earned"] });
   }
   return (
     <>
@@ -296,6 +307,79 @@ export function MyClaims({ staffId }: { staffId: string }) {
 // ---------------------------------------------------------------------
 // Management side
 // ---------------------------------------------------------------------
+/** Management: days worked added by hand (e.g. before the system) and leave already taken, for the leave balance. */
+function WorkedDaysCard({ staffId }: { staffId: string }) {
+  const qc = useQueryClient();
+  const year0 = new Date().getFullYear();
+  const list = useQuery({
+    queryKey: ["staff_worked_days", staffId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("staff_worked_days" as never).select("*").eq("staff_id", staffId).order("year", { ascending: false }).order("created_at", { ascending: false });
+      if (error) throw error;
+      return data as unknown as { id: string; year: number; days: number; note: string | null; created_at: string }[];
+    },
+  });
+  const [mode, setMode] = useState<"" | "days" | "leave">("");
+  const [f, setF] = useState({ year: String(year0), days: "", note: "", leave_type: "annual", start_date: "", end_date: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const refresh = () => { ["staff_worked_days", "leave_earned", "leave_taken", "staff_leave"].forEach((k) => void qc.invalidateQueries({ queryKey: [k] })); };
+  const err170 = (e: unknown) => (/staff_worked_days|leave_earned|schema cache/i.test(String((e as { message?: string })?.message ?? e)) ? "Run database update 170 in Supabase first." : err168(e));
+
+  async function save() {
+    setError("");
+    const days = Number(f.days);
+    if (!days) return setError("How many days?");
+    setBusy(true);
+    const { error } = mode === "days"
+      ? await supabase.from("staff_worked_days" as never).insert({ staff_id: staffId, year: Number(f.year), days, note: f.note.trim() || null } as never)
+      : await supabase.from("staff_leave" as never).insert({ staff_id: staffId, leave_type: f.leave_type, start_date: f.start_date, end_date: f.end_date || f.start_date, days, status: "approved", reason: f.note.trim() || "Recorded by Management (leave taken earlier)" } as never);
+    setBusy(false);
+    if (error) return setError(err170(error));
+    setMode(""); setF({ ...f, days: "", note: "", start_date: "", end_date: "" }); refresh();
+  }
+  async function remove(id: string) {
+    if (!confirm("Remove these days?")) return;
+    const { error } = await supabase.from("staff_worked_days" as never).delete().eq("id", id);
+    if (error) return alert(err170(error));
+    refresh();
+  }
+  return (
+    <Card>
+      <CardHeader title="Days worked for leave" description="Annual leave = 1 day for every 16 days worked. Days are counted automatically from the class registers they took and the staff work register. Add days worked before the system, or leave already taken, by hand."
+        action={!mode ? <div className="flex gap-2"><Button size="sm" variant="gold" onClick={() => setMode("days")}><Plus className="h-4 w-4" /> Add days worked</Button><Button size="sm" variant="outline" onClick={() => setMode("leave")}>Record leave already taken</Button></div> : undefined} />
+      {mode && (
+        <div className="space-y-3 border-y border-gold-200 bg-gold-50/50 p-5">
+          {mode === "days" ? (
+            <div className="grid gap-3 sm:grid-cols-4">
+              <Field label="Year"><Input type="number" min="2000" max="2100" value={f.year} onChange={(e) => setF({ ...f, year: e.target.value })} /></Field>
+              <Field label="Days worked" hint="Use a minus to correct, e.g. -2."><Input type="number" step="0.5" value={f.days} onChange={(e) => setF({ ...f, days: e.target.value })} /></Field>
+              <Field label="Note" className="sm:col-span-2"><Input value={f.note} placeholder="e.g. Jan – Oct 2026, before the system" onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
+            </div>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-5">
+              <Field label="Type"><Select value={f.leave_type} onChange={(e) => setF({ ...f, leave_type: e.target.value })}>{Object.entries(LEAVE_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
+              <Field label="First day"><Input type="date" value={f.start_date} onChange={(e) => setF({ ...f, start_date: e.target.value, days: f.days || String(weekdays(e.target.value, f.end_date || e.target.value) || "") })} /></Field>
+              <Field label="Last day"><Input type="date" value={f.end_date} min={f.start_date} onChange={(e) => setF({ ...f, end_date: e.target.value, days: String(weekdays(f.start_date, e.target.value) || f.days) })} /></Field>
+              <Field label="Working days"><Input type="number" step="0.5" min="0.5" value={f.days} onChange={(e) => setF({ ...f, days: e.target.value })} /></Field>
+              <Field label="Note"><Input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
+            </div>
+          )}
+          {error && <Alert>{error}</Alert>}
+          <div className="flex gap-2"><Button variant="gold" loading={busy} disabled={mode === "leave" && !f.start_date} onClick={save}>Save</Button><Button variant="ghost" onClick={() => setMode("")}>Cancel</Button></div>
+        </div>
+      )}
+      {list.isLoading ? <Spinner /> : list.error ? <div className="p-4"><Alert>{err170(list.error)}</Alert></div>
+        : !list.data?.length ? <p className="px-5 py-4 text-sm text-slate-500">No days added by hand – only the registers are counted.</p>
+        : <ul className="divide-y divide-slate-100">{list.data.map((w) => (
+            <li key={w.id} className="flex items-center justify-between px-5 py-2 text-sm">
+              <span><strong>{w.year}</strong> · {Number(w.days) > 0 ? "+" : ""}{Number(w.days)} days worked{w.note ? ` – ${w.note}` : ""} <span className="text-xs text-slate-400">added {formatDate(w.created_at)}</span></span>
+              <button className="text-slate-400 hover:text-red-600" title="Remove" onClick={() => remove(w.id)}><Trash2 className="h-4 w-4" /></button>
+            </li>))}</ul>}
+    </Card>
+  );
+}
+
 export function StaffLeaveClaimsCards({ staffId }: { staffId?: string }) {
   const [status, setStatus] = useState(staffId ? "" : "pending");
   const leave = useLeave(staffId, status || undefined);
@@ -310,6 +394,7 @@ export function StaffLeaveClaimsCards({ staffId }: { staffId?: string }) {
   return (
     <div className="space-y-6">
       {staffId && <Card><CardHeader title="Leave days left" /><LeaveBalance staffId={staffId} /></Card>}
+      {staffId && <WorkedDaysCard staffId={staffId} />}
       <Card>
         <CardHeader title={`Leave requests${!staffId && leave.data ? ` · ${leave.data.length}` : ""}`} action={filter} />
         {leave.isLoading ? <Spinner /> : leave.error ? <div className="p-4"><Alert>{err168(leave.error)}</Alert></div>
