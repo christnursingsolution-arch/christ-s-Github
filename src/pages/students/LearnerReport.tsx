@@ -13,7 +13,7 @@ import { lookup, useGroups, useInstitutionSettings, useModules, useQualification
 import { sendLoginEmail, supabase } from "@/lib/supabase";
 import { useMySignature } from "@/lib/staffSignature";
 import type { Assessment, AssessmentResult, LearnerHours } from "@/lib/types";
-import { ASSESSMENT_TYPE_LABELS, formatDate, formatHours, formatRand, friendlyError, fullName, OUTCOME_LABELS, STATUS_LABELS } from "@/lib/utils";
+import { formatDate, formatHours, formatRand, friendlyError, fullName, OUTCOME_LABELS, STATUS_LABELS , assessmentKind } from "@/lib/utils";
 import { useStudentFile } from "./StudentProfile";
 
 const GREEN = "#0A4502";
@@ -251,7 +251,7 @@ export default function LearnerReport() {
                       <td className="whitespace-nowrap pr-2">{formatDate(a.assessment_date)}</td>
                       <td className="pr-2">{m ? (m.code || m.title) : "General"}</td>
                       <td className="pr-2">{a.title}{a.attempt > 1 ? " (re-assessment)" : ""}</td>
-                      <td className="pr-2">{ASSESSMENT_TYPE_LABELS[a.assessment_type]?.split(" (")[0]}</td>
+                      <td className="pr-2">{assessmentKind(a)}</td>
                       <td className="whitespace-nowrap pr-2">{r.status === "absent" ? "Absent" : r.status === "exempt" ? "Exempt" : r.marks != null ? `${Number(r.marks)}/${Number(a.total_marks)} (${Number(r.percent)}%)` : "—"}</td>
                       <td>{r.outcome ? OUTCOME_LABELS[r.outcome] : "—"}</td>
                     </tr>

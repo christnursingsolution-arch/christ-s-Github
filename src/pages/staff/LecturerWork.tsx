@@ -1,7 +1,11 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { NotebookPen } from "lucide-react";
-import { Alert, Card, CardHeader, EmptyState, Select, Spinner } from "@/components/ui";
+import { ClipboardCheck, NotebookPen } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Alert, Badge, Card, CardHeader, EmptyState, Select, Spinner } from "@/components/ui";
+import { assessmentKind, formatDate, moduleLabel } from "@/lib/utils";
+import type { Assessment } from "@/lib/types";
+import { lookup, useModules } from "@/hooks/useReferenceData";
 import { useGroupModules, useGroups } from "@/hooks/useReferenceData";
 import { supabase } from "@/lib/supabase";
 import type { StaffSubmission } from "@/lib/types";
@@ -55,6 +59,72 @@ export function LecturerComplianceCard({ userId }: { userId: string }) {
             <option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option>
           </Select></div>} />
       {!c ? <Spinner /> : <ComplianceDetail c={c} groupName={groupName} />}
+    </Card>
+  );
+}
+
+type TestRow = Assessment & { assessment_results: { status: string; outcome: string | null; percent: number | null }[] };
+
+/** Management: every test / assessment this facilitator captured, with how many learners were marked and the average. */
+export function TestsMarksCard({ userId }: { userId: string }) {
+  const groups = useGroups();
+  const modules = useModules();
+  const groupMap = lookup(groups.data);
+  const moduleMap = lookup(modules.data);
+  const [groupId, setGroupId] = useState("");
+  const tests = useQuery({
+    queryKey: ["assessments", "by-facilitator", userId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("assessments").select("*, assessment_results(status, outcome, percent)")
+        .or(`facilitator_id.eq.${userId},created_by.eq.${userId}`).order("assessment_date", { ascending: false }).limit(500);
+      if (error) throw error;
+      return data as unknown as TestRow[];
+    },
+  });
+  const rows = (tests.data ?? []).filter((t) => !groupId || t.group_id === groupId);
+  const classes = [...new Set((tests.data ?? []).map((t) => t.group_id))];
+  const unmarked = rows.filter((t) => !t.assessment_results.length).length;
+  return (
+    <Card>
+      <CardHeader title={`Tests & marks captured · ${rows.length}${unmarked ? ` · ${unmarked} without marks` : ""}`}
+        description="Every class test, quiz, assignment, exam or practical this facilitator captured. Open one to see each learner's mark. The marks are also on each learner's profile and report."
+        action={classes.length > 1 ? <Select className="w-52" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+          <option value="">All their classes</option>
+          {classes.map((g) => <option key={g} value={g}>{groupMap.get(g)?.name ?? "Class"}</option>)}
+        </Select> : undefined} />
+      {tests.isLoading ? <Spinner /> : tests.error ? <div className="p-4"><Alert>{String((tests.error as Error).message)}</Alert></div>
+        : !rows.length ? <EmptyState icon={<ClipboardCheck className="h-6 w-6" />} title="No tests captured yet" description="The facilitator captures marks under TEACHING → Assessment → Capture test marks." />
+        : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-brand-50 text-xs uppercase tracking-wide text-brand-800">
+                <tr><th className="px-4 py-3">Date written</th><th className="px-4 py-3">Test</th><th className="px-4 py-3">Class · module</th><th className="px-4 py-3 text-right">Marked</th><th className="px-4 py-3 text-right">Average</th><th className="px-4 py-3">Results</th><th className="px-4 py-3">Status</th></tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((t) => {
+                  const marked = t.assessment_results.filter((r) => r.status === "marked");
+                  const pcts = marked.map((r) => Number(r.percent)).filter((n) => !Number.isNaN(n));
+                  const avg = pcts.length ? Math.round((pcts.reduce((a, b) => a + b, 0) / pcts.length) * 10) / 10 : null;
+                  const comp = t.assessment_results.filter((r) => r.outcome === "competent").length;
+                  const nyc = t.assessment_results.filter((r) => r.outcome === "not_yet_competent").length;
+                  const absent = t.assessment_results.filter((r) => r.status === "absent").length;
+                  const m = t.module_id ? moduleMap.get(t.module_id) : undefined;
+                  return (
+                    <tr key={t.id} className="hover:bg-brand-50/50">
+                      <td className="whitespace-nowrap px-4 py-3">{formatDate(t.assessment_date)}</td>
+                      <td className="px-4 py-3"><Link to={`/assessments/${t.id}`} className="font-medium text-brand-800 hover:underline">{t.title}</Link><div className="text-xs text-slate-500">{assessmentKind(t)} · out of {Number(t.total_marks)}{t.attempt > 1 ? " · re-assessment" : ""}</div></td>
+                      <td className="px-4 py-3 text-slate-700">{groupMap.get(t.group_id)?.name ?? "—"}{m && <div className="text-xs text-slate-500">{moduleLabel(m).short} · {m.code ?? m.title}</div>}</td>
+                      <td className="px-4 py-3 text-right">{marked.length}{absent ? <div className="text-xs text-red-600">{absent} absent</div> : null}</td>
+                      <td className="px-4 py-3 text-right font-semibold">{avg == null ? "—" : `${avg}%`}</td>
+                      <td className="px-4 py-3">{!t.assessment_results.length ? <Badge tone="red">No marks yet</Badge> : <div className="flex flex-wrap gap-1"><Badge tone="green">{comp} competent</Badge>{nyc > 0 && <Badge tone="red">{nyc} not yet</Badge>}</div>}</td>
+                      <td className="px-4 py-3"><div className="flex flex-wrap gap-1">{t.published ? <Badge tone="green">Published</Badge> : <Badge>Draft</Badge>}{t.moderated && <Badge tone="gold">Moderated</Badge>}</div></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
     </Card>
   );
 }

@@ -7,7 +7,7 @@ import { lookup, useModules } from "@/hooks/useReferenceData";
 import { useTeachingGroups } from "@/hooks/useTeachingGroups";
 import { supabase } from "@/lib/supabase";
 import type { Assessment, AssessmentType } from "@/lib/types";
-import { ASSESSMENT_TYPE_LABELS, formatDate, friendlyError, moduleLabel } from "@/lib/utils";
+import { ASSESSMENT_TYPE_LABELS, assessmentKind, formatDate, friendlyError, moduleLabel } from "@/lib/utils";
 
 type Row = Assessment & { assessment_results: { status: string; outcome: string | null; percent: number | null }[] };
 
@@ -34,10 +34,11 @@ export default function AssessmentList() {
   return (
     <div>
       <PageHeader title="Assessment Management" description="Tests, assignments, practical and workplace tasks with mark sheets, Competent / Not yet competent results, re-assessments and moderation."
-        actions={<Link to="/assessments/new"><Button variant="gold"><Plus className="h-4 w-4" /> New assessment</Button></Link>} />
+        actions={<Link to="/assessments/new"><Button variant="gold"><Plus className="h-4 w-4" /> Capture test marks</Button></Link>} />
       {!groups.isLoading && !groups.data?.length && (
         <div className="mb-4"><Alert tone="gold">You aren't allocated to any class yet. An administrator can allocate you under Academic Management → Facilitator allocation.</Alert></div>
       )}
+      <div className="mb-4"><Alert tone="gold">Tests already written? Press <strong>Capture test marks</strong>, choose the kind of test and the <strong>date it was written</strong> (past dates are fine), then type each learner's mark. The marks go onto each learner's profile and their learner report. Press <strong>Publish</strong> on the mark sheet when the learners may see them.</Alert></div>
       <div className="mb-6 flex flex-wrap gap-3">
         <Select className="w-full max-w-xs" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
           <option value="">All my classes</option>
@@ -70,7 +71,7 @@ export default function AssessmentList() {
                     <tr key={a.id} className="hover:bg-brand-50/50">
                       <td className="px-4 py-3">
                         <Link to={`/assessments/${a.id}`} className="font-medium text-brand-800 hover:underline">{a.title}</Link>
-                        <div className="text-xs text-slate-500">{formatDate(a.assessment_date)} · {ASSESSMENT_TYPE_LABELS[a.assessment_type].split(" (")[0]}{a.attempt > 1 ? ` · re-assessment ${a.attempt}` : ""}</div>
+                        <div className="text-xs text-slate-500">{formatDate(a.assessment_date)} · {assessmentKind(a)}{a.attempt > 1 ? ` · re-assessment ${a.attempt}` : ""}</div>
                       </td>
                       <td className="px-4 py-3 text-slate-700">{groupMap.get(a.group_id)?.name ?? "—"}</td>
                       <td className="hidden px-4 py-3 text-slate-700 md:table-cell">{m ? <><Badge tone="green">{moduleLabel(m).short}</Badge> <span className="ml-1 whitespace-nowrap">{m.code ?? m.title}</span></> : <span className="text-slate-400">General</span>}</td>

@@ -10,7 +10,7 @@ import { useTeachingGroups } from "@/hooks/useTeachingGroups";
 import { supabase } from "@/lib/supabase";
 import { fetchClassLearners } from "@/lib/classLearners";
 import type { Assessment, AssessmentMarkStatus, AssessmentResult, AssessmentType, Student } from "@/lib/types";
-import { ASSESSMENT_TYPE_LABELS, ATTEMPT_LABELS, cn, formatDate, friendlyError, fullName, OUTCOME_LABELS, moduleLabel } from "@/lib/utils";
+import { ASSESSMENT_TYPE_LABELS, ATTEMPT_LABELS, TEST_KINDS, assessmentKind, cn, formatDate, friendlyError, fullName, OUTCOME_LABELS, moduleLabel } from "@/lib/utils";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -23,7 +23,7 @@ function DetailsForm({ current, onSaved, onCancel }: { current: Assessment | nul
   const settings = useInstitutionSettings();
   const [form, setForm] = useState({
     group_id: current?.group_id ?? "", module_id: current?.module_id ?? "", title: current?.title ?? "",
-    assessment_type: (current?.assessment_type ?? "formative") as AssessmentType, assessment_date: current?.assessment_date ?? today(),
+    assessment_type: (current?.assessment_type ?? "formative") as AssessmentType, category: current?.category ?? (current ? "" : "class_test"), assessment_date: current?.assessment_date ?? today(),
     total_marks: current ? String(current.total_marks) : "", pass_mark_percent: current ? String(current.pass_mark_percent) : "",
     instructions: current?.instructions ?? "",
   });
@@ -50,13 +50,16 @@ function DetailsForm({ current, onSaved, onCancel }: { current: Assessment | nul
     setSaving(true);
     setError("");
     const payload = {
-      group_id: form.group_id, module_id: form.module_id || null, title: form.title.trim(), assessment_type: form.assessment_type,
+      group_id: form.group_id, module_id: form.module_id || null, title: form.title.trim(), assessment_type: form.assessment_type, ...(form.category ? { category: form.category } : {}),
       assessment_date: form.assessment_date, total_marks: Number(form.total_marks), pass_mark_percent: Number(form.pass_mark_percent || 50),
       instructions: form.instructions.trim() || null,
     };
-    const res = current
-      ? await supabase.from("assessments").update(payload as never).eq("id", current.id).select("id").single()
-      : await supabase.from("assessments").insert(payload as never).select("id").single();
+    const write = (p: Record<string, unknown>) => current
+      ? supabase.from("assessments").update(p as never).eq("id", current.id).select("id").single()
+      : supabase.from("assessments").insert(p as never).select("id").single();
+    let res = await write(payload);
+    // Before database update 169 there is no "kind of test" column: save without it.
+    if (res.error && /category/i.test(res.error.message)) { const { category: _c, ...older } = payload as Record<string, unknown>; res = await write(older); }
     setSaving(false);
     if (res.error) return setError(friendlyError(res.error));
     onSaved((res.data as { id: string }).id);
@@ -77,12 +80,18 @@ function DetailsForm({ current, onSaved, onCancel }: { current: Assessment | nul
         </Select>
       </Field>
       <Field label="Assessment name" required className="sm:col-span-2"><Input value={form.title} onChange={set("title")} required placeholder="e.g. KM1 Test 1 – Infection control" /></Field>
-      <Field label="Type" required>
+      <Field label="Kind of test" required>
+        <Select value={form.category} onChange={(e) => { const k = TEST_KINDS[e.target.value]; setForm((f) => ({ ...f, category: e.target.value, assessment_type: k ? k.type : f.assessment_type })); }}>
+          {!form.category && <option value="">—</option>}
+          {Object.entries(TEST_KINDS).map(([v, k]) => <option key={v} value={v}>{k.label}</option>)}
+        </Select>
+      </Field>
+      <Field label="Counts as (QCTO)" required>
         <Select value={form.assessment_type} onChange={set("assessment_type")}>
           {Object.entries(ASSESSMENT_TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </Select>
       </Field>
-      <Field label="Date" required><Input type="date" value={form.assessment_date} onChange={set("assessment_date")} required /></Field>
+      <Field label="Date written" required hint="Past dates are fine."><Input type="date" value={form.assessment_date} onChange={set("assessment_date")} required /></Field>
       <Field label="Total marks" required><Input type="number" min="1" step="0.5" value={form.total_marks} onChange={set("total_marks")} required /></Field>
       <Field label="Pass mark (%)" required hint="At or above this = Competent."><Input type="number" min="0" max="100" step="0.5" value={form.pass_mark_percent} onChange={set("pass_mark_percent")} required /></Field>
       <Field label="Instructions / what is assessed" className="sm:col-span-2 lg:col-span-4"><Textarea rows={2} value={form.instructions} onChange={set("instructions")} /></Field>
@@ -268,7 +277,7 @@ export default function Marksheet() {
   return (
     <div className="space-y-6">
       <PageHeader title={a.title}
-        description={`${group?.name ?? "Class"} · ${formatDate(a.assessment_date)} · ${ASSESSMENT_TYPE_LABELS[a.assessment_type]}`}
+        description={`${group?.name ?? "Class"} · ${formatDate(a.assessment_date)} · ${assessmentKind(a)}${a.category ? ` · counts as ${ASSESSMENT_TYPE_LABELS[a.assessment_type].split(" (")[0]}` : ""}`}
         actions={
           <div className="flex flex-wrap gap-2 print:hidden">
             <Link to="/assessments"><Button variant="outline"><ArrowLeft className="h-4 w-4" /> Back</Button></Link>

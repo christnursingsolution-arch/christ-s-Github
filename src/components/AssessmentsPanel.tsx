@@ -6,7 +6,7 @@ import { lookup, useModules } from "@/hooks/useReferenceData";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
 import type { Assessment, AssessmentResult } from "@/lib/types";
-import { ASSESSMENT_TYPE_LABELS, formatDate, friendlyError, OUTCOME_LABELS, moduleLabel } from "@/lib/utils";
+import { assessmentKind, formatDate, friendlyError, OUTCOME_LABELS, moduleLabel } from "@/lib/utils";
 
 type Row = AssessmentResult & { assessments: Assessment | null };
 
@@ -61,7 +61,7 @@ export function AssessmentsPanel({ studentId, staff }: { studentId: string; staf
                           {staff && canOpen ? <Link to={`/assessments/${a.id}`} className="hover:text-brand-700 hover:underline">{a.title}</Link> : a.title}
                         </div>
                         <div className="text-xs text-slate-500">
-                          {formatDate(a.assessment_date)} · {ASSESSMENT_TYPE_LABELS[a.assessment_type].split(" (")[0]}{a.attempt > 1 ? ` · re-assessment` : ""}
+                          {formatDate(a.assessment_date)} · {assessmentKind(a)}{a.attempt > 1 ? ` · re-assessment` : ""}
                           {staff && !a.published && " · not yet published"}
                         </div>
                         {r.feedback && <div className="mt-1 text-xs text-slate-600">Feedback: {r.feedback}</div>}

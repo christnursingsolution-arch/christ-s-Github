@@ -1866,6 +1866,62 @@ Deno.serve(async (req) => {
     // ------------------------------------------------------------------
     // Payment reminder with the office's own wording (update 129), to one or many learners.
     // ------------------------------------------------------------------
+    // "Email: fees up to date" – thanks the learner: nothing is outstanding. Lists the payments received
+    // (with dates), the next payment, and attaches the statement PDF. Refused when something is still owed.
+    if (run === "fees-up-to-date") {
+      if (!(await callerIsAdmin())) return json({ error: "Only administrators can send this email." }, 403);
+      const inp = input as { student_id?: unknown; message?: unknown };
+      const id = typeof inp.student_id === "string" && /^[0-9a-f-]{36}$/i.test(inp.student_id) ? inp.student_id : "";
+      const messageT = typeof inp.message === "string" ? inp.message.trim().slice(0, 5000) : "";
+      if (!id) return json({ error: "Choose a learner." }, 400);
+      const { data: st } = await db.from("students").select("*").eq("id", id).maybeSingle();
+      if (!st) return json({ error: "Learner not found." }, 404);
+      if (!st.email) return json({ error: `${st.first_names} ${st.surname} has no email address on their file.` }, 400);
+      const { data: settings } = await db.from("institution_settings").select("*").maybeSingle();
+      const institution: string = settings?.institution_name || "Christ Nursing Solution Academy";
+      const { data: plan } = await db.from("student_fee_plans").select("plan, first_month").eq("student_id", id).maybeSingle();
+      if (!plan) return json({ error: "This learner has no school fees plan yet, so there is nothing to confirm." }, 400);
+      const { data: rows } = await db.rpc("student_fee_schedule", { _student_id: id });
+      const schedule = (rows ?? []) as any[];
+      const overdue = Math.round(schedule.filter((x) => x.status === "overdue").reduce((n, x) => n + Number(x.balance), 0) * 100) / 100;
+      if (overdue > 0) return json({ error: `Not sent: ${st.first_names} still has ${rand(overdue)} outstanding. Use “Email outstanding fees” instead.` }, 400);
+      const next = schedule.find((x) => (x.status === "open" || x.status === "upcoming") && Number(x.balance) > 0) ?? null;
+      const history = await paymentHistory(db, st.id, schedule);
+      const paid = Math.round(history.reduce((n, h) => n + Number(h.amount), 0) * 100) / 100;
+      const left = Math.round(schedule.reduce((n, x) => n + Math.max(0, Number(x.balance)), 0) * 100) / 100;
+      const me = await callerName();
+      const contact = [settings?.contact_phone, settings?.contact_email].filter(Boolean).map((x: string) => esc(x)).join(" · ");
+      const cell = "padding:6px 10px;border-bottom:1px solid #e2e8f0";
+      const histRows = history.slice(-12).map((h) => `<tr><td style="${cell}">${fmtDate(h.date)}</td><td style="${cell};text-align:right">${rand(Number(h.amount))}</td><td style="${cell}">${esc(h.reference ?? "")}</td></tr>`).join("");
+      const words = messageT ? textToHtml(messageT.replace(/\{name\}/g, String(st.first_names ?? ""))) : "";
+      const inner = `<p>Dear ${esc(st.first_names)},</p>
+        <div style="margin:14px 0;padding:14px 16px;border-radius:10px;background:#ecfdf5;border:1px solid #a7f3d0">
+          <div style="font-size:18px;font-weight:bold;color:#065f46">✓ Your school fees are up to date</div>
+          <div style="color:#065f46">Thank you for paying on time. Nothing is outstanding on your account today (${fmtDate(new Date().toISOString())}).</div>
+        </div>
+        ${words}
+        <table style="border-collapse:collapse;margin:10px 0;font-size:14px">
+          <tr><td style="${cell}">Student number</td><td style="${cell};font-weight:bold">${esc(st.student_number ?? "")}</td></tr>
+          <tr><td style="${cell}">Total paid so far</td><td style="${cell};font-weight:bold">${rand(paid)}</td></tr>
+          <tr><td style="${cell}">Outstanding today</td><td style="${cell};font-weight:bold;color:#065f46">R 0.00</td></tr>
+          ${next ? `<tr><td style="${cell}">Next payment</td><td style="${cell};font-weight:bold">${rand(Number(next.balance))} – pay between ${fmtDate(next.window_opens)} and ${fmtDate(next.due_date)}</td></tr>` : ""}
+          ${left > 0 ? `<tr><td style="${cell}">Still to pay for the course</td><td style="${cell}">${rand(left)}</td></tr>` : `<tr><td style="${cell}">Course fees</td><td style="${cell};font-weight:bold;color:#065f46">Fully paid ✓</td></tr>`}
+        </table>
+        ${histRows ? `<p style="margin:16px 0 4px;font-weight:bold">Payments we received${history.length > 12 ? " (last 12)" : ""}</p>
+          <table style="border-collapse:collapse;font-size:14px"><tr><th style="${cell};text-align:left">Date</th><th style="${cell};text-align:right">Amount</th><th style="${cell};text-align:left">Reference</th></tr>${histRows}</table>` : ""}
+        <p>Your statement is attached as a PDF. Please keep it for your records.</p>`;
+      const html = layout(institution, logoUrl, inner + signOff(me.name, institution, contact), `${esc(institution)} · school fees statement for student ${esc(st.student_number)}`);
+      const subject = left > 0 ? `Thank you – your school fees are up to date` : `Thank you – your school fees are fully paid`;
+      const pdf = await statementPdf({ institution, logoUrl, settings, st, schedule, overdue: 0, total: Number(next?.balance ?? 0), next, monthly: plan.plan === "monthly", history });
+      const r = await sendEmail(apiKey, { email: fromEmail, name: Deno.env.get("EMAIL_FROM_NAME") || institution },
+        { email: st.email, name: `${st.first_names} ${st.surname}` }, settings?.contact_email ?? null, subject, html, pdf ? { attachment: [pdf] } : {});
+      const logRow = { application_id: null, student_id: st.id, email_type: "fees-up-to-date", to_email: st.email, subject, success: r.ok, error: r.error,
+        message_id: (r as { messageId?: string | null }).messageId ?? null, sent_by: me.id };
+      let { error: logErr } = await db.from("email_log").insert(logRow);
+      if (logErr) { const { message_id: _m, sent_by: _s, ...older } = logRow; ({ error: logErr } = await db.from("email_log").insert(older)); }
+      return r.ok ? json({ sent: st.email }) : json({ error: `Not sent: ${r.error}` }, 502);
+    }
+
     if (run === "payment-reminder-send") {
       if (!(await callerIsAdmin())) return json({ error: "Only administrators can send payment reminders." }, 403);
       const inp = input as { student_ids?: unknown; subject?: unknown; message?: unknown; sms?: unknown; whatsapp?: unknown };

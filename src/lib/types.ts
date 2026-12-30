@@ -562,6 +562,8 @@ export interface Assessment {
   module_id: string | null;
   title: string;
   assessment_type: AssessmentType;
+  /** Kind of test (update 169): class_test, quiz, assignment … */
+  category?: string | null;
   assessment_date: string;
   total_marks: number;
   pass_mark_percent: number;

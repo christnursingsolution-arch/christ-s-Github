@@ -170,6 +170,24 @@ export const ASSESSMENT_TYPE_LABELS: Record<import("./types").AssessmentType, st
   workplace: "Workplace / logbook",
 };
 
+/** Kind of test (update 169) and the QCTO type it counts as. */
+export const TEST_KINDS: Record<string, { label: string; type: import("./types").AssessmentType }> = {
+  class_test: { label: "Class test", type: "formative" },
+  quiz: { label: "Quiz / short test", type: "formative" },
+  assignment: { label: "Assignment", type: "formative" },
+  oral: { label: "Oral test", type: "formative" },
+  project: { label: "Project", type: "formative" },
+  case_study: { label: "Case study", type: "formative" },
+  presentation: { label: "Presentation", type: "formative" },
+  exam: { label: "Exam / final internal", type: "summative" },
+  practical: { label: "Practical task", type: "practical" },
+  workplace: { label: "Workplace / logbook", type: "workplace" },
+  other: { label: "Other", type: "formative" },
+};
+/** "Class test" etc., or the QCTO type when no kind was chosen. */
+export const assessmentKind = (a: { category?: string | null; assessment_type: import("./types").AssessmentType }) =>
+  (a.category && TEST_KINDS[a.category]?.label) || ASSESSMENT_TYPE_LABELS[a.assessment_type]?.split(" (")[0] || "";
+
 export const OUTCOME_LABELS: Record<import("./types").AssessmentOutcome, string> = {
   competent: "Competent",
   not_yet_competent: "Not yet competent",

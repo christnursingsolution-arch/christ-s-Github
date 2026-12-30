@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText, Plus, Printer } from "lucide-react";
 import { Alert, Badge, Button, Card, CardHeader, Spinner } from "@/components/ui";
 import { supabase } from "@/lib/supabase";
-import { SendStatementButton } from "@/components/SendStatement";
+import { SendStatementButton, SendUpToDateButton } from "@/components/SendStatement";
 import type { Invoice } from "@/lib/types";
 import { formatDate, formatRand, friendlyError } from "@/lib/utils";
 
@@ -46,7 +46,7 @@ export function InvoicesPanel({ studentId, editable }: { studentId: string; edit
           <Button size="sm" variant="outline" onClick={() => navigate(`/finance/new?student=${studentId}`)}>Own lines / quotation</Button>
           <Button size="sm" variant="gold" onClick={create} loading={busy}><Plus className="h-4 w-4" /> Create invoice</Button>
         </div>} />
-      {editable && <div className="px-5 pt-4"><SendStatementButton studentId={studentId} /></div>}
+      {editable && <div className="flex flex-wrap items-start gap-2 px-5 pt-4"><SendStatementButton studentId={studentId} /><SendUpToDateButton studentId={studentId} /></div>}
       {error && <div className="px-5 pt-4"><Alert>{error}</Alert></div>}
       {invoices.isLoading ? <Spinner /> : !invoices.data?.length ? (
         <p className="px-5 py-4 text-sm text-slate-500">No invoices yet.</p>
