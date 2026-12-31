@@ -16,7 +16,11 @@ const STATUS: Record<string, { label: string; tone: "gold" | "green" | "red" | "
   declined: { label: "Declined", tone: "red" }, cancelled: { label: "Cancelled", tone: "slate" },
 };
 const NEEDS_168 = "Run database update 168 in Supabase first (staff leave and hours claims).";
-const err168 = (e: unknown) => (/staff_leave|staff_hour_claims|register_hours_for|leave_taken|schema cache/i.test(String((e as { message?: string })?.message ?? e)) ? NEEDS_168 : friendlyError(e));
+// Only "the table / function is missing" means update 168 was not run – any other error is shown as it is.
+const err168 = (e: unknown) => {
+  const m = String((e as { message?: string })?.message ?? e);
+  return /(staff_leave|staff_hour_claims|register_hours_for|leave_taken)/i.test(m) && /does not exist|schema cache|could not find/i.test(m) ? NEEDS_168 : friendlyError(e);
+};
 
 export interface StaffLeave {
   id: string; staff_id: string; leave_type: string; start_date: string; end_date: string; days: number; reason: string | null;
@@ -324,7 +328,7 @@ function WorkedDaysCard({ staffId }: { staffId: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const refresh = () => { ["staff_worked_days", "leave_earned", "leave_taken", "staff_leave"].forEach((k) => void qc.invalidateQueries({ queryKey: [k] })); };
-  const err170 = (e: unknown) => (/staff_worked_days|leave_earned|schema cache/i.test(String((e as { message?: string })?.message ?? e)) ? "Run database update 170 in Supabase first." : err168(e));
+  const err170 = (e: unknown) => { const m = String((e as { message?: string })?.message ?? e); return /staff_worked_days|leave_earned/i.test(m) && /does not exist|schema cache|could not find/i.test(m) ? "Run database update 170 in Supabase first." : err168(e); };
 
   async function save() {
     setError("");
