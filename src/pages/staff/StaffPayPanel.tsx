@@ -126,7 +126,7 @@ function PaySettingsForm({ staff, pay, onDone }: { staff: StaffMember; pay: Staf
       <Field label="Account holder"><Input value={f.account_holder} onChange={set("account_holder")} /></Field>
       <Field label="Account number"><Input value={f.account_number} onChange={set("account_number")} /></Field>
       <Field label="Branch code"><Input value={f.branch_code} onChange={set("branch_code")} /></Field>
-      <p className="text-sm text-slate-600 sm:col-span-2">UIF and PAYE are paid by the academy – nothing is deducted from the salary. The rate is only a suggestion: you type the salary on each payslip.</p>
+      <p className="text-sm text-slate-600 sm:col-span-2">UIF and PAYE are typed on each payslip – leave them empty when the academy pays them. The rate is only a suggestion: you type the salary on each payslip.</p>
       {error && <div className="sm:col-span-2 lg:col-span-3"><Alert>{error}</Alert></div>}
       <div className="flex gap-2 sm:col-span-2 lg:col-span-3">
         <Button type="submit" variant="gold" loading={saving}>Save pay details</Button>
@@ -146,7 +146,10 @@ function PayslipForm({ staff, pay, onCancel }: { staff: StaffMember; pay: StaffP
   // No UIF or PAYE on the payslip: the academy pays those. Management types the salary earned.
   const [salaryText, setSalaryText] = useState("");
   const [salaryTouched, setSalaryTouched] = useState(false);
-  const [notes, setNotes] = useState("Full salary – UIF and PAYE are paid by the academy.");
+  const [uifText, setUifText] = useState("");
+  const [payeText, setPayeText] = useState("");
+  const NO_TAX_NOTE = "Full salary – UIF and PAYE are paid by the academy.";
+  const [notes, setNotes] = useState(NO_TAX_NOTE);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -184,8 +187,15 @@ function PayslipForm({ staff, pay, onCancel }: { staff: StaffMember; pay: StaffP
   const lines: PayslipLine[] = useMemo(() => [
     { kind: "earning", description: hours > 0 ? `Salary – ${hours} hours worked` : "Salary", amount: basic },
     ...earnings.map((l) => ({ ...l, amount: round2(Number(l.amount)) })),
+    ...(Number(uifText) > 0 ? [{ kind: "deduction" as const, description: "UIF", amount: round2(Number(uifText)) }] : []),
+    ...(Number(payeText) > 0 ? [{ kind: "deduction" as const, description: "PAYE (income tax)", amount: round2(Number(payeText)) }] : []),
     ...otherDeductions.map((l) => ({ ...l, amount: round2(Number(l.amount)) })),
-  ], [hours, basic, earnings, otherDeductions]);
+  ], [hours, basic, earnings, otherDeductions, uifText, payeText]);
+  // The "paid by the academy" note is wrong once UIF or PAYE is deducted.
+  useEffect(() => {
+    const taxed = Number(uifText) > 0 || Number(payeText) > 0;
+    setNotes((n) => (taxed && n === NO_TAX_NOTE ? "" : !taxed && n === "" ? NO_TAX_NOTE : n));
+  }, [uifText, payeText]);
   const deductions = round2(lines.filter((l) => l.kind === "deduction").reduce((s, l) => s + l.amount, 0));
   const net = round2(gross - deductions);
 
@@ -223,6 +233,8 @@ function PayslipForm({ staff, pay, onCancel }: { staff: StaffMember; pay: StaffP
           hint={suggested ? `Suggested: ${formatRand(suggested)} (${hourly ? `${hours} h × ${formatRand(rate)}` : "monthly salary"}). Type the amount they earned.` : "Type the amount they earned this month."}>
           <Input type="number" min="0" step="0.01" value={salaryText} onChange={(e) => { setSalaryTouched(true); setSalaryText(e.target.value); }} required />
         </Field>
+        <Field label="UIF to deduct (R)" hint="Leave empty if the academy pays it."><Input type="number" min="0" step="0.01" value={uifText} placeholder="0.00" onChange={(e) => setUifText(e.target.value)} /></Field>
+        <Field label="PAYE to deduct (R)" hint="Leave empty if the academy pays it. Amount from your tax tables or accountant."><Input type="number" min="0" step="0.01" value={payeText} placeholder="0.00" onChange={(e) => setPayeText(e.target.value)} /></Field>
       </div>
       <div>
         <div className="mb-2 flex flex-wrap gap-2">
@@ -241,7 +253,7 @@ function PayslipForm({ staff, pay, onCancel }: { staff: StaffMember; pay: StaffP
       <Field label="Note on payslip"><Input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-xl bg-white p-3"><div className="text-xs text-slate-500">Gross pay</div><div className="text-lg font-bold text-brand-900">{formatRand(gross)}</div></div>
-        <div className="rounded-xl bg-white p-3"><div className="text-xs text-slate-500">Deductions (no UIF or PAYE – the academy pays it)</div><div className="text-lg font-bold text-red-700">{formatRand(deductions)}</div></div>
+        <div className="rounded-xl bg-white p-3"><div className="text-xs text-slate-500">Deductions{Number(uifText) > 0 || Number(payeText) > 0 ? " (incl. UIF / PAYE you typed)" : " (no UIF or PAYE)"}</div><div className="text-lg font-bold text-red-700">{formatRand(deductions)}</div></div>
         <div className="rounded-xl bg-gold-100 p-3"><div className="text-xs text-slate-600">Net pay</div><div className="text-lg font-bold text-brand-900">{formatRand(net)}</div></div>
       </div>
       {error && <Alert>{error}</Alert>}
@@ -286,7 +298,7 @@ export function StaffPayPanel({ staff }: { staff: StaffMember }) {
                   <div><div className="text-xs uppercase tracking-wide text-slate-500">Pay</div><div className="mt-1 font-semibold text-brand-900">{p.pay_type === "hourly" ? `${formatRand(p.hourly_rate)} per hour` : `${formatRand(p.monthly_salary)} per month`}</div></div>
                   <div><div className="text-xs uppercase tracking-wide text-slate-500">Tax number</div><div className="mt-1">{p.tax_number || "—"}</div></div>
                   <div><div className="text-xs uppercase tracking-wide text-slate-500">Bank</div><div className="mt-1">{p.bank_name ? `${p.bank_name} · ${p.account_number ?? ""}` : "—"}</div></div>
-                  <div><div className="text-xs uppercase tracking-wide text-slate-500">UIF &amp; PAYE</div><div className="mt-1">Paid by the academy – not deducted</div></div>
+                  <div><div className="text-xs uppercase tracking-wide text-slate-500">UIF &amp; PAYE</div><div className="mt-1">Typed on each payslip (empty = paid by the academy)</div></div>
                 </>
               ) : <div className="text-slate-600 sm:col-span-4">No pay details yet. Click <strong>Pay details</strong> to add the rate per hour or monthly salary.</div>}
             </div>
