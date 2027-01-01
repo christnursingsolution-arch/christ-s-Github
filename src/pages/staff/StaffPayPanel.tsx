@@ -92,7 +92,7 @@ function PaySettingsForm({ staff, pay, onDone }: { staff: StaffMember; pay: Staf
   const [f, setF] = useState({
     pay_type: pay?.pay_type ?? "hourly", hourly_rate: pay?.hourly_rate != null ? String(pay.hourly_rate) : "", monthly_salary: pay?.monthly_salary != null ? String(pay.monthly_salary) : "",
     tax_number: pay?.tax_number ?? "", bank_name: pay?.bank_name ?? "", account_holder: pay?.account_holder ?? `${staff.first_names} ${staff.surname}`,
-    account_number: pay?.account_number ?? "", branch_code: pay?.branch_code ?? "", deduct_uif: pay?.deduct_uif ?? true,
+    account_number: pay?.account_number ?? "", branch_code: pay?.branch_code ?? "", deduct_uif: false,
   });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -119,17 +119,14 @@ function PaySettingsForm({ staff, pay, onDone }: { staff: StaffMember; pay: Staf
         <Select value={f.pay_type} onChange={set("pay_type")}><option value="hourly">Per hour (from the staff register)</option><option value="monthly">Monthly salary</option></Select>
       </Field>
       {f.pay_type === "hourly"
-        ? <Field label="Rate per hour (R)" required><Input type="number" min="0" step="0.01" value={f.hourly_rate} onChange={set("hourly_rate")} required /></Field>
-        : <Field label="Monthly salary (R)" required><Input type="number" min="0" step="0.01" value={f.monthly_salary} onChange={set("monthly_salary")} required /></Field>}
+        ? <Field label="Rate per hour (R)" hint="Optional – used as a suggestion."><Input type="number" min="0" step="0.01" value={f.hourly_rate} onChange={set("hourly_rate")} /></Field>
+        : <Field label="Monthly salary (R)" hint="Optional – used as a suggestion."><Input type="number" min="0" step="0.01" value={f.monthly_salary} onChange={set("monthly_salary")} /></Field>}
       <Field label="Income tax number"><Input value={f.tax_number} onChange={set("tax_number")} /></Field>
       <Field label="Bank"><Input value={f.bank_name} onChange={set("bank_name")} /></Field>
       <Field label="Account holder"><Input value={f.account_holder} onChange={set("account_holder")} /></Field>
       <Field label="Account number"><Input value={f.account_number} onChange={set("account_number")} /></Field>
       <Field label="Branch code"><Input value={f.branch_code} onChange={set("branch_code")} /></Field>
-      <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
-        <input type="checkbox" className="h-4 w-4 accent-brand-700" checked={f.deduct_uif} onChange={(e) => setF((x) => ({ ...x, deduct_uif: e.target.checked }))} />
-        Deduct UIF (1% of pay, max R{UIF_MAX.toFixed(2)} a month)
-      </label>
+      <p className="text-sm text-slate-600 sm:col-span-2">UIF and PAYE are paid by the academy – nothing is deducted from the salary. The rate is only a suggestion: you type the salary on each payslip.</p>
       {error && <div className="sm:col-span-2 lg:col-span-3"><Alert>{error}</Alert></div>}
       <div className="flex gap-2 sm:col-span-2 lg:col-span-3">
         <Button type="submit" variant="gold" loading={saving}>Save pay details</Button>
@@ -139,15 +136,17 @@ function PaySettingsForm({ staff, pay, onDone }: { staff: StaffMember; pay: Staf
   );
 }
 
-function PayslipForm({ staff, pay, onCancel }: { staff: StaffMember; pay: StaffPay; onCancel: () => void }) {
+function PayslipForm({ staff, pay, onCancel }: { staff: StaffMember; pay: StaffPay | null; onCancel: () => void }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [month, setMonth] = useState(thisMonth());
   const { start, end } = monthRange(month);
   const [hoursText, setHoursText] = useState("");
   const [extras, setExtras] = useState<PayslipLine[]>([]);
-  const [paye, setPaye] = useState("0");
-  const [notes, setNotes] = useState("");
+  // No UIF or PAYE on the payslip: the academy pays those. Management types the salary earned.
+  const [salaryText, setSalaryText] = useState("");
+  const [salaryTouched, setSalaryTouched] = useState(false);
+  const [notes, setNotes] = useState("Full salary – UIF and PAYE are paid by the academy.");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -173,36 +172,35 @@ function PayslipForm({ staff, pay, onCancel }: { staff: StaffMember; pay: StaffP
     setHoursText(String(claim.data ?? sheetHours.data));
   }, [sheetHours.data, claim.data, claim.isLoading]);
 
-  const hourly = pay.pay_type === "hourly";
-  const rate = Number(hourly ? pay.hourly_rate ?? 0 : pay.monthly_salary ?? 0);
-  const hours = hourly ? Number(hoursText || 0) : 0;
-  const basic = round2(hourly ? hours * rate : rate);
+  const hourly = pay?.pay_type === "hourly";
+  const rate = Number(hourly ? pay?.hourly_rate ?? 0 : pay?.monthly_salary ?? 0);
+  const hours = Number(hoursText || 0);
+  const suggested = round2(hourly ? hours * rate : rate);
+  useEffect(() => { if (!salaryTouched) setSalaryText(suggested ? String(suggested) : ""); }, [suggested, salaryTouched]);
+  const basic = round2(Number(salaryText || 0));
   const earnings = extras.filter((l) => l.kind === "earning" && l.description.trim() && Number(l.amount));
   const otherDeductions = extras.filter((l) => l.kind === "deduction" && l.description.trim() && Number(l.amount));
   const gross = round2(basic + earnings.reduce((s, l) => s + Number(l.amount), 0));
-  const uif = pay.deduct_uif ? round2(Math.min(gross * UIF_RATE, UIF_MAX)) : 0;
-  const payeAmount = round2(Number(paye || 0));
   const lines: PayslipLine[] = useMemo(() => [
-    { kind: "earning", description: hourly ? `Hours worked: ${hours} × ${formatRand(rate)}` : "Basic salary", amount: basic },
+    { kind: "earning", description: hours > 0 ? `Salary – ${hours} hours worked` : "Salary", amount: basic },
     ...earnings.map((l) => ({ ...l, amount: round2(Number(l.amount)) })),
-    ...(uif ? [{ kind: "deduction" as const, description: "UIF (1%)", amount: uif }] : []),
-    ...(payeAmount ? [{ kind: "deduction" as const, description: "PAYE (income tax)", amount: payeAmount }] : []),
     ...otherDeductions.map((l) => ({ ...l, amount: round2(Number(l.amount)) })),
-  ], [hourly, hours, rate, basic, earnings, uif, payeAmount, otherDeductions]);
+  ], [hours, basic, earnings, otherDeductions]);
   const deductions = round2(lines.filter((l) => l.kind === "deduction").reduce((s, l) => s + l.amount, 0));
   const net = round2(gross - deductions);
 
   async function save(e: FormEvent) {
     e.preventDefault();
+    if (!(basic > 0)) return setError("Type the salary they earned this month.");
     if (net < 0) return setError("Deductions are more than the pay.");
     setSaving(true);
     setError("");
     const { data, error } = await supabase.from("payslips").insert({
-      payslip_number: "", staff_id: staff.id, period_start: start, period_end: end, pay_type: pay.pay_type, hours, rate, lines,
+      payslip_number: "", staff_id: staff.id, period_start: start, period_end: end, pay_type: pay?.pay_type ?? "monthly", hours, rate: hourly ? rate : basic, lines,
       gross_pay: gross, total_deductions: deductions, net_pay: net, notes: notes.trim() || null,
       staff_snapshot: {
         name: `${staff.first_names} ${staff.surname}`, id_number: staff.id_number, job_title: staff.job_title, email: staff.email, phone: staff.phone,
-        tax_number: pay.tax_number, bank_name: pay.bank_name, account_holder: pay.account_holder, account_number: pay.account_number, branch_code: pay.branch_code,
+        tax_number: pay?.tax_number ?? null, bank_name: pay?.bank_name ?? null, account_holder: pay?.account_holder ?? null, account_number: pay?.account_number ?? null, branch_code: pay?.branch_code ?? null,
         employment: staff.employment_type,
       },
     } as never).select("id").single();
@@ -218,12 +216,13 @@ function PayslipForm({ staff, pay, onCancel }: { staff: StaffMember; pay: StaffP
     <form onSubmit={save} className="space-y-4 border-b border-slate-100 bg-brand-50/40 p-5">
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Month" required><Input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} required /></Field>
-        {hourly ? (
-          <Field label="Hours" hint={sheetHours.isLoading || claim.isLoading ? "Adding up the hours…" : claim.data != null ? `From the approved hours claim: ${claim.data} h (staff register: ${sheetHours.data ?? 0} h). You can change it.` : `From the staff register: ${sheetHours.data ?? 0} h. No approved hours claim for this month. You can change it.`}>
+        <Field label="Hours worked" hint={sheetHours.isLoading || claim.isLoading ? "Adding up the hours…" : claim.data != null ? `From the approved hours claim: ${claim.data} h (staff register: ${sheetHours.data ?? 0} h). You can change it.` : `From the staff register: ${sheetHours.data ?? 0} h. No approved hours claim for this month. You can change it.`}>
             <Input type="number" min="0" step="0.25" value={hoursText} onChange={(e) => setHoursText(e.target.value)} />
           </Field>
-        ) : <Field label="Monthly salary"><Input value={formatRand(rate)} disabled /></Field>}
-        <Field label="PAYE / income tax (R)" hint="Enter the amount from your tax tables or accountant."><Input type="number" min="0" step="0.01" value={paye} onChange={(e) => setPaye(e.target.value)} /></Field>
+        <Field label="Salary earned this month (R)" required
+          hint={suggested ? `Suggested: ${formatRand(suggested)} (${hourly ? `${hours} h × ${formatRand(rate)}` : "monthly salary"}). Type the amount they earned.` : "Type the amount they earned this month."}>
+          <Input type="number" min="0" step="0.01" value={salaryText} onChange={(e) => { setSalaryTouched(true); setSalaryText(e.target.value); }} required />
+        </Field>
       </div>
       <div>
         <div className="mb-2 flex flex-wrap gap-2">
@@ -242,7 +241,7 @@ function PayslipForm({ staff, pay, onCancel }: { staff: StaffMember; pay: StaffP
       <Field label="Note on payslip"><Input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-xl bg-white p-3"><div className="text-xs text-slate-500">Gross pay</div><div className="text-lg font-bold text-brand-900">{formatRand(gross)}</div></div>
-        <div className="rounded-xl bg-white p-3"><div className="text-xs text-slate-500">Deductions{uif ? ` (incl. UIF ${formatRand(uif)})` : ""}</div><div className="text-lg font-bold text-red-700">{formatRand(deductions)}</div></div>
+        <div className="rounded-xl bg-white p-3"><div className="text-xs text-slate-500">Deductions (no UIF or PAYE – the academy pays it)</div><div className="text-lg font-bold text-red-700">{formatRand(deductions)}</div></div>
         <div className="rounded-xl bg-gold-100 p-3"><div className="text-xs text-slate-600">Net pay</div><div className="text-lg font-bold text-brand-900">{formatRand(net)}</div></div>
       </div>
       {error && <Alert>{error}</Alert>}
@@ -273,13 +272,13 @@ export function StaffPayPanel({ staff }: { staff: StaffMember }) {
         action={mode === "view" && (
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={() => setMode("settings")}><Pencil className="h-3.5 w-3.5" /> Pay details</Button>
-            {p && <Button size="sm" variant="gold" onClick={() => setMode("payslip")}><Plus className="h-4 w-4" /> Create payslip</Button>}
+            {<Button size="sm" variant="gold" onClick={() => setMode("payslip")}><Plus className="h-4 w-4" /> Create payslip</Button>}
           </div>
         )} />
       {pay.isLoading ? <Spinner /> : pay.error ? <div className="p-4"><Alert>{friendlyError(pay.error)} – if this mentions “staff_pay”, run migration 016 in Supabase first.</Alert></div> : (
         <>
           {mode === "settings" && <PaySettingsForm staff={staff} pay={p ?? null} onDone={() => setMode("view")} />}
-          {mode === "payslip" && p && <PayslipForm staff={staff} pay={p} onCancel={() => setMode("view")} />}
+          {mode === "payslip" && <PayslipForm staff={staff} pay={p ?? null} onCancel={() => setMode("view")} />}
           {mode === "view" && (
             <div className="grid gap-4 border-b border-slate-100 p-5 text-sm sm:grid-cols-4">
               {p ? (
@@ -287,13 +286,13 @@ export function StaffPayPanel({ staff }: { staff: StaffMember }) {
                   <div><div className="text-xs uppercase tracking-wide text-slate-500">Pay</div><div className="mt-1 font-semibold text-brand-900">{p.pay_type === "hourly" ? `${formatRand(p.hourly_rate)} per hour` : `${formatRand(p.monthly_salary)} per month`}</div></div>
                   <div><div className="text-xs uppercase tracking-wide text-slate-500">Tax number</div><div className="mt-1">{p.tax_number || "—"}</div></div>
                   <div><div className="text-xs uppercase tracking-wide text-slate-500">Bank</div><div className="mt-1">{p.bank_name ? `${p.bank_name} · ${p.account_number ?? ""}` : "—"}</div></div>
-                  <div><div className="text-xs uppercase tracking-wide text-slate-500">UIF</div><div className="mt-1">{p.deduct_uif ? "Deducted" : "Not deducted"}</div></div>
+                  <div><div className="text-xs uppercase tracking-wide text-slate-500">UIF &amp; PAYE</div><div className="mt-1">Paid by the academy – not deducted</div></div>
                 </>
               ) : <div className="text-slate-600 sm:col-span-4">No pay details yet. Click <strong>Pay details</strong> to add the rate per hour or monthly salary.</div>}
             </div>
           )}
           {!payslips.data?.length ? (
-            <EmptyState title="No payslips yet" description={p ? "Click “Create payslip” at the end of the month." : undefined} />
+            <EmptyState title="No payslips yet" description="Click “Create payslip” at the end of the month." />
           ) : (
             <ul className="divide-y divide-slate-100">
               {payslips.data.map((ps) => (
